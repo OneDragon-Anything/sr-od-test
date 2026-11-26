@@ -8,12 +8,14 @@
 - 数字旁补读：图标左下角叠着数量数字时，把数字框排除后重比，读出名字（``…two_badge`` 的 F4 右件；
   ``equipped_front_three`` 的后排 1 号位，两位数字）。
 - 3 件布局：``equipped_front_three`` 的 F3（左件被大号数字「0」压着一角，第一读读出）。
-- 火光下补读：认出火光时把图标顶边以上几行排除后重比——读出 3 件（``equipped_flame_read`` 的后排 3 号位）；
-  读不全的格子整格报 ``EQUIP_UNKNOWN``（``equipped_flame_unclear`` 的后排 3 号位）。
-- 低分名字：第一读峰分不到可信线的位置报 ``EQUIP_UNKNOWN``（``equipped_low_score_unknown`` 的 F4，卡片带高亮框）。
+- 火光下补读：认出火光时把图标顶边以上几行排除后重比——读出 3 件（``equipped_flame_read`` 的后排 3 号位）。
+- 火光不算「有装备」的线索：认出火光、一个图标都没读到、又没有数量数字的格子读空（``test_flame_alone_is_not_evidence``，
+  样本 ``equipped_flame_no_icon`` 的后排 3 号位）——高亮卡片下的角色可能一件装备都没穿。
+- 凑不出完整布局：格子带数量数字却读不出图标，整格报 ``EQUIP_UNKNOWN``（``equipped_flame_badge_unknown`` 的后排 3 号位）；
+  第一读峰分不到可信线的位置也报 ``EQUIP_UNKNOWN``（``equipped_low_score_unknown`` 的 F4，卡片带高亮框）。
 
-真值来源：六个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261118_035201`` / ``20261123_131741`` /
-``20261123_155407`` / ``20261123_190355`` / ``20261125_200121``），逐槽看图核对。
+真值来源：七个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261118_035035`` / ``20261118_035201`` /
+``20261123_131741`` / ``20261123_155407`` / ``20261123_190355`` / ``20261125_200121``），逐槽看图核对。
 
 ``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——火光下补读按它定排除到哪一行、在哪一带找。
 
@@ -63,7 +65,8 @@ _EXPECT: dict[str, tuple[int, dict[str, list[str]], bool]] = {
     'equipped_front_one_and_two_badge': (6, {'F1': ['和平手枪'], 'F4': ['幸运星', '火力风暴潮']}, True),
     'equipped_back_one': (6, {'B2': ['光能电池'], 'B3': ['量产型装甲']}, False),
     'equipped_low_score_unknown': (7, {'F1': ['折叠小刀'], 'F4': [ce.EQUIP_UNKNOWN]}, False),
-    'equipped_flame_unclear': (6, {'F4': ['火力风暴潮'], 'B3': [ce.EQUIP_UNKNOWN]}, False),
+    'equipped_flame_no_icon': (6, {'F4': ['火力风暴潮']}, False),
+    'equipped_flame_badge_unknown': (6, {'F4': ['火力风暴潮'], 'B3': [ce.EQUIP_UNKNOWN]}, False),
     'equipped_flame_read': (6, {'B3': ['生命之花', '星航履', '永动机']}, False),
     'equipped_front_three': (6, {'F3': ['火力风暴潮', '星航履', '高周波电锯'], 'B1': ['翻飞之币']}, False),
 }
@@ -141,6 +144,20 @@ def test_read_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, ob
         pytest.skip('样本缺失 equipped_flame_read')
     equipped = read_row_equipped(test_context, img, tmpl_grays, '后排', 6)
     assert equipped == {3: ['生命之花', '星航履', '永动机']}
+
+
+def test_flame_alone_is_not_evidence(tmpl_grays: dict[str, object]) -> None:
+    """认出火光、一个图标都没读到、又没有数量数字的格子读空,不报 ``EQUIP_UNKNOWN``。
+
+    这张样本的图标被很旺的火光盖住,一个都读不出来;认出火光本身证明不了角色穿了装备(高亮卡片下的角色可能
+    一件都没穿)。「认得出火光」由 ``equipped_flame_read`` 那张样本守着——它的 3 件装备就是火光下补读出来的。
+    """
+    img = _load('equipped_flame_no_icon')
+    if img is None:
+        pytest.skip('样本缺失 equipped_flame_no_icon')
+    _row_key, rects = _row_of('后排', 6)
+    equipped = ce.read_equipped_below(img, tmpl_grays, [(3, rects[3])], icon_top_y=ce.equip_icon_top_y('后排'))
+    assert equipped == {}
 
 
 def test_ensure_templates_dir_self_consistency() -> None:
