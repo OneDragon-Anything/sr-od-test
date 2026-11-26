@@ -17,7 +17,7 @@
 
 ``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——火光下补读按它定排除到哪一行、在哪一带找。
 
-模板从主仓 ``assets/template/currency_war/equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
+模板从主仓 ``assets/template/cw_equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ from sr_od.application.currency_war.obs.cw_identity_obs import (
 _SCREEN_NAME = '货币战争-备战'
 _SCREEN_DIR = '货币战争-备战'
 
-#: 已入库模板名单 = ``git -c core.quotepath=false ls-files assets/template/currency_war/equip_plaza``。
+#: 已入库模板名单 = ``git -c core.quotepath=false ls-files assets/template/cw_equip_plaza``。
 #: 后续入库的模板要补进来。
 _TRACKED_TMPL: tuple[str, ...] = (
     '仙舟舰队星徽', '以太钻头', '信心注入器', '光能电池', '光能盾牌', '光速螺旋桨', '冷笑话引擎', '击云掣电',
@@ -84,7 +84,7 @@ def _load(name: str) -> object | None:
 @pytest.fixture(scope='module')
 def tmpl_grays() -> dict[str, object]:
     """模板的解码 + 灰度转换整模块只做一次,全部样本共用。"""
-    base = get_project_root() / 'assets' / 'template' / 'currency_war' / 'equip_plaza'
+    base = get_project_root() / 'assets' / 'template' / 'cw_equip_plaza'
     if not base.is_dir():
         pytest.skip('装备模板目录缺失')
     grays = ce.load_equip_tm_grays(base)
@@ -141,3 +141,21 @@ def test_read_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, ob
         pytest.skip('样本缺失 equipped_flame_read')
     equipped = read_row_equipped(test_context, img, tmpl_grays, '后排', 6)
     assert equipped == {3: ['生命之花', '星航履', '永动机']}
+
+
+def test_ensure_templates_dir_self_consistency() -> None:
+    """运行时 ensure 加载函数的目录常量必须解析到真实模板库(2026-11-26-cw-equip-template-wave3 任务 1.4)。
+
+    本文件其余测试都直构目录路径绕过 ensure 函数——运行时常量拼写错会静默返回 None、实机全 unknown
+    而测试不设防。空缓存 ctx 对象只被两函数当属性缓存用,直调断言非 None;贵加载整模块两次,实测 ≥2s
+    已登记 slow_marks。
+    """
+
+    class _FreshCtx:
+        """空属性缓存对象——ensure 函数对它的全部用法是 getattr/setattr。"""
+
+    ctx = _FreshCtx()
+    assert ce.ensure_equip_tm_templates(ctx) is not None
+    assert ce.ensure_equip_sift_templates(ctx) is not None
+    assert getattr(ctx, 'cw_equip_tm_grays', None) is not None
+    assert getattr(ctx, 'cw_equip_sift_templates', None) is not None

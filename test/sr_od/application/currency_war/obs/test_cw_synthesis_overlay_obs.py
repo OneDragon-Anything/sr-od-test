@@ -91,7 +91,7 @@ def _cancel_template() -> TemplateInfo:
 @cache
 def _equip_grays() -> dict:
     """装备图标灰度模板库(入库的那一份),全文件只加载一次。"""
-    return load_equip_tm_grays(get_project_root() / 'assets' / 'template' / 'currency_war' / 'equip_plaza')
+    return load_equip_tm_grays(get_project_root() / 'assets' / 'template' / 'cw_equip_plaza')
 
 
 def _read(frame: object, equip_grays: dict | None = None,

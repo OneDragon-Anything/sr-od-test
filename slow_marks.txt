@@ -106,3 +106,7 @@ test/sr_od/application/currency_war/obs/cw_observation/test_read_deploy_paddle.p
 
 # 2026-11-26 cw-equip-icon-read 摘牌:test_cw_equipment.py 的回归随读链重写改名 test_read_equipped_below,样本换成本赛季
 # 整帧四张(其中三条只读断言到的槽位),实测单条 ≤1.7s。
+
+# 2026-11-26 cw-equip-template-wave3 挂牌:test_ensure_templates_dir_self_consistency 直调两 ensure
+# 函数真加载 80 张模板(路径自洽守卫),实测 2.55s。
+test/sr_od/application/currency_war/obs/test_cw_equipment.py::test_ensure_templates_dir_self_consistency
