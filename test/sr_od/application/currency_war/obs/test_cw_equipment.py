@@ -5,12 +5,17 @@
 
 - 干净图标：第一读直接读出名字——前排 1 件与 2 件（``equipped_front_one_and_two_badge`` 的 F1、F4 左件）、
   后排 1 件两个位置（``equipped_back_one``）。
-- 数字旁补读：图标左下角叠着数量数字时，把数字框排除后重比，读出名字（``…two_badge`` 的 F4 右件）。
+- 数字旁补读：图标左下角叠着数量数字时，把数字框排除后重比，读出名字（``…two_badge`` 的 F4 右件；
+  ``equipped_front_three`` 的后排 1 号位，两位数字）。
+- 3 件布局：``equipped_front_three`` 的 F3（左件被大号数字「0」压着一角，第一读读出）。
+- 火光下补读：认出火光时把图标顶边以上几行排除后重比——读出 3 件（``equipped_flame_read`` 的后排 3 号位）；
+  读不全的格子整格报 ``EQUIP_UNKNOWN``（``equipped_flame_unclear`` 的后排 3 号位）。
 - 低分名字：第一读峰分不到可信线的位置报 ``EQUIP_UNKNOWN``（``equipped_low_score_unknown`` 的 F4，卡片带高亮框）。
-- 看不清：认出火光却读不全的格子整格报 ``EQUIP_UNKNOWN``（``equipped_flame_unclear`` 的后排 3 号位）。
 
-真值来源：四个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261123_131741`` / ``20261123_155407`` /
-``20261125_200121``），逐槽看图核对。
+真值来源：六个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261118_035201`` / ``20261123_131741`` /
+``20261123_155407`` / ``20261123_190355`` / ``20261125_200121``），逐槽看图核对。
+
+``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——火光下补读按它定排除到哪一行、在哪一带找。
 
 模板从主仓 ``assets/template/currency_war/equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
@@ -22,12 +27,16 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test.conftest import SrTestContext
 
 from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.utils import cv2_utils
 from one_dragon.utils.file_utils import get_project_root
 from sr_od.application.currency_war.obs import cw_equipment as ce
-from sr_od.application.currency_war.obs.cw_identity_obs import avatar_to_below
+from sr_od.application.currency_war.obs.cw_identity_obs import (
+    avatar_to_below,
+    read_row_equipped,
+)
 
 _SCREEN_NAME = '货币战争-备战'
 _SCREEN_DIR = '货币战争-备战'
@@ -35,13 +44,16 @@ _SCREEN_DIR = '货币战争-备战'
 #: 已入库模板名单 = ``git -c core.quotepath=false ls-files assets/template/currency_war/equip_plaza``。
 #: 后续入库的模板要补进来。
 _TRACKED_TMPL: tuple[str, ...] = (
-    '以太钻头', '信心注入器', '光能电池', '光能盾牌', '光速螺旋桨', '冷笑话引擎', '击破星徽', '动能激发剑',
-    '反卫星狙击枪', '反重力皮靴', '和平手枪', '垃圾袋', '天基轨道炮', '幸运星', '很硬的甲', '战场进化手册',
-    '折叠小刀', '持续伤害星徽', '掩体生成枪', '斩首行动', '星间旅人星徽', '杀红眼', '欢愉星徽', '武器大师',
-    '永动机', '治疗星徽', '流星飞翼', '火力风暴潮', '热血沸腾拳', '物质分解液', '生命之环', '生命之花',
-    '电磁弹射器', '痛觉阻断芯片', '碎星斩舰刀', '红钻', '绝对热量', '群攻星徽', '胜利之旗', '能量星徽',
-    '蓄能帆', '蓝钻', '虫洞掘进钻头', '行星钻地弹', '财富宝钻', '轮滑鞋', '追击星徽', '追逐星辰',
-    '量产型装甲', '闪光手榴弹', '随便骰子', '高周波电锯',
+    '仙舟舰队星徽', '以太钻头', '信心注入器', '光能电池', '光能盾牌', '光速螺旋桨', '冷笑话引擎', '击云掣电',
+    '击破星徽', '动能激发剑', '千星商会星徽', '反击星徽', '反卫星狙击枪', '反螺旋舞步', '反重力皮靴', '召唤星徽',
+    '和平手枪', '垃圾袋', '天基轨道炮', '奇兽花园星徽', '守护星徽', '小小巨人星徽', '幸运星', '幻月游戏星徽',
+    '幻造巨铠', '开拓的鸣笛', '开拓银轨星徽', '很硬的甲', '战场进化手册', '折叠小刀', '持续伤害星徽', '掩体生成枪',
+    '救世烩面', '斩首行动', '无名的证明', '明星苏乐达', '星核猎手星徽', '星航履', '星间旅人星徽', '未唱名面具',
+    '杀红眼', '梦境交织星徽', '欢愉星徽', '欢聚套餐', '武器大师', '永动机', '治疗星徽', '流星飞翼', '火力风暴潮',
+    '热血沸腾拳', '物质分解液', '生命之环', '生命之花', '电磁弹射器', '痛觉阻断芯片', '碎星斩舰刀', '红烧狮子头',
+    '红钻', '绝对热量', '群攻星徽', '翻飞之币', '胜利之旗', '能量星徽', '蓄能帆', '蓝钻', '虫洞掘进钻头', '蝶豆糕',
+    '行星钻地弹', '财富宝钻', '轮滑鞋', '连击星徽', '迷境烤红薯', '追击星徽', '追逐星辰', '量产型装甲', '闪光手榴弹',
+    '随便骰子', '领航旗帜', '高周波电锯', '黄金大饭店星徽',
 )
 
 #: 样本 → (后排槽数, 期望读数, 是否把整帧全部槽位都读一遍)。槽位键:``F2`` = 前排 2 号位,``B3`` = 后排 3 号位。
@@ -52,6 +64,8 @@ _EXPECT: dict[str, tuple[int, dict[str, list[str]], bool]] = {
     'equipped_back_one': (6, {'B2': ['光能电池'], 'B3': ['量产型装甲']}, False),
     'equipped_low_score_unknown': (7, {'F1': ['折叠小刀'], 'F4': [ce.EQUIP_UNKNOWN]}, False),
     'equipped_flame_unclear': (6, {'F4': ['火力风暴潮'], 'B3': [ce.EQUIP_UNKNOWN]}, False),
+    'equipped_flame_read': (6, {'B3': ['生命之花', '星航履', '永动机']}, False),
+    'equipped_front_three': (6, {'F3': ['火力风暴潮', '星航履', '高周波电锯'], 'B1': ['翻飞之币']}, False),
 }
 
 
@@ -115,3 +129,15 @@ def test_read_equipped_below(name: str, tmpl_grays: dict[str, object]) -> None:
         equipped = ce.read_equipped_below(img, tmpl_grays, list(rects.items()), icon_top_y=ce.equip_icon_top_y(prefix))
         out.update({f'{row_key}{idx}': equips for idx, equips in equipped.items()})
     assert out == expect, name
+
+
+def test_read_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, object]) -> None:
+    """调用方按排前缀传图标顶边行号(前排 / 后排各一个值):火光下补读按它定排除到哪一行、在哪一带找。
+
+    行号传成别的排的值时,这张样本的火光格子只能读出中间一件——所以整排读出来必须正好是三件那一格。
+    """
+    img = _load('equipped_flame_read')
+    if img is None:
+        pytest.skip('样本缺失 equipped_flame_read')
+    equipped = read_row_equipped(test_context, img, tmpl_grays, '后排', 6)
+    assert equipped == {3: ['生命之花', '星航履', '永动机']}
