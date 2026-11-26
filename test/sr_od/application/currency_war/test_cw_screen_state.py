@@ -53,15 +53,17 @@ class TestInMatchScreenNames:
         assert '货币战争-主角光环图鉴' in LOBBY_STATE_SCREENS
 
     def test_prep_variants_direct_exit(self) -> None:
-        """出战钮形态变体的备战屏(免战 / 茶歇预告)必须在 A 类名单内。
+        """可点门形图标退出的备战屏(免战 / 茶歇预告两个出战钮形态变体,和
+        无出战钮的茶歇锁定)必须在 A 类名单内。
 
-        变体画面的「出战」识别标志被「跳过」/「幕后茶歇」替换;建档后不入名单 →
-        退出路由不把它当可点门形图标退出的备战态(落默认委托),委托的对局循环
-        停机位共用本常量、同样不按它交还——退局链认不出这个可退出态。入表依据
-        (归档帧门形图标同位同一)见常量注释。
+        变体画面的「出战」识别标志被「跳过」/「幕后茶歇」替换,茶歇锁定态干脆
+        没有出战钮;建档后不入名单 → 退出路由不把它当可点门形图标退出的备战态
+        (落默认委托),委托的对局循环停机位共用本常量、同样不按它交还——退局链
+        认不出这个可退出态。入表依据(归档帧门形图标同位同一)见常量注释。
         """
         assert {'货币战争-备战', '货币战争-备战-免战',
-                '货币战争-备战-茶歇预告'} <= PREP_DIRECT_EXIT_SCREENS
+                '货币战争-备战-茶歇预告',
+                '货币战争-备战-茶歇锁定'} <= PREP_DIRECT_EXIT_SCREENS
 
     def test_prefixed_unlisted_screen_auto_included(self) -> None:
         """带前缀且不在白名单的建档屏自动进判定集(新画面零登记生效)。"""
@@ -81,10 +83,12 @@ class TestIsExitSafePrepFrame:
         [
             (('货币战争-备战', 'deployed_2star'), True),
             (('货币战争-备战-免战', '跳过态'), True),
+            (('货币战争-备战-茶歇锁定', '返回备战子态'), True),
             (('货币战争-备战', 'rail_badge_absent_r2'), False),
             (('货币战争-备战-开商店', 'shop_open'), False),
         ],
-        ids=['干净备战', '免战变体', '合成确认浮层在场', '商店面板展开'],
+        ids=['干净备战', '免战变体', '茶歇锁定(无出战钮)', '合成确认浮层在场',
+             '商店面板展开'],
     )
     def test_judgement_follows_screen_and_overlay(self, test_context, frame,
                                                   expected: bool) -> None:

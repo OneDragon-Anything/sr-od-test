@@ -20,6 +20,8 @@
 
 4. 合成确认浮层在场的备战帧不走「备战退局发起」:浮层是全局模态,点门形图标会被
    它吞掉——路由③要求浮层不在场,这种帧落⑤委托(用真样本帧走真识别)。
+5. 茶歇锁定(无出战钮的备战形态)走「备战退局发起」:屏名在 A 类名单里、浮层门
+   通过时不点右上 X、不落委托(画面与浮层判定都是桩,锁的是路由这一层)。
 """
 
 import numpy as np
@@ -525,3 +527,86 @@ class TestSynthesisOverlayFrameNotDirectExit:
 
         assert result.is_success, f'route 应 success,status={result.status}'
         assert result.status == expected_status
+
+
+class TestTeaLockDirectExit:
+    """茶歇锁定(在幕后茶歇页点「返回备战界面」后的备战形态,没有出战钮)的退局路由:
+    浮层门通过时走「备战退局发起」点门形图标,不点右上 X、不落委托。
+
+    锁的是「退局链不认这个可退出态」:屏名不在 A 类名单时路由③判否,落默认委托——
+    退局要等委托的对局循环把茶歇节点做完、首领战打完,到下一个备战态才交还。画面
+    识别与浮层判定都是桩:
+    浮层门按真名单常量应答,所以屏名掉出名单时这条也会红(名单成员另由
+    test_cw_screen_state 锁);门对真帧的读数不在这里锁。
+    """
+
+    def test_tea_lock_routes_direct_prep_exit(
+            self, test_context: SrTestContext,
+            monkeypatch: pytest.MonkeyPatch) -> None:
+        tea_lock = '货币战争-备战-茶歇锁定'
+        recognizable = _RECOGNIZABLE_IN_MATCH | {tea_lock}
+        state = {'screen': tea_lock}
+        clicks: list[tuple[str, str]] = []
+        node_trace: list[str] = []
+
+        def _fake_in_match(ctx, screen):
+            s = state['screen']
+            return s if s in recognizable else None
+
+        def _fake_match(ctx, screen, screen_name_list=None):
+            s = state['screen']
+            names = screen_name_list or []
+            return s if s in names else None
+
+        def _fake_find_and_click(self, screen, s_name, a_name, *args, **kwargs):
+            key = (s_name, a_name)
+            clicks.append(key)
+            # 门形图标的点击定位走备战档纯定位区:画面是茶歇锁定,键的画面项却是
+            # 「货币战争-备战」,所以起跑这一步单独判。之后与备战起跑的退局剧本
+            # 同一条链。
+            if state['screen'] == tea_lock \
+                    and key == ('货币战争-备战', '按钮-退出对局'):
+                state['screen'] = '货币战争-中断挑战弹窗'
+                return self.round_success(status=a_name)
+            if state['screen'] == s_name and key in _PREP_EXIT_TRANSITIONS:
+                state['screen'] = _PREP_EXIT_TRANSITIONS[key]
+                return self.round_success(status=a_name)
+            return self.round_wait(status=f'未找到 {a_name}')
+
+        monkeypatch.setattr(
+            cw_entry_exit_module, 'get_in_match_screen_name', _fake_in_match)
+        monkeypatch.setattr(
+            cw_entry_exit_module, 'get_match_screen_name', _fake_match)
+        # 浮层门按屏名应答(真名单常量):本用例演的是「门通过」这一支,门对真帧的
+        # 读数不在这里锁。
+        monkeypatch.setattr(
+            cw_entry_exit_module, 'is_exit_safe_prep_frame',
+            lambda ctx, screen, screen_name=None: (
+                screen_name in PREP_DIRECT_EXIT_SCREENS))
+        monkeypatch.setattr(
+            CwEntryExit, 'round_by_find_and_click_area', _fake_find_and_click)
+
+        op = _RecordingCwEntryExit(test_context, node_trace)
+        op._init_watchdog()  # type: ignore[attr-defined]
+        enter_running_state(test_context)
+        try:
+            with fast_sleep():
+                result = op.execute()
+        finally:
+            reset_running_state(test_context, op)
+
+        x_key = ('货币战争-战斗', '按钮-右上X')
+        assert result.success, f'应 success(终点=大厅确认),status={result.status}'
+        assert result.status == CwEntryExit.STATUS_AT_LOBBY
+        assert node_trace[0:2] == ['画面路由', '备战退局发起'], (
+            f'起手应认出茶歇锁定直接走备战退局发起,节点顺序:{node_trace}')
+        assert '委托对局循环' not in node_trace, (
+            f'茶歇锁定不该落委托,节点顺序:{node_trace}')
+        assert x_key not in clicks, f'不该点右上X,点击序列:{clicks}'
+        assert clicks == [
+            ('货币战争-备战', '按钮-退出对局'),
+            ('货币战争-中断挑战弹窗', '按钮-放弃并结算'),
+            ('货币战争-挑战失败', '按钮-下一步'),
+            ('货币战争-结算-对局详情', '按钮-下一页'),
+            ('货币战争-结算-战报', '按钮-返回货币战争'),
+        ], f'点击序列漂移:{clicks}'

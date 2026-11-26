@@ -1055,7 +1055,8 @@ class TestDispatchAnchorPrecheck:
 class TestDispatchNewScreens:
     """cw-p0chain 分发分支接线测试(tasks 3.5;design §2.3-A/§2.5):
     四新画面分支的 journal 名 / frame_tag / 派发 op 类三元组断言 +
-    主角锁定扩员分支的带参对断言(CwScreenPrepLockedReturn 参数化接口)。
+    锁定族逐屏带参对断言(对照表逐行 + 分发清单登记;CwScreenPrepLockedReturn
+    参数化接口)。
 
     演法:派发 op ``execute`` 打桩(记录实例类名与带参字段,直调
     ``_dispatch_identity_screen`` 断言接线对——op 内部链路归各 op 剧本
@@ -1073,6 +1074,16 @@ class TestDispatchNewScreens:
         ('货币战争-主角光环选择', '主角光环', 'flow_aura_select',
          'CwScreenAuraSelect'),
     ]
+
+    #: 锁定族「屏名 → 返回按钮」接线对(与生产对照表 ``_LOCK_RETURN_AREAS`` 逐字同源,
+    #: 生产侧改了本表同步改——失配即红)。独立写死、不拿生产对照表生成用例行:
+    #: 对照表少一行或值写错时,从它自己生成的用例发现不了。
+    _LOCK_PAIRS: dict[str, str] = {
+        '货币战争-备战-策略锁定': '按钮-返回投资策略选择',
+        '货币战争-备战-遭遇锁定': '按钮-返回遭遇选择',
+        '货币战争-备战-主角锁定': '按钮-返回主角选择',
+        '货币战争-备战-茶歇锁定': '按钮-返回幕后茶歇',
+    }
 
     def _make(self, test_context: SrTestContext,
               monkeypatch: pytest.MonkeyPatch,
@@ -1152,23 +1163,34 @@ class TestDispatchNewScreens:
         assert tags == [e[2] for e in self._EXPECT], \
             (f'frame_tag 应与接线对一致,实际 {tags!r}')
 
-    def test_protagonist_lock_expands_lock_branch_with_param_pair(
+    @pytest.mark.parametrize(('screen_name', 'area_name'),
+                             list(_LOCK_PAIRS.items()))
+    def test_lock_family_dispatches_paired_op_and_is_listed(
             self, test_context: SrTestContext,
-            monkeypatch: pytest.MonkeyPatch) -> None:
-        """主角锁定扩员:走既有锁定分支(三元组第三员),派发
-        CwScreenPrepLockedReturn 带参对 = (画面档, 按钮-返回主角选择)
-        ——参数化接口消费,零新 op(design §2.3-A)。"""
+            monkeypatch: pytest.MonkeyPatch,
+            screen_name: str, area_name: str) -> None:
+        """锁定族逐屏:生产对照表与本类接线对逐行一致,屏名在分发清单里,派发
+        CwScreenPrepLockedReturn 带参对 = (画面档, 该档的返回按钮),journal 名用现役
+        共用名。
+
+        锁的是三种「认得出、没人处理」:对照表少一行(清单里有屏名、没有处理器,
+        对局循环每帧只告警等待、原地停住);清单里少一行(阶段一识别按清单过滤画面,
+        处理器分支够不着,画面落到未知兜底);按钮名写错(派出去点不到返回钮)。"""
+        assert cw_loop_module._LOCK_RETURN_AREAS == self._LOCK_PAIRS, (
+            f'生产对照表与本类接线对不一致:生产 '
+            f'{cw_loop_module._LOCK_RETURN_AREAS!r},期望 {self._LOCK_PAIRS!r}')
         dispatched: list = []
         journals: list = []
         tags: list = []
         shell, ctrl = self._make(test_context, monkeypatch,
                                  dispatched, journals, tags)
-        shell._dispatch_identity_screen('货币战争-备战-主角锁定',
-                                        ctrl.current_frame)
+        shell._dispatch_identity_screen(screen_name, ctrl.current_frame)
 
+        assert screen_name in CwLoop.CW_DISPATCH_SCREENS, (
+            f'{screen_name} 不在分发清单里,对局循环的阶段一识别认不出它;'
+            f'实际清单 {CwLoop.CW_DISPATCH_SCREENS}')
         assert dispatched == [('CwScreenPrepLockedReturn',
-                               '货币战争-备战-主角锁定',
-                               '按钮-返回主角选择')], \
-            (f'主角锁定应派发带参对锁定 op,实际 {dispatched!r}')
+                               screen_name, area_name)], \
+            (f'{screen_name} 应派发带参对锁定 op,实际 {dispatched!r}')
         assert journals == [('备战暗色锁定', 'ok')], \
             (f'锁定分支 journal 名应维持现役共用名,实际 {journals!r}')
