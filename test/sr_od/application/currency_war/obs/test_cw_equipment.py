@@ -1,14 +1,23 @@
 """穿戴装备小图标读链（``cw_equipment.read_equipped_below``）回归。
 
-锁的设计约定：历史正常帧不回退——10 张 ``equipped_*`` 整帧样本按已入库模板名单的读数与改前逐格相同。
-命中判据（峰分 + 峰尖锐度两道门，标定依据见 src cw_equipment.py「穿戴装备识别」常量区块注释）不在
-本文件的断言范围内。
+锁的设计约定（流程与判据见 src ``cw_equipment.py``「穿戴装备识别」块注释）。一张样本一测：整帧按排各识别一次、
+逐槽断言，没列出的槽位都必须不在返回里（读空）。
 
-模板从主仓 ``assets/template/currency_war/equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里其余
-png 是他批在飞件，否定断言对每张模板都敏感。缺样本 / 缺模板 → skip。
+- 干净图标：第一读直接读出名字——前排 1 件与 2 件（``equipped_front_one_and_two_badge`` 的 F1、F4 左件）、
+  后排 1 件两个位置（``equipped_back_one``）。
+- 数字旁补读：图标左下角叠着数量数字时，把数字框排除后重比，读出名字（``…two_badge`` 的 F4 右件）。
+- 低分名字：第一读峰分不到可信线的位置报 ``EQUIP_UNKNOWN``（``equipped_low_score_unknown`` 的 F4，卡片带高亮框）。
+- 看不清：认出火光却读不全的格子整格报 ``EQUIP_UNKNOWN``（``equipped_flame_unclear`` 的后排 3 号位）。
+
+真值来源：四个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261123_131741`` / ``20261123_155407`` /
+``20261125_200121``），逐槽看图核对。
+
+模板从主仓 ``assets/template/currency_war/equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
+否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
 """
 from __future__ import annotations
 
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -23,8 +32,8 @@ from sr_od.application.currency_war.obs.cw_identity_obs import avatar_to_below
 _SCREEN_NAME = '货币战争-备战'
 _SCREEN_DIR = '货币战争-备战'
 
-#: 已入库模板名单 = ``git -c core.quotepath=false ls-files assets/template/currency_war/equip_plaza``
-#: （定稿时 52 个）。后续入库的模板要补进来。
+#: 已入库模板名单 = ``git -c core.quotepath=false ls-files assets/template/currency_war/equip_plaza``。
+#: 后续入库的模板要补进来。
 _TRACKED_TMPL: tuple[str, ...] = (
     '以太钻头', '信心注入器', '光能电池', '光能盾牌', '光速螺旋桨', '冷笑话引擎', '击破星徽', '动能激发剑',
     '反卫星狙击枪', '反重力皮靴', '和平手枪', '垃圾袋', '天基轨道炮', '幸运星', '很硬的甲', '战场进化手册',
@@ -35,22 +44,15 @@ _TRACKED_TMPL: tuple[str, ...] = (
     '量产型装甲', '闪光手榴弹', '随便骰子', '高周波电锯',
 )
 
-#: ``equipped_*`` 整帧样本 → 期望读数 = 改前读数（按已入库名单）；未列出的槽位都不在返回里。
-#: 前排 3 号位 / 后排 3 号位的「星核猎手星徽」模板未入库，按名单滤掉后读空。
-_EQUIPPED_EXPECT: dict[str, dict[str, list[str]]] = {
-    'equipped_front1_feixiao_0': {'F2': ['光能电池'], 'F4': ['治疗星徽']},
-    'equipped_front1_feixiao_1': {'F2': ['光能电池'], 'F4': ['治疗星徽']},
-    'equipped_front1_feixiao_2': {'F2': ['光能电池'], 'F4': ['治疗星徽']},
-    'equipped_front1_feixiao_synth': {'F2': ['光能电池'], 'F4': ['治疗星徽']},
-    'equipped_front1_feixiao_3': {'F1': ['光能电池'], 'F4': ['治疗星徽']},
-    'equipped_back1_feixiao_2': {'F2': ['光能电池'], 'F4': ['治疗星徽']},
-    'equipped_back1_feixiao_3': {'B1': ['光能电池'], 'F4': ['治疗星徽']},
-    'equipped_back4_feixiao_3': {'B4': ['光能电池'], 'F4': ['治疗星徽']},
-    'equipped_back6_feixiao_3': {'B5': ['治疗星徽'], 'B6': ['光能电池']},
-    'equipped_back_235': {'B2': ['光能电池'], 'B5': ['治疗星徽']},
+#: 样本 → (后排槽数, 期望读数, 是否把整帧全部槽位都读一遍)。槽位键:``F2`` = 前排 2 号位,``B3`` = 后排 3 号位。
+#: 整帧全读的样本同时断言「没列出的槽位都不在返回里」(读空);其余样本只读断言到的槽位——整帧模板匹配贵,
+#: 读空的断言由一张样本承担就够。
+_EXPECT: dict[str, tuple[int, dict[str, list[str]], bool]] = {
+    'equipped_front_one_and_two_badge': (6, {'F1': ['和平手枪'], 'F4': ['幸运星', '火力风暴潮']}, True),
+    'equipped_back_one': (6, {'B2': ['光能电池'], 'B3': ['量产型装甲']}, False),
+    'equipped_low_score_unknown': (7, {'F1': ['折叠小刀'], 'F4': [ce.EQUIP_UNKNOWN]}, False),
+    'equipped_flame_unclear': (6, {'F4': ['火力风暴潮'], 'B3': [ce.EQUIP_UNKNOWN]}, False),
 }
-
-_SLOT_KINDS: tuple[tuple[str, str, int], ...] = (('F', '前排', 4), ('B', '后排', 6), ('Z', '备战栏', 9))
 
 
 def _screens_dir() -> Path:
@@ -67,7 +69,7 @@ def _load(name: str) -> object | None:
 
 @pytest.fixture(scope='module')
 def tmpl_grays() -> dict[str, object]:
-    """52 张模板的解码 + 灰度转换整模块只做一次，全部样本共用。"""
+    """模板的解码 + 灰度转换整模块只做一次,全部样本共用。"""
     base = get_project_root() / 'assets' / 'template' / 'currency_war' / 'equip_plaza'
     if not base.is_dir():
         pytest.skip('装备模板目录缺失')
@@ -77,26 +79,39 @@ def tmpl_grays() -> dict[str, object]:
 
 @pytest.fixture(autouse=True)
 def _stub_cw_io(monkeypatch: pytest.MonkeyPatch) -> None:
-    """读链只记日志 / 截图名；打桩保证测试零真实副作用。"""
+    """读链只记日志 / 截图名;打桩保证测试零真实副作用。"""
     monkeypatch.setattr(ce, 'cw_log', lambda *args, **kwargs: None)
     monkeypatch.setattr(ce, 'cw_shot', lambda image, name: name)
 
 
-def _slot_rects() -> list[tuple[str, Rect]]:
-    """备战画面 19 个槽位的 below-avatar 搜索区（画面档 → 头像 rect → ``avatar_to_below``）。"""
+@cache
+def _avatar_rects() -> dict[str, Rect]:
+    """画面档里备战画面全部槽位头像的 rect(合并缓存整份只解析一次)。"""
     merged = get_project_root() / 'assets' / 'game_data' / 'screen_info' / '_od_merged.yml'
     data = yaml.safe_load(merged.read_text(encoding='utf-8'))
     screen = next(s for s in data if s.get('screen_name') == _SCREEN_NAME)
-    areas = {a['area_name']: a['pc_rect'] for a in screen['area_list'] if 'pc_rect' in a}
-    return [(f'{k}{i}', avatar_to_below(Rect(*areas[f'{prefix}-{i}'])))
-            for k, prefix, count in _SLOT_KINDS for i in range(1, count + 1)]
+    return {a['area_name']: Rect(*a['pc_rect']) for a in screen['area_list'] if 'pc_rect' in a}
 
 
-@pytest.mark.parametrize('name', sorted(_EQUIPPED_EXPECT))
-def test_equipped_frames_no_regression(name: str, tmpl_grays: dict[str, object]) -> None:
+def _row_of(prefix: str, count: int) -> tuple[str, dict[int, Rect]]:
+    """一排的槽位键前缀(F / B)与各槽位的 below-avatar 搜索区(头像 rect → ``avatar_to_below``),后者键 = 槽位序号。"""
+    areas = _avatar_rects()
+    row_key = 'F' if prefix == '前排' else 'B'
+    return row_key, {i: avatar_to_below(areas[f'{prefix}-{i}']) for i in range(1, count + 1)}
+
+
+@pytest.mark.parametrize('name', sorted(_EXPECT))
+def test_read_equipped_below(name: str, tmpl_grays: dict[str, object]) -> None:
     img = _load(name)
     if img is None:
         pytest.skip(f'样本缺失 {name}')
-    rects = [(key, rect) for key, rect in _slot_rects()]
-    out = ce.read_equipped_below(img, tmpl_grays, rects)
-    assert out == _EQUIPPED_EXPECT[name], name
+    back_n, expect, read_all = _EXPECT[name]
+    rows = (('前排', 4), ('后排' if back_n == 6 else f'后排{back_n}槽', back_n))
+    out: dict[str, list[str]] = {}
+    for prefix, count in rows:
+        row_key, rects = _row_of(prefix, count)
+        if not read_all:
+            rects = {i: rect for i, rect in rects.items() if f'{row_key}{i}' in expect}
+        equipped = ce.read_equipped_below(img, tmpl_grays, list(rects.items()), icon_top_y=ce.equip_icon_top_y(prefix))
+        out.update({f'{row_key}{idx}': equips for idx, equips in equipped.items()})
+    assert out == expect, name
