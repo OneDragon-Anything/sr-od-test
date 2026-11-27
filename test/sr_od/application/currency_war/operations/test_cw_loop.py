@@ -857,6 +857,33 @@ class TestHandleInitRebuild:
         assert loop._settle.is_new_match is True, \
             '重建容器(takeover)的 SettlementState 注入应为 True'
 
+    def test_manual_match_container_rebuilt_as_takeover(
+            self, cw_run_env: SrTestContext,
+            monkeypatch: pytest.MonkeyPatch) -> None:
+        """手动局的容器(运行记录号与当前一致,只看运行记录号会沿用)→ 弃置重建
+        takeover:新容器 manual 为假、记新的运行记录。沿用它,bot 会接着一份没记全
+        的账打(手动局的账是 agent 经 MCP 逐步调 op 逐次攒下的)。运行记录号一致的
+        bot 容器不重建,由上面的 test_fresh_entry_chain_container_kept 锁。"""
+        from sr_od.application.currency_war.telemetry import state as cw_state
+
+        advancing_run_clock(monkeypatch)
+        manual = _establish_ctx_container(cw_run_env, 'takeover')
+        manual.manual = True   # 开局原语建完容器的形态
+
+        loop = self._make_loop(cw_run_env, monkeypatch)   # __init__ 的 ensure 认领当前段
+        assert cw_state.current_run_id() == manual.created_run_id, (
+            '前提:手动局容器的运行记录号就是当前运行记录号')
+
+        loop.handle_init()
+
+        container = cw_run_env.cw_match
+        assert container is not manual, '手动局的容器应弃置重建,不沿用'
+        assert container.manual is False
+        assert container.opened_via == 'takeover'
+        assert container.created_run_id == cw_state.current_run_id()
+        assert container.created_run_id != manual.created_run_id, \
+            'bot 这一局记新的运行记录,不沿用手动局那一段'
+
     def test_two_games_in_process_each_gets_new_run(
             self, cw_run_env: SrTestContext,
             monkeypatch: pytest.MonkeyPatch) -> None:
