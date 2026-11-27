@@ -11,7 +11,8 @@
   takeover),上一段没收尾的运行记录被收尾;已有手动局容器时弃置重建,两次的
   容器与运行记录号都不同,旧那一段已收尾(它留在缓冲里的行已写盘),新的一段里
   查不到旧行。
-- 执行后生产接线做了;真失配停机钩子不被装。
+- 执行后生产接线做了;真失配停机钩子不被装;
+- 建容器时写下的行来源名带 ``@mcp`` 后缀(建容器的那一次调用包在 MCP 写路径里)。
 
 归档帧造不出「任何画面档都认不出」的图,这一条画面匹配打桩;「每次都新建」与
 识别无关,也打桩(便宜)。
@@ -37,6 +38,7 @@ from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.screen import screen_utils
 from sr_od.application.currency_war import decision_assembly
 from sr_od.application.currency_war.kernel import (
+    cw_game_state,
     cw_mismatch_policy,
     cw_state_journal,
 )
@@ -257,3 +259,23 @@ def test_always_rebuilds_game_state_and_closes_previous_run(
     assert _gold_marks(rows, b.created_run_id) == [], '新的一段里查不到旧一段的行'
 
     assert cw_mismatch_policy._ANDON_HOOK is None, 'MCP 这条路上不装真失配停机钩子'
+
+
+def test_rows_of_built_container_carry_mcp_suffix(
+        manual_env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """跑一次开局原语:它建容器时写下的行,来源名都带 ``@mcp`` 后缀。
+
+    期望表现(MCP 这条路的来源标记):建容器发生在容器的手动局标记置真之前,这几行
+    只能靠「建容器的那一次调用包在 MCP 写路径里」带上标记。不包的话,手动局开头的
+    行与 bot 局的行同名,按来源名取数的脚本会把它们算进 bot 的统计。
+    行的落盘由运行记录收尾触发:夹具把状态流水的缓冲阈值调得很大,缓冲不会自己落盘。"""
+    result = _run_begin(manual_env, monkeypatch, screen_name='货币战争-简报')
+
+    assert result.success, f'status={result.status}'
+    run_id = result.data['run_id']
+    assert cw_state.close_open_run('abandoned', '测试:让缓冲里的行落盘')
+    rows = [r for r in _rows_on_disk(manual_env.tmp_path) if r.get('run_id') == run_id]
+
+    assert rows, '前提:开局原语建容器时写下了这一段的行'
+    actors = [row['sig']['actor'] for row in rows]
+    assert all(actor.endswith(cw_game_state.MCP_ACTOR_SUFFIX) for actor in actors)
