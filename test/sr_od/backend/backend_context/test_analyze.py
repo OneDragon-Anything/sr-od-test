@@ -8,18 +8,22 @@
 - 缺任一条不停光标;回执按「①②⑤ → ③ → ④」的次序只出先不满足的那一条;
 - ``analyze`` 自己不读对局容器(跟容器有关的前提由观察器回答);
 - 散落文字、落盘、识别器、观察器拿到的都是最终那一张;
+- 识别器段打只读识别标记:读数链上会写状态容器的写端在识别器段里不写,观察器那一路照常写;
 - 观察器抛出的任何异常都包成 ``AnalyzeScreenError``,原异常挂在 ``__cause__`` 上。
 
-夹具的 ctx 限定属性集、没有 ``cw_match``:哪一步伸手去读容器,这条用例就红。
+缺省夹具的 ctx 限定属性集、没有 ``cw_match``:哪一步伸手去读容器,这条用例就红。
+只有验「识别器只读」的用例给 ctx 挂上对局容器。
 """
 from __future__ import annotations
 
+import types
 from unittest.mock import MagicMock
 
 import cv2
 import numpy as np
 import pytest
 
+import sr_od.application.currency_war.obs.cw_back_layout as cw_back_layout
 import sr_od.backend.backend_context as bc
 from one_dragon.base.screen.screen_match import ScreenMatch
 from one_dragon.base.screen.screen_observer import ScreenObserver
@@ -28,19 +32,28 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_prep_observer
 )
 from sr_od.backend.backend_context import AnalyzeScreenError, SrBackendContext
 from sr_od.backend.schemas import StateSync
+from sr_od.context.frame_source import frame_is_live, frame_is_readonly
 
 #: 登记了观察器的画面名(真实注册表登记的是备战家族四个画面名,由
 #: ``test_screen_observer_scan.py`` 锁;这里把查表打桩,只认这一个名字)。
 OBSERVED_SCREEN = '货币战争-备战'
 #: 没登记观察器的画面名。
 PLAIN_SCREEN = '邮件'
+#: 识别器桩、观察器桩各触一次后排格数写端时写的格数:两个值不同,记录里就分得出是谁写的。
+WRITTEN_BY_RECOGNIZER = 7
+WRITTEN_BY_OBSERVER = 8
 
 
 class _AnalyzeEnv:
     """一次 ``analyze`` 的全部桩与调用记录。
 
+    识别器桩与观察器桩都会触一次读数链上的后排格数写端
+    (``cw_back_layout._observe_back_layout_to_container``):真实识别器经 ``resolve_back_slots``
+    会走到它,它看到只读识别标记就跳过。
+
     Attributes:
-        backend: 被测对象;它的 ctx 限定属性集,没有 ``cw_match``。
+        backend: 被测对象。它的 ctx 限定属性集;``with_match`` 为真时多一个 ``cw_match``
+            (手动局的容器),缺省没有。
         events: 按发生次序记下的动作名(shot 截图 / match 认画面 / wants 观察器回答
             要不要写 / park 停光标 / observe 观察),用来断言先后。
         seen: 各环节收到的图,键 = 环节名(第二张图与第一张是不同的对象,比身份即可)。
@@ -53,7 +66,8 @@ class _AnalyzeEnv:
         img_path: 传图(离线)分支用的图文件。
     """
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path,
+                 with_match: bool = False) -> None:
         self.events: list[str] = []
         self.seen: dict[str, object] = {}
         self.first = MagicMock(name='frame1')
@@ -75,11 +89,16 @@ class _AnalyzeEnv:
         controller.is_game_window_ready = True
         controller.get_screenshot.side_effect = get_screenshot
         controller.fill_uid_black.side_effect = lambda img: img
-        ctx = MagicMock(spec=['ready_for_application', 'controller', 'ocr_service',
-                              'screen_loader'])
+        # 属性集是封闭的:analyze 自己不读对局容器,读到 cw_match 就抛 AttributeError。
+        ctx_attrs = ['ready_for_application', 'controller', 'ocr_service', 'screen_loader']
+        if with_match:
+            ctx_attrs.append('cw_match')
+        ctx = MagicMock(spec=ctx_attrs)
         ctx.ready_for_application = True
         ctx.controller = controller
         ctx.ocr_service.get_ocr_result_list.side_effect = get_ocr_result_list
+        if with_match:
+            ctx.cw_match = types.SimpleNamespace(session=object(), manual=True)
         self.backend = SrBackendContext(ctx)
 
         def find_matches(_ctx, screen, top_n=5):
@@ -93,6 +112,8 @@ class _AnalyzeEnv:
         def observe(_ctx, image, _info):
             self.events.append('observe')
             self.seen['observe'] = image
+            cw_back_layout._observe_back_layout_to_container(
+                _ctx, WRITTEN_BY_OBSERVER, WRITTEN_BY_OBSERVER)
             return self.receipt
 
         self.observer = MagicMock(spec=ScreenObserver)
@@ -110,7 +131,9 @@ class _AnalyzeEnv:
 
         def recognize(_ctx, image, _info):
             self.seen['recognize'] = image
-            return {}
+            cw_back_layout._observe_back_layout_to_container(
+                _ctx, WRITTEN_BY_RECOGNIZER, WRITTEN_BY_RECOGNIZER)
+            return {'readonly': frame_is_readonly(), 'live': frame_is_live()}
 
         recognizer.recognize.side_effect = recognize
         monkeypatch.setattr(bc, 'get_recognizer', lambda _ctx, _name: recognizer)
@@ -264,3 +287,38 @@ def test_observer_returning_none_yields_no_receipt(env: _AnalyzeEnv) -> None:
     env.receipt = None
 
     assert env.backend.analyze().state_sync is None
+
+
+@pytest.fixture
+def layout_writes(monkeypatch: pytest.MonkeyPatch) -> list:
+    """把状态容器的写入口换成记录桩,返回「写进容器的格数」列表(按写入次序)。"""
+    import sr_od.application.currency_war.kernel.cw_game_state as game_state_module
+
+    writes: list = []
+    container = types.SimpleNamespace(
+        back_layout=object(),
+        observe=lambda field, value, **_kwargs: writes.append(value))
+    monkeypatch.setattr(game_state_module, 'game_state_of', lambda session: container)
+    return writes
+
+
+@pytest.mark.parametrize('write_state', [True, False], ids=['要写状态', '声明只读'])
+def test_recognizer_segment_is_readonly(
+        monkeypatch: pytest.MonkeyPatch, tmp_path, layout_writes: list,
+        write_state: bool) -> None:
+    """识别器段打只读识别标记(容器在场、实时帧):
+
+    - 识别器读到 ``frame_is_readonly()`` 为真、``frame_is_live()`` 仍为真——实时帧走识别器段
+      不被当成非实时帧,读数函数里拿 ``frame_is_live()`` 当开关的地方不受影响;
+    - 识别器链上的后排格数写端不写:声明要写、声明只读两次调用里都没有它写的那笔;
+      观察器那一路照常写(要写的那一次里有它写的那笔);
+    - 调用结束后两个信号都复原。
+    """
+    env = _AnalyzeEnv(monkeypatch, tmp_path, with_match=True)
+
+    result = env.backend.analyze(write_state=write_state)
+
+    assert result.extras == {'readonly': True, 'live': True}
+    assert frame_is_readonly() is False
+    assert frame_is_live() is True
+    assert layout_writes == ([WRITTEN_BY_OBSERVER] if write_state else [])

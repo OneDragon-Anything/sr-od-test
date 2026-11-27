@@ -11,7 +11,9 @@
   不是语言保证,各自锁这一点):主例 = anyio 任务组内两任务(生产 MCP 路径:同步工具在
   事件循环线程上直接执行、每条消息一个任务),一个任务在 ``offline_frame()`` 内阻塞
   (await 一个事件)、另一个同时读到 True;辅例 = 经 ``anyio.to_thread.run_sync`` 起
-  同样两任务(覆盖 HTTP 路由与 SDK 将来改为线程池的情形)。
+  同样两任务(覆盖 HTTP 路由与 SDK 将来改为线程池的情形);
+- 只读识别标记(``readonly_frame()`` / ``frame_is_readonly()``)与帧来源是两个独立信号:
+  标记内 ``frame_is_readonly()`` 为真而 ``frame_is_live()`` 仍为真,块内抛异常也复位。
 """
 from __future__ import annotations
 
@@ -20,12 +22,18 @@ import threading
 import anyio
 import pytest
 
-from sr_od.context.frame_source import frame_is_live, offline_frame
+from sr_od.context.frame_source import (
+    frame_is_live,
+    frame_is_readonly,
+    offline_frame,
+    readonly_frame,
+)
 
 
 def test_default_is_live() -> None:
     """缺省实时:不进 offline_frame() 时恒 True。"""
     assert frame_is_live() is True
+    assert frame_is_readonly() is False
 
 
 def test_offline_enter_and_exit() -> None:
@@ -49,6 +57,28 @@ def test_offline_nested_reset() -> None:
         with offline_frame():
             assert frame_is_live() is False
         assert frame_is_live() is False, '内层退出不得把外层标记也清掉'
+    assert frame_is_live() is True
+
+
+def test_readonly_mark_independent_and_resets() -> None:
+    """只读识别标记:块内为真而帧来源不变(实时帧走识别器段仍是实时帧);
+    两个信号互不相干;块内抛异常,异常传到块外后标记已复位。
+
+    为什么帧来源不能跟着变:读数函数里有多处拿 ``frame_is_live()`` 当开关(非实时帧
+    不做三次实测、不走稳定门、不停机),实时帧走识别器段时被当成非实时帧,这些读数就变了。
+    """
+    with readonly_frame():
+        assert frame_is_readonly() is True
+        assert frame_is_live() is True
+    assert frame_is_readonly() is False
+    with readonly_frame(), offline_frame():   # 两个信号互不相干
+        assert frame_is_readonly() is True
+        assert frame_is_live() is False
+    assert frame_is_readonly() is False
+    assert frame_is_live() is True
+    with pytest.raises(RuntimeError, match='boom'), readonly_frame():   # 块内抛异常也复位
+        raise RuntimeError('boom')
+    assert frame_is_readonly() is False
     assert frame_is_live() is True
 
 
