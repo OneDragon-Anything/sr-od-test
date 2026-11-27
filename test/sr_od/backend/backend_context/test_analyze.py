@@ -10,7 +10,8 @@
 - 散落文字、落盘、识别器、观察器拿到的都是最终那一张;
 - 识别器段打只读识别标记:读数链上会写状态容器的写端在识别器段里不写,观察器那一路照常写;
 - 观察器抛出的任何异常都包成 ``AnalyzeScreenError``,原异常挂在 ``__cause__`` 上;停光标后
-  重新截图失败则整次报错,不沿用第一张。
+  重新截图失败则整次报错,不沿用第一张;观察器交回的回执与 ``StateSync`` 的字段对不上,
+  同样包成 ``AnalyzeScreenError``。
 
 缺省夹具的 ctx 限定属性集、没有 ``cw_match``:哪一步伸手去读容器,这条用例就红。
 只有验「识别器只读」的用例给 ctx 挂上对局容器。
@@ -328,6 +329,22 @@ def test_observer_returning_none_yields_no_receipt(env: _AnalyzeEnv) -> None:
     env.receipt = None
 
     assert env.backend.analyze().state_sync is None
+
+
+def test_malformed_observer_receipt_wrapped(env: _AnalyzeEnv) -> None:
+    """观察器交回的回执多了 ``StateSync`` 没有的键 → 抛 ``AnalyzeScreenError``,原异常
+    (``TypeError``)挂在 ``__cause__`` 上,不裸抛。
+
+    期望表现(读屏方法写对局状态的错误通道):走到这一步观察已经做完,调用方不知道状态
+    写没写——报的是「写对局状态时出错」那一句固定文案,调用方照它停下,不照这一帧
+    做动作。裸抛的类型错误不是这条通道上的错误,调用方没有对应的处置。"""
+    env.receipt = {'written': True, 'reason': None, 'halt_reason': None, 'extra': 1}
+
+    with pytest.raises(AnalyzeScreenError) as exc_info:
+        env.backend.analyze()
+
+    assert isinstance(exc_info.value.__cause__, TypeError)
+    assert '这一帧的状态不可用' in str(exc_info.value)
 
 
 @pytest.fixture
