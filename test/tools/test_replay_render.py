@@ -764,6 +764,93 @@ def test_obs_opening_row_does_not_emit_derived_row():
     assert '| 羁绊计数(board) |' not in md
 
 
+def test_same_cell_deployed_row_with_board_change_stays_in_table():
+    """上阵行只改了装备(变化表里的单元格名★级前后相同、快照 board 不同):这一行
+    不受同值过滤,进变化表并紧跟派生行,羁绊变化只出现一次;内容没再变的上阵行
+    照常按同值略掉。"""
+    board_a = {'仙舟': 1}
+    board_c = {'仙舟': 1, '千星商会': 1}
+    plain = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                             {'char_id': '托帕&账账', 'star': 2}, None, None],
+             'back_slots': [None] * 6}
+    worn = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                            {'char_id': '托帕&账账', 'star': 2,
+                             'equips': ['千星商会星徽']}, None, None],
+            'back_slots': [None] * 6}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_a}),
+        mkrow('t02', 'deployed', plain, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_a}),
+        receipts_row('t03', receipt('CwActionMoveUnitParam',
+                                    screen='货币战争-备战'),
+                     values_extra={'board': board_a}),
+        mkrow('t04', 'deployed', worn, screen='货币战争-备战',
+              family='logic_action', actor='CwActionWearEquipOp',
+              values_extra={'board': board_c}),
+        receipts_row('t05', receipt('CwActionWearEquipParam',
+                                    screen='货币战争-备战'),
+                     values_extra={'board': board_c}),
+        mkrow('t06', 'deployed', worn, screen='货币战争-备战',
+              family='logic_action', actor='CwActionCollectOreOp',
+              values_extra={'board': board_c}),
+    ]
+    report, md = build(rows)
+    scr = section_of_kind(report, 'node').screens[0]
+    assert [[(d.field, d.note) for d in a.deltas] for a in scr.actions] \
+        == [[('deployed', '')],
+            [('deployed', '(同值,羁绊变了)'), ('board', '(派生)')]]
+    assert scr.trailing_changes == []
+    assert scr._same_skipped == 1
+    assert md.count('| 羁绊计数(board) |') == 1
+
+
+@pytest.mark.parametrize('last_row, chapter_title, note', [
+    pytest.param('same_value', '画面-备战', '(派生·同值写入)',
+                 id='整行标了同值的上阵行带着羁绊变化'),
+    pytest.param('opening', '画面-商店', '(派生·观察纠偏)',
+                 id='0观察不显示board的章由观察族的行开章'),
+])
+def test_board_change_falls_back_to_trailing_changes(
+        last_row: str, chapter_title: str, note: str):
+    """不变量的兜底:写入行的去处自己不出派生行时,羁绊变化落当前章的章内
+    变化块并注明来源,不丢。备战章的观察族开章行不在此列(见开章行那条)。"""
+    board_a = {'仙舟': 1}
+    board_c = {'仙舟': 1, '千星商会': 1}
+    plain = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                             {'char_id': '托帕&账账', 'star': 2}, None, None],
+             'back_slots': [None] * 6}
+    worn = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                            {'char_id': '托帕&账账', 'star': 2,
+                             'equips': ['千星商会星徽']}, None, None],
+            'back_slots': [None] * 6}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_a}),
+        mkrow('t02', 'deployed', plain, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_a}),
+        receipts_row('t03', receipt('CwActionMoveUnitParam',
+                                    screen='货币战争-备战'),
+                     values_extra={'board': board_a}),
+    ]
+    if last_row == 'same_value':
+        rows.append(mkrow('t04', 'deployed', worn, screen='货币战争-备战',
+                          family='logic_action', actor='CwActionWearEquipOp',
+                          same_value=True, values_extra={'board': board_c}))
+    else:
+        rows.append(mkrow('t04', 'current_screen', '货币战争-备战-开商店',
+                          screen='货币战争-备战-开商店',
+                          values_extra={'board': board_c}))
+    report, md = build(rows)
+    hits = [s for sec in report.sections for s in sec.screens
+            if s.title == chapter_title]
+    assert [(d.before, d.after, d.note) for d in hits[0].trailing_changes] \
+        == [(board_a, board_c, note)]
+    assert md.count('| 羁绊计数(board) |') == 1
+
+
 def test_match_boundary_resets_baseline_for_next_match_opening():
     """同一份输入里连着两局(对局档案按运行切片、不按局切;裸流水文件整份
     渲染):上一局局终行之后跟着下一局的开局行。新形态下一局从第一行起快照
@@ -774,9 +861,16 @@ def test_match_boundary_resets_baseline_for_next_match_opening():
     first = {'仙舟': 1}
     settled = {'hp_after': 0, 'killed': True, 'progress_delta': 0,
                'gold': None, 'level': 6, 'xp': [0, 6], 'streak_after': 0}
+    lineup = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                              {'char_id': '云璃', 'star': 2}, None, None],
+              'back_slots': [{'char_id': '翡翠', 'star': 1}, None, None, None,
+                             None, None]}
     deployed = {'front_slots': [{'char_id': '云璃', 'star': 1}, None, None, None],
                 'back_slots': [None] * 6}
     rows = [
+        mkrow('t00', 'deployed', lineup, node=(1, 3, 'battle'),
+              screen='货币战争-备战', family='logic_action',
+              actor='CwActionMoveUnitOp', values_extra={'board': final}),
         mkrow('t01', 'current_screen', '货币战争-战斗等待', node=(1, 3, 'battle'),
               screen='货币战争-战斗等待', values_extra={'board': final}),
         mkrow('t02', 'settlement', settled, node=(1, 3, 'battle'),
@@ -796,9 +890,12 @@ def test_match_boundary_resets_baseline_for_next_match_opening():
     ]
     report, md = build(rows)
     board_rows = [ln for ln in md.splitlines() if '| 羁绊计数(board) |' in ln]
-    assert len(board_rows) == 1
-    assert '(空) → 仙舟×1' in board_rows[0]
-    assert '→ (空)' not in board_rows[0]
+    # 上一局的开局上阵一行、下一局的第一次上阵一行,各出现一次;没有任何一行是
+    # 「终局羁绊 → (空)」
+    assert len(board_rows) == 2
+    assert sum('(空) → 仙舟×2、公司×1 |' in ln for ln in board_rows) == 1
+    assert sum('(空) → 仙舟×1 |' in ln for ln in board_rows) == 1
+    assert all('→ (空)' not in ln for ln in board_rows)
 
 
 def test_match_boundary_keeps_baseline_when_rows_after_final_carry_old_board():
@@ -808,7 +905,14 @@ def test_match_boundary_keeps_baseline_when_rows_after_final_carry_old_board():
     final = {'仙舟': 2, '公司': 1}
     settled = {'hp_after': 0, 'killed': True, 'progress_delta': 0,
                'gold': None, 'level': 6, 'xp': [0, 6], 'streak_after': 0}
+    lineup = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                              {'char_id': '云璃', 'star': 2}, None, None],
+              'back_slots': [{'char_id': '翡翠', 'star': 1}, None, None, None,
+                             None, None]}
     rows = [
+        mkrow('t00', 'deployed', lineup, node=(1, 3, 'battle'),
+              screen='货币战争-备战', family='logic_action',
+              actor='CwActionMoveUnitOp', values_extra={'board': final}),
         mkrow('t01', 'current_screen', '货币战争-战斗等待', node=(1, 3, 'battle'),
               screen='货币战争-战斗等待', values_extra={'board': final}),
         mkrow('t02', 'settlement', settled, node=(1, 3, 'battle'),
@@ -822,7 +926,9 @@ def test_match_boundary_keeps_baseline_when_rows_after_final_carry_old_board():
               values_extra={'board': final}),
     ]
     report, md = build(rows)
-    assert '| 羁绊计数(board) |' not in md
+    # 只有开局上阵那一行;局终行之后的尾行没有再出「(空) → 终局羁绊」
+    board_rows = [ln for ln in md.splitlines() if '| 羁绊计数(board) |' in ln]
+    assert board_rows == ['| 羁绊计数(board) | (空) → 仙舟×2、公司×1 | (派生) |']
 
 
 def test_legacy_board_hook_row_without_anchor_goes_to_trailing_changes():
