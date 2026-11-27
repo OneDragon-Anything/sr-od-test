@@ -7,7 +7,8 @@
 - 四种帧不写、回执原因「画面有遮挡」:上层画面在场、商店开着、合成确认浮层在场、
   金币说明浮层在场;
 - 采集停机钩子触发过的帧回执不可用(原因代码进 halt_reason),读数已写入撤不回;
-- 模拟后端下不产生回执、不停光标;wants_state 只对手动局容器为真。
+- 模拟后端下不产生回执、不停光标;上下文没接控制器时不停光标;wants_state 只对手动局
+  容器为真。
 
 真识别链的用例(三张归档帧各写入一次、两条路径字段集、停机钩子)一条要跑 4–7 秒,
 登记在慢速集。帧默认标成离线帧:读数里的双帧门在离线帧下不截图,否则会经假控制器的
@@ -381,6 +382,17 @@ def test_park_cursor_moves_to_park_point(
 
     assert pmod.BattlePrepObserver().park_cursor(test_context) is True
     assert moves == [(SrOperation.PARK_POINT, 0.1, 0.2)]
+
+
+def test_park_cursor_returns_false_without_controller(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """上下文还没接上控制器:没有鼠标可移,返回假(不抛异常)。
+
+    ``analyze`` 只看返回值:返回假 = 鼠标没动,不重截、沿用第一张。这里对控制器层
+    抛出任何异常都会让一次本来能读屏的调用整次报错。"""
+    monkeypatch.setattr(test_context, 'controller', None)
+
+    assert pmod.BattlePrepObserver().park_cursor(test_context) is False
 
 
 def test_manual_match_container_wants_state(

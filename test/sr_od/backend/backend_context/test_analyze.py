@@ -9,7 +9,8 @@
 - ``analyze`` 自己不读对局容器(跟容器有关的前提由观察器回答);
 - 散落文字、落盘、识别器、观察器拿到的都是最终那一张;
 - 识别器段打只读识别标记:读数链上会写状态容器的写端在识别器段里不写,观察器那一路照常写;
-- 观察器抛出的任何异常都包成 ``AnalyzeScreenError``,原异常挂在 ``__cause__`` 上。
+- 观察器抛出的任何异常都包成 ``AnalyzeScreenError``,原异常挂在 ``__cause__`` 上;停光标后
+  重新截图失败则整次报错,不沿用第一张。
 
 缺省夹具的 ctx 限定属性集、没有 ``cw_match``:哪一步伸手去读容器,这条用例就红。
 只有验「识别器只读」的用例给 ctx 挂上对局容器。
@@ -57,8 +58,10 @@ class _AnalyzeEnv:
         events: 按发生次序记下的动作名(shot 截图 / match 认画面 / wants 观察器回答
             要不要写 / park 停光标 / observe 观察),用来断言先后。
         seen: 各环节收到的图,键 = 环节名(第二张图与第一张是不同的对象,比身份即可)。
-        first: 第一张截图;``shots`` 用尽后再截图抛 IndexError(多截一张就红)。
+        first: 第一张截图。
         second: 停光标后重截的第二张。
+        shots: 按截图次序交出的图,``shots[0]`` 就是 ``first``;用例可以把其中一张换成
+            ``None``(截图失败);用尽后再截图抛 IndexError(多截一张就红)。
         second_screen: 第二张图认出来的画面名(缺省与第一张相同)。
         registered: 精准命中的画面有没有登记观察器。
         receipt: 观察器返回的回执(设成 None = 这一次不产生回执)。
@@ -72,14 +75,14 @@ class _AnalyzeEnv:
         self.seen: dict[str, object] = {}
         self.first = MagicMock(name='frame1')
         self.second = MagicMock(name='frame2')
-        shots = [self.first, self.second]
+        self.shots: list = [self.first, self.second]
         self.second_screen: str = OBSERVED_SCREEN
         self.registered: bool = True
         self.receipt: dict | None = {'written': True, 'reason': None, 'halt_reason': None}
 
         def get_screenshot(**_kwargs):
             self.events.append('shot')
-            return shots.pop(0)
+            return self.shots.pop(0)
 
         def get_ocr_result_list(image, crop_first):
             self.seen['ocr'] = image
@@ -181,6 +184,23 @@ def test_cursor_not_moved_keeps_first_frame(env: _AnalyzeEnv) -> None:
     assert result.state_sync == StateSync(written=True)
 
 
+def test_recapture_failure_aborts_instead_of_reusing_first_frame(env: _AnalyzeEnv) -> None:
+    """停光标以后重新截图失败 → 整次调用报错,不沿用第一张:观察器没被调。
+
+    为什么不沿用:鼠标已经移开,第一张是移开之前截的——鼠标可能正压着识别区,拿它
+    写状态就是把带毒的读数写进状态容器。报的是截图失败那一条领域异常,原样抛出、
+    不再套一层。"""
+    env.shots[1] = None
+
+    with pytest.raises(AnalyzeScreenError) as exc_info:
+        env.backend.analyze()
+
+    assert env.events[:4] == ['shot', 'match', 'wants', 'park'], '前提:走到了停光标之后'
+    assert str(exc_info.value) == '截图失败'
+    assert exc_info.value.__cause__ is None
+    env.observer.observe.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ('missing', 'expect'),
     [
@@ -280,6 +300,27 @@ def test_observer_exception_wrapped(error: BaseException, env: _AnalyzeEnv) -> N
     assert '这一帧的状态不可用' in message
     assert 'write_state=false' in message
     assert exc_info.value.__cause__ is error
+
+
+@pytest.mark.parametrize('method', ['wants_state', 'park_cursor'],
+                         ids=['观察器回答要不要写时抛异常', '观察器停光标时抛异常'])
+def test_observer_pre_method_exception_goes_through_generic_wrap(
+        env: _AnalyzeEnv, method: str) -> None:
+    """观察器的 ``wants_state`` / ``park_cursor`` 抛异常 → 走 ``analyze`` 原有的通用报错:
+    文案就是原异常,原异常挂在 ``__cause__`` 上;不是给 ``observe`` 规定的那句固定文案。
+
+    为什么不套固定文案:这两个方法在写状态之前被调,它们抛异常时状态没有被写,
+    「这一帧的状态不可用」不成立。抛了就不往下走:不重截,观察器没被调。"""
+    error = RuntimeError(f'{method} 坏了')
+    getattr(env.observer, method).side_effect = error
+
+    with pytest.raises(AnalyzeScreenError) as exc_info:
+        env.backend.analyze()
+
+    assert exc_info.value.__cause__ is error
+    assert str(exc_info.value) == str(error)
+    assert env.events.count('shot') == 1
+    env.observer.observe.assert_not_called()
 
 
 def test_observer_returning_none_yields_no_receipt(env: _AnalyzeEnv) -> None:
