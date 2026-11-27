@@ -254,7 +254,6 @@ def _skeleton_env(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         '_read_phase_round_pure': lambda *_a, **_k: None,
         'read_level': lambda *_a, **_k: 1,
         'read_gold': lambda *_a, **_k: 0,
-        'read_board': lambda *_a, **_k: {},
         'read_streak': lambda *_a, **_k: None,
         'read_level_up_cost': lambda *_a, **_k: None,
         'read_hp_opt': lambda *_a, **_k: None,
@@ -362,3 +361,54 @@ def test_unreadable_overlay_omits_key_and_warns(
     assert 'synthesis_overlay' not in data
     assert len([r for r in caplog.records
                 if r.levelno >= logging.WARNING and '合成确认浮层读不准' in r.getMessage()]) == 1
+
+
+@pytest.mark.parametrize(('front', 'back', 'expected'), [
+    # 2 星的托帕&账账:出身羁绊里「千星商会」只数三星,被挡下,只剩「追击」
+    ([(1, '托帕&账账', 2), (2, '克拉拉', 3)], [],
+     {'追击': 1, '星间旅人': 1, '反击': 1, '机心巧匠': 1}),
+    # 前排空、后排有人:front_line 是 None,board 照常算、含后排单位
+    ([], [(1, '托帕&账账', 3)], {'千星商会': 1, '追击': 1}),
+], ids=['前后排都有人', '前排空后排有人'])
+def test_extras_board_computed_from_read_rows(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        front: list, back: list, expected: dict[str, int]) -> None:
+    """备战读数的 ``board`` = 用本帧读出的上阵行(前排 + 后排)算出的羁绊计数。
+
+    行读数全部打桩,只锁接线;算法口径由 ``test_cw_bond_equips`` 锁。
+    后一个参数防「拿 front_line 是不是 None 判读没读」——那样会把前排空误判成没读。
+    """
+    import sr_od.application.currency_war.obs.recognizers.battle_prep_recognizer as bpr
+    from sr_od.application.currency_war.kernel.cw_game_state import Unit
+
+    def rows(spec: list) -> list:
+        return [(slot, Unit(char_id, star=star)) for slot, char_id, star in spec]
+
+    _skeleton_env(monkeypatch)
+    monkeypatch.setattr(bpr, 'read_deployed_rows', lambda *_a, **_k: (rows(front), rows(back)))
+
+    data = bpr.read_prep_extras(
+        test_context, test_context.load_screen('货币战争-备战', 'deployed_2star'))
+    assert data['board'] == expected
+
+
+@pytest.mark.parametrize('full_read', [True, False], ids=['头像模板没加载', '商店开着'])
+def test_extras_board_follows_front_line_presence(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        full_read: bool) -> None:
+    """``board`` 键跟 ``front_line`` 同进退:商店开着(不读上阵行)时整键省略;
+    头像模板没加载时键在、值为 None。两种形态都与同一返回里 ``front_line`` 一致。"""
+    import sr_od.application.currency_war.obs.recognizers.battle_prep_recognizer as bpr
+
+    _skeleton_env(monkeypatch)
+    if full_read:
+        monkeypatch.setattr(bpr, 'ensure_portrait_templates', lambda *_a, **_k: None)
+
+    data = bpr.read_prep_extras(
+        test_context, test_context.load_screen('货币战争-备战', 'deployed_2star'),
+        full_read=full_read)
+
+    if full_read:
+        assert data['board'] is None and data['front_line'] is None
+    else:
+        assert 'board' not in data and 'front_line' not in data
