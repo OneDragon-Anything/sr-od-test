@@ -273,7 +273,7 @@ def _stub_heavy_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
     装备 SIFT)有专测(test_cw_observe_full 同款打桩边界);打桩同时收窄
     识别链的截图落盘面(cw_shot 族重定向 no-op——识别 MISS/异常采集会写
     真实 .debug 目录,测试零真实副作用红线)。打桩点 = 调用时点解析源
-    (cw_screen_prep 函数级 import + cw_observe 模块全局)。
+    (cw_screen_prep_observer 函数级 import + cw_observe 模块全局)。
 
     另:晶矿简易装备池按设计意图补非空(T-3 报告申报的生产缺陷:
     cw_ore_reward._SIMPLE_EQUIP_POOL 过滤 ``category == '简易'`` 而注册表
