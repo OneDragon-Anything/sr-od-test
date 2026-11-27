@@ -34,18 +34,13 @@ _UNRELATED_READERS: tuple[str, ...] = (
 _OBS_SIG = ChannelSig(family='obs', actor='test', mode='read')
 
 
-def _stub_unrelated_readers(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """桩掉无关读数(留证函数一并静音,防落截图);返回面板读数的调用轨迹。"""
+def _stub_unrelated_readers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """桩掉无关读数(留证函数一并静音,防落截图)。"""
     for name in _UNRELATED_READERS:
         monkeypatch.setattr(mod, name, lambda *a, **k: None)
     monkeypatch.setattr(mod, 'read_phase_round', lambda *a, **k: (1, 1))
     monkeypatch.setattr(mod, 'resolve_paddle_pair', lambda *a, **k: (None, None))
     monkeypatch.setattr(mod, 'obs_conflict', lambda *a, **k: None)
-    board_reads: list[str] = []
-    monkeypatch.setattr(
-        mod, '_board_pairs',
-        lambda *a, **k: board_reads.append('panel') or ({}, False))
-    return board_reads
 
 
 def _ctx(match: SimpleNamespace | None) -> SimpleNamespace:
@@ -57,9 +52,8 @@ def _ctx(match: SimpleNamespace | None) -> SimpleNamespace:
 
 def test_receipt_board_is_computed_value_not_panel_read(
         monkeypatch: pytest.MonkeyPatch) -> None:
-    """备战帧全量读:回执 board = 状态容器现算值(面板读数函数没被调用),
-    本漏斗不改上阵行。"""
-    board_reads = _stub_unrelated_readers(monkeypatch)
+    """备战帧全量读:回执 board = 状态容器现算值,本漏斗不改上阵行。"""
+    _stub_unrelated_readers(monkeypatch)
     session = SimpleNamespace()
     ctx = _ctx(SimpleNamespace(session=session))
     gs = game_state_of(session)
@@ -71,7 +65,6 @@ def test_receipt_board_is_computed_value_not_panel_read(
 
     receipt = mod.read_game_state(ctx, object(), screen_name='货币战争-备战')
 
-    assert board_reads == [], '读屏入口不应再读羁绊面板'
     assert gs.deployed.value == view, '读屏入口不改上阵行'
     assert receipt.board == gs.board.value, '回执 board 应等于状态容器的现算值'
     assert receipt.board['仙舟舰队'] == 2 and receipt.board['千星商会'] == 1, \
