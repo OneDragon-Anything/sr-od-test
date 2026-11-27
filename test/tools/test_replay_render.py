@@ -631,7 +631,7 @@ def test_prep_entry_empty_board_shows_empty():
 def test_legacy_board_hook_row_of_unregistered_screen_op_not_attached():
     """旧形态流水:未登记画面 op 写的 board 挂钩行不回挂。它的因果行(同一个
     op 写的上阵行)按既有纪律不进变化表,回挂只会把羁绊变化挂到不相干的行
-    后面;这次羁绊变化因此不显示(与改动前挂钩行不进变化表一致)。"""
+    后面;这次羁绊变化落当前章的章内变化块,说明列注明来源,不丢也不挂错。"""
     actor = 'CwScreenUnregisteredForTest'
     assert mod._is_unregistered_screen_actor(actor)  # 夹具前提:这个写入者算未登记
     board_open = {'仙舟': 1}
@@ -655,7 +655,173 @@ def test_legacy_board_hook_row_of_unregistered_screen_op_not_attached():
     report, md = build(rows)
     scr = section_of_kind(report, 'node').screens[0]
     assert 'board' not in [d.field for a in scr.actions for d in a.deltas]
-    assert 'board' not in [d.field for d in scr.trailing_changes]
+    assert [(d.before, d.after, d.note) for d in scr.trailing_changes
+            if d.field == 'board'] \
+        == [(board_open, board_moved, '(派生·未登记写入者)')]
+    assert md.count('| 羁绊计数(board) |') == 1
+
+
+def test_unregistered_screen_op_deployed_row_with_board_change_goes_to_trailing():
+    """未登记画面 op 写的上阵行带着羁绊变化:这条行不进变化表(只出缺口注记),
+    它带来的羁绊变化落当前章的章内变化块、注明来源;后面的写入行不重复出。"""
+    actor = 'CwScreenUnregisteredForTest'
+    assert mod._is_unregistered_screen_actor(actor)  # 夹具前提:这个写入者算未登记
+    board_open = {'仙舟': 1}
+    board_moved = {'仙舟': 1, '公司': 1}
+    board_fixed = {'仙舟': 1, '公司': 1, '千星商会': 1}
+    moved = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                             {'char_id': '托帕&账账', 'star': 2}, None, None],
+             'back_slots': [None] * 6}
+    fixed = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                             {'char_id': '托帕&账账', 'star': 3}, None, None],
+             'back_slots': [None] * 6}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_open}),
+        mkrow('t02', 'deployed', moved, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_moved}),
+        receipts_row('t03', receipt('CwActionMoveUnitParam',
+                                    screen='货币战争-备战'),
+                     values_extra={'board': board_moved}),
+        mkrow('t04', 'deployed', fixed, screen='货币战争-备战',
+              family='logic_action', actor=actor,
+              values_extra={'board': board_fixed}),
+        mkrow('t05', 'gold', 16, screen='货币战争-备战',
+              family='logic_action', actor='CwActionBuyCardOp',
+              values_extra={'board': board_fixed}),
+        receipts_row('t06', receipt('CwActionBuyCardParam',
+                                    screen='货币战争-备战'),
+                     values_extra={'board': board_fixed}),
+    ]
+    report, md = build(rows)
+    scr = section_of_kind(report, 'node').screens[0]
+    assert [[d.field for d in a.deltas] for a in scr.actions] \
+        == [['deployed', 'board'], ['gold']]
+    assert [(d.before, d.after, d.note) for d in scr.trailing_changes] \
+        == [(board_moved, board_fixed, '(派生·未登记写入者)')]
+    assert md.count('| 羁绊计数(board) |') == 2
+
+
+def test_obs_deployed_row_with_board_change_goes_to_trailing():
+    """新形态流水:备战画面 op 观察上报的上阵行(观察族)带着羁绊变化(观察
+    结果纠正了成员的星级)。这条行不进变化表,它带来的羁绊变化落当前章的
+    章内变化块、注明来源,不丢;后面的写入行不重复出。"""
+    board_open = {'仙舟': 1}
+    board_moved = {'仙舟': 1, '公司': 1}
+    board_fixed = {'仙舟': 1, '公司': 1, '千星商会': 1}
+    moved = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                             {'char_id': '托帕&账账', 'star': 2}, None, None],
+             'back_slots': [None] * 6}
+    fixed = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                             {'char_id': '托帕&账账', 'star': 3}, None, None],
+             'back_slots': [None] * 6}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_open}),
+        mkrow('t02', 'deployed', moved, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_moved}),
+        receipts_row('t03', receipt('CwActionMoveUnitParam',
+                                    screen='货币战争-备战'),
+                     values_extra={'board': board_moved}),
+        mkrow('t04', 'deployed', fixed, screen='货币战争-备战',
+              actor='CwScreenPrep', values_extra={'board': board_fixed}),
+        mkrow('t05', 'gold', 16, screen='货币战争-备战',
+              family='logic_action', actor='CwActionBuyCardOp',
+              values_extra={'board': board_fixed}),
+        receipts_row('t06', receipt('CwActionBuyCardParam',
+                                    screen='货币战争-备战'),
+                     values_extra={'board': board_fixed}),
+    ]
+    report, md = build(rows)
+    scr = section_of_kind(report, 'node').screens[0]
+    assert [[d.field for d in a.deltas] for a in scr.actions] \
+        == [['deployed', 'board'], ['gold']]
+    assert [(d.before, d.after, d.note) for d in scr.trailing_changes] \
+        == [(board_moved, board_fixed, '(派生·观察纠偏)')]
+    assert md.count('| 羁绊计数(board) |') == 2
+
+
+def test_obs_opening_row_does_not_emit_derived_row():
+    """开章的第一条行(观察族,快照就是本章的 0 观察)即使快照 board 与上一章
+    不同,也不出派生行:它的值已经在 0 观察里。"""
+    board_before = {'仙舟': 1}
+    board_now = {'仙舟': 1, '公司': 1}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战', values_extra={'board': board_before}),
+        mkrow('t02', 'node', {'plane': 1, 'round_num': 2, 'kind': 'reward'},
+              node=(1, 2, 'reward'), screen='货币战争-备战', family='logic_hook',
+              actor='derive_node_observed', values_extra={'board': board_before}),
+        # 新一章的开章行:观察族写的画面切换,快照 board 已经变了
+        mkrow('t03', 'current_screen', '货币战争-备战', node=(1, 3, 'reward'),
+              screen='货币战争-备战', values_extra={'board': board_now}),
+    ]
+    report, md = build(rows)
+    assert all('board' not in [d.field for d in s.trailing_changes]
+               and all(d.field != 'board' for a in s.actions for d in a.deltas)
+               for sec in report.sections for s in sec.screens)
+    assert '| 羁绊计数(board) |' not in md
+
+
+def test_match_boundary_resets_baseline_for_next_match_opening():
+    """同一份输入里连着两局(对局档案按运行切片、不按局切;裸流水文件整份
+    渲染):上一局局终行之后跟着下一局的开局行。新形态下一局从第一行起快照
+    就带 board 键、值是空表。局终行之后第一条 board 可知的行是空表时,基准
+    先复位成空表——不出「上一局终局羁绊 → (空)」,下一局第一次有人上阵时
+    照常出「(空) → 新值」。"""
+    final = {'仙舟': 2, '公司': 1}
+    first = {'仙舟': 1}
+    settled = {'hp_after': 0, 'killed': True, 'progress_delta': 0,
+               'gold': None, 'level': 6, 'xp': [0, 6], 'streak_after': 0}
+    deployed = {'front_slots': [{'char_id': '云璃', 'star': 1}, None, None, None],
+                'back_slots': [None] * 6}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-战斗等待', node=(1, 3, 'battle'),
+              screen='货币战争-战斗等待', values_extra={'board': final}),
+        mkrow('t02', 'settlement', settled, node=(1, 3, 'battle'),
+              screen='货币战争-战斗等待', actor='CwScreenBattleWait',
+              values_extra={'board': final}),
+        mkrow('t03', 'match_final', {'result': 'lose'}, node=(1, 3, 'battle'),
+              screen='货币战争-结算', actor='CwScreenSettle',
+              values_extra={'board': final}),
+        mkrow('t04', 'selected_difficulty', '标准博弈', node=None, screen=None,
+              family='logic_action', actor='CwLoop'),
+        mkrow('t05', 'enemy_affixes', ['首领强化'], node=None,
+              screen='货币战争-BOSS简报', family='logic_action',
+              actor='CwScreenBriefing', values_extra={'board': {}}),
+        mkrow('t06', 'deployed', deployed, node=(1, 1, 'reward'),
+              screen='货币战争-备战', family='logic_action',
+              actor='CwActionMoveUnitOp', values_extra={'board': first}),
+    ]
+    report, md = build(rows)
+    board_rows = [ln for ln in md.splitlines() if '| 羁绊计数(board) |' in ln]
+    assert len(board_rows) == 1
+    assert '(空) → 仙舟×1' in board_rows[0]
+    assert '→ (空)' not in board_rows[0]
+
+
+def test_match_boundary_keeps_baseline_when_rows_after_final_carry_old_board():
+    """局终行之后还有同一局的尾行(旧档案里有:结算之后的收尾写入,快照带着
+    终局羁绊):局终行之后第一条 board 可知的行 board 非空,基准不复位,
+    不出「(空) → 终局羁绊」。"""
+    final = {'仙舟': 2, '公司': 1}
+    settled = {'hp_after': 0, 'killed': True, 'progress_delta': 0,
+               'gold': None, 'level': 6, 'xp': [0, 6], 'streak_after': 0}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-战斗等待', node=(1, 3, 'battle'),
+              screen='货币战争-战斗等待', values_extra={'board': final}),
+        mkrow('t02', 'settlement', settled, node=(1, 3, 'battle'),
+              screen='货币战争-战斗等待', actor='CwScreenBattleWait',
+              values_extra={'board': final}),
+        mkrow('t03', 'match_final', {'result': 'win'}, node=(1, 3, 'battle'),
+              screen='货币战争-结算', actor='CwScreenSettle',
+              values_extra={'board': final}),
+        mkrow('t04', 'gold', 20, node=(1, 3, 'battle'),
+              screen='货币战争-结算', family='logic_action', actor='CwScreenSettle',
+              values_extra={'board': final}),
+    ]
+    report, md = build(rows)
     assert '| 羁绊计数(board) |' not in md
 
 
