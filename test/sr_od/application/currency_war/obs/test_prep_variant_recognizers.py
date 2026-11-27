@@ -27,6 +27,7 @@ from sr_od.application.currency_war.obs.recognizers.prep_variant_recognizers imp
     BattlePrepTeaNoticeRecognizer,
 )
 from sr_od.backend.screen_recognizer_scan import scan_recognizers
+from sr_od.context.frame_source import offline_frame
 
 if TYPE_CHECKING:
     from test.conftest import SrTestContext
@@ -89,7 +90,10 @@ def test_tea_notice_frame_full_extras(test_context: SrTestContext) -> None:
 
     image = test_context.load_screen(_TEA_SCREEN, _TEA_STATE)
     screen_info = test_context.screen_loader.get_screen(_TEA_SCREEN)
-    data = rec.recognize(ctx=test_context, image=image, screen_info=screen_info)
+    # 归档帧标成离线帧:实时帧上读数里的双帧门(金币稳定读数门等)会经控制器的截图口
+    # 重读「第二帧」,归档帧没有第二帧,重读到的是假控制器上恰好留着的别的画面。
+    with offline_frame():
+        data = rec.recognize(ctx=test_context, image=image, screen_info=screen_info)
 
     assert data is not None
     assert set(PREP_EXTRAS_DOC) <= set(data)

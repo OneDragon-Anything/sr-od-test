@@ -205,7 +205,10 @@ def test_read_game_state_writes_team_size_used(
     monkeypatch.setattr(mod, 'obs_conflict', lambda *a, **k: None)   # 不落截图
     gs = game_state_of(match.session)
     img = test_context.load_screen('货币战争-备战', state)
-    test_context.controller.mock_screenshot = img   # 确认门重读帧
+    # 经 monkeypatch 设、测完自动还原:直接赋值会把这一帧留在全部测试共用的假控制器
+    # 上,后面拿归档帧直接调识别器、又没标离线帧的测试,双帧门重读「第二帧」时读到它。
+    monkeypatch.setattr(test_context.controller, 'mock_screenshot', img,
+                        raising=False)   # 确认门重读帧
     mod.read_game_state(test_context, img, screen_name='货币战争-备战')
     assert (gs.team_size_used.value, gs.deploy_cap.value) == (6, 5), \
         '超限帧应落 (规模占用 6, cap 5)'
