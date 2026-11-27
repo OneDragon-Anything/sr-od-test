@@ -27,7 +27,11 @@ from typing import TYPE_CHECKING
 import pytest
 from test.conftest import SrTestContext
 
-from sr_od.application.currency_war.kernel import cw_obs_core, cw_state_journal
+from sr_od.application.currency_war.kernel import (
+    cw_game_state,
+    cw_obs_core,
+    cw_state_journal,
+)
 from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
 from sr_od.application.currency_war.obs import currency_war_cv as cv_mod
 from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
@@ -119,17 +123,24 @@ def _journal_rows(journal: Path) -> list[dict]:
             journal.read_text(encoding='utf-8').splitlines() if line]
 
 
-def _fields_written_by(env: types.SimpleNamespace,
-                       action: Callable[[], object]) -> set[str]:
-    """``action`` 期间状态容器写入了哪些字段。
+def _rows_written_by(env: types.SimpleNamespace,
+                     action: Callable[[], object]) -> list[dict]:
+    """``action`` 期间状态流水新增的行。
 
     容器先建出来再数行:建容器时写的开局种子行不是观察写的,不算进去。
     """
     game_state_of(env.match.session)
     before = len(_journal_rows(env.journal))
     action()
-    return {row['field'] for row in _journal_rows(env.journal)[before:]
-            if row.get('row') == 'write'}
+    return _journal_rows(env.journal)[before:]
+
+
+def _fields_written(rows: list[dict]) -> set[str]:
+    return {row['field'] for row in rows if row.get('row') == 'write'}
+
+
+def _actors_of(rows: list[dict]) -> set[str]:
+    return {row['sig']['actor'] for row in rows}
 
 
 def _make_every_bench_slot_unrecognized(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -196,25 +207,33 @@ def test_clean_select_hero_frame_written_once() -> None:
 
 def test_observer_and_screen_op_write_same_fields(
         manual_env: types.SimpleNamespace) -> None:
-    """同一张帧走画面 op 的入口观察与观察器:写进状态容器的字段集一致。
+    """同一张帧走画面 op 的入口观察与观察器:写进状态容器的字段集一致、写入者相同;
+    两路写出的行靠来源名分得开——观察器写的行来源名带 ``@mcp`` 后缀。
 
     期望表现(画面观察器):观察器调的就是画面 op 观察节点里「读屏 + 写入」那一段
-    代码,不是第二套实现。"""
+    代码,不是第二套实现;观察器把自己写状态那一段标成 MCP 这条路。画面 op 路径在
+    这里按 bot 局算(没有注入「容器是不是手动局的」读取函数)。"""
     image = _load(manual_env.ctx, _PREP_FRAME)
     ctx = manual_env.ctx
 
     with offline_frame():
-        via_observer = _fields_written_by(
+        observer_rows = _rows_written_by(
             manual_env, lambda: pmod.BattlePrepObserver().observe(ctx, image, None))
         # 换一个新 session = 新的状态容器,两条路径的行不混在一起。
         manual_env.match.session = types.SimpleNamespace()
-        via_screen_op = _fields_written_by(
+        screen_op_rows = _rows_written_by(
             manual_env,
             lambda: CwScreenPrep(ctx)._observe(heavy=True, screen=image))
 
-    assert via_observer, '观察器路径应有写入'
-    assert via_screen_op, '画面 op 路径应有写入'
-    assert via_observer == via_screen_op
+    observer_fields = _fields_written(observer_rows)
+    screen_op_fields = _fields_written(screen_op_rows)
+    assert observer_fields, '观察器路径应有写入'
+    assert screen_op_fields, '画面 op 路径应有写入'
+    assert observer_fields == screen_op_fields
+
+    suffix = cw_game_state.MCP_ACTOR_SUFFIX
+    assert _actors_of(observer_rows) == {actor + suffix
+                                          for actor in _actors_of(screen_op_rows)}
 
 
 # ===== 有遮挡的帧不写 =====
