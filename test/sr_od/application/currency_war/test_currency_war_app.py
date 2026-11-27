@@ -1,9 +1,11 @@
 """CurrencyWarApp 测试(打桩 + 归档真帧,不跑游戏)。
 
-两块覆盖:
+三块覆盖:
 - ``_in_match`` 入口判定(``TestInMatch``):画面匹配 → 白名单短路 → 关键词兜底
   三层判定序;锁「对局前建档页被关键词层误判为对局中」故障形态;
-- 退出收尾交接节点(``TestExitCleanupHandoff``):loop→exit 交接的三形态判定与两段式。
+- 退出收尾交接节点(``TestExitCleanupHandoff``):loop→exit 交接的三形态判定与两段式;
+- 构造函数的生产接线(``TestProductionTelemetryWiring``):真构造 app,对局遥测的
+  四项接线与「容器是不是手动局的」读取函数都在,真失配停机钩子照旧装上。
 
 交接节点覆盖(载体 =
 ``_previous_round_result.status``,框架在节点转移时写入):
@@ -45,6 +47,7 @@ from sr_od.application.currency_war.currency_war_app import CurrencyWarApp
 from sr_od.application.currency_war.cw_screen_state import LOBBY_STATE_SCREENS
 from sr_od.application.currency_war.kernel import cw_code_hash_gate
 from sr_od.application.currency_war.kernel.cw_code_hash_gate import GateResult
+from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
 from sr_od.application.currency_war.operations.cw_loop import (
     STATUS_HANDOFF_PREFIX,
     STATUS_LOBBY_DONE,
@@ -459,3 +462,109 @@ class TestInMatch:
 
         app = _StubCurrencyWarApp(test_context)
         assert app._in_match(frame), '备战帧是对局中画面,应判为对局中'
+
+
+class TestProductionTelemetryWiring:
+    """构造函数的生产接线(镜像锚 = ``currency_war_app.py::CurrencyWarApp.__init__``;
+    接线内容的单一源 = ``decision_assembly.install_match_telemetry``)。
+
+    真构造 ``CurrencyWarApp``——``_StubCurrencyWarApp`` 绕过的正是这一段。装的槽
+    都是进程级模块变量,夹具先记下现值、测试后还原:不还原的话真停机闭包留在
+    槽上,后续别的测试一遇到真失配就停运行。
+    """
+
+    @pytest.fixture
+    def wired_app(self, test_context: SrTestContext,
+                  monkeypatch: pytest.MonkeyPatch) -> CurrencyWarApp:
+        """真构造 app:运行记录禁用(零落盘),对局容器清空;测试后还原各接线槽。"""
+        from sr_od.application.currency_war.kernel import (
+            cw_game_state,
+            cw_mismatch_policy,
+            cw_reconcile,
+            cw_telemetry_exit,
+        )
+        from sr_od.application.currency_war.strategies.impl import cw_strategy
+
+        slots = (
+            (cw_telemetry_exit, '_run_id_provider'),
+            (cw_telemetry_exit, '_obs_event_board_provider'),
+            (cw_strategy, '_RESET_PHASE_ROUND_CACHE'),
+            (cw_strategy, '_DECISION_SINK'),
+            (cw_reconcile, '_IS_MERGE_EFFECT_FRAME'),
+            (cw_game_state, '_DEFECT_SINK'),
+            (cw_game_state, '_MATCH_IS_MANUAL_PROVIDER'),
+            (cw_mismatch_policy, '_ANDON_HOOK'),
+        )
+        saved = [(mod, name, getattr(mod, name)) for mod, name in slots]
+        monkeypatch.setattr(cw_app_module, 'CurrencyWarRunRecord',
+                            lambda instance_idx: None)
+        monkeypatch.setattr(test_context.run_context, 'get_run_record',
+                            _no_run_record)
+        monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
+        try:
+            yield CurrencyWarApp(test_context)
+        finally:
+            for mod, name, old in saved:
+                setattr(mod, name, old)
+
+    def test_construction_wires_match_telemetry(
+        self, wired_app: CurrencyWarApp, test_context: SrTestContext,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """构造后四项接线都在,「现在的对局容器是不是手动局的」读取函数已注入。
+
+        各槽断言它指向的生产实现(身份比对),不断言「非空」——装错实现与非空
+        一样非空。
+        """
+        from sr_od.application.currency_war.kernel import (
+            cw_game_state,
+            cw_reconcile,
+            cw_state_journal,
+            cw_telemetry_exit,
+        )
+        from sr_od.application.currency_war.obs import (
+            cw_identity_obs,
+            cw_observation,
+        )
+        from sr_od.application.currency_war.strategies.impl import cw_strategy
+        from sr_od.application.currency_war.telemetry import (
+            state,
+            strategy_telemetry,
+        )
+
+        assert cw_telemetry_exit._run_id_provider is state.current_run_id
+        assert cw_strategy._RESET_PHASE_ROUND_CACHE is cw_observation.reset_phase_round_cache
+        assert cw_reconcile._IS_MERGE_EFFECT_FRAME is cw_identity_obs.is_merge_effect_frame
+        assert cw_strategy._DECISION_SINK is strategy_telemetry.strategy_telemetry_sink
+        assert cw_game_state._DEFECT_SINK is not None
+        assert cw_state_journal.state_journal_instance() is not None
+        assert cw_game_state._RUN_ID_PROVIDER is state.current_run_id
+
+        assert cw_telemetry_exit.obs_event_board() is None, '没有容器时供给 None'
+        match = SimpleNamespace(session=SimpleNamespace(), manual=True)
+        monkeypatch.setattr(test_context, 'cw_match', match)
+        assert cw_telemetry_exit.obs_event_board() is game_state_of(match.session)
+
+        assert cw_game_state.match_is_manual() is True
+        monkeypatch.setattr(
+            test_context, 'cw_match',
+            SimpleNamespace(session=SimpleNamespace(), manual=False))
+        assert cw_game_state.match_is_manual() is False
+        monkeypatch.setattr(test_context, 'cw_match', None)
+        assert cw_game_state.match_is_manual() is False
+
+    def test_construction_installs_reconcile_andon(
+        self, wired_app: CurrencyWarApp, test_context: SrTestContext,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """真失配停机钩子照旧装上:缺陷行落行后触发它,停机请求落到运行上下文
+        (钩子没装 = 只留证据不停机)。"""
+        from sr_od.application.currency_war.kernel import cw_mismatch_policy
+
+        stops: list[dict] = []
+        monkeypatch.setattr(test_context.run_context, 'stop_running',
+                            lambda **kwargs: stops.append(kwargs))
+        cw_mismatch_policy.fire_reconcile_andon({'field': 'gold'})
+
+        assert stops == [{'reason': 'hook:reconcile_mismatch',
+                          'save_screenshot': True}]
