@@ -19,6 +19,7 @@ bench-6 裁片走生产同款 SIFT+resolve 链。
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 from functools import cache
 from pathlib import Path
 import logging
@@ -29,6 +30,7 @@ import numpy as np
 import pytest
 
 from one_dragon.base.geometry.rectangle import Rect
+from sr_od.application.currency_war.kernel import cw_obs_core as core_mod
 from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
 from sr_od.application.currency_war.obs.cw_identity_obs import find_ore_sights
 
@@ -289,9 +291,9 @@ class _ListHandler(logging.Handler):
 def _hook_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple:
     """停机钩子夹具:帧内容判定全部打桩为「有占用未识别槽」(面板守卫不命中、slot1
     占用、帧态备战、金币 overlay 关),留证目录指 tmp_path,停机调用记录在列表。
+    停机钩子触发账换成空的(账是模块级的:用例之间互不依赖,也不留给后面的用例)。
     返回 (ctx, 停机调用列表, 留证目录, 面板守卫 OCR 调用列表)。"""
     import sr_od.application.currency_war.kernel.cw_observe as observe_mod
-    import sr_od.application.currency_war.kernel.cw_obs_core as core_mod
     import sr_od.application.currency_war.obs.currency_war_cv as cv_mod
 
     shot_dir = tmp_path / 'shots'
@@ -307,6 +309,7 @@ def _hook_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple:
                         lambda ctx, screen, rect: panel_ocr.append(rect) or [])
     monkeypatch.setattr(core_mod, 'is_prep_like_frame', lambda ctx, screen: True)
     monkeypatch.setattr(core_mod, 'gold_info_overlay_open', lambda ctx, screen: False)
+    monkeypatch.setattr(core_mod, '_STOP_HOOK_LEDGER', OrderedDict())
     monkeypatch.setattr(identity_mod, '_ctx_slots',
                         lambda ctx, prefix, count: [(1, Rect(0, 0, 10, 10))])
     monkeypatch.setattr(identity_mod, 'bench_item_slots',
@@ -355,3 +358,42 @@ def test_summon_hook_live_frame_stops_with_evidence(
     assert stops == [{'reason': 'hook:summon_unknown', 'save_screenshot': True}]
     files = list(shot_dir.iterdir()) if shot_dir.exists() else []
     assert len(files) == 1 and files[0].name.startswith('summon_unknown__')
+
+
+# ===== 停机钩子触发账(``_summon_unknown_hook`` 记账的位置)=====
+
+def test_summon_hook_notes_ledger_when_fired(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """钩子确认「槽位占用且认不出」并停机的那一帧,触发账上有这一帧(summon_unknown)。"""
+    ctx, stops, _shot_dir, _panel_ocr = _hook_env(monkeypatch, tmp_path)
+    frame = np.zeros((8, 8, 3), dtype=np.uint8)
+    identity_mod._summon_unknown_hook(ctx, frame, hits=[])
+    assert stops, '前提:这一帧确实走到了停机'
+    assert core_mod.stop_hook_fired_on(frame) == 'summon_unknown'
+
+
+def test_summon_hook_notes_ledger_even_when_frame_gate_blocks_stop(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """过不了帧态门的帧(免战等备战家族画面不在帧态门的缺省名单里):钩子不停机,
+    触发账上仍有这一帧。
+
+    期望表现(召唤物/物品未识别停机):记账与「槽位被丢弃」是同一个点,先于三道门;
+    三道门只管停不停机。记在门后的话,这些帧上认不出的槽位被丢掉了、账上却是空的。"""
+    ctx, stops, _shot_dir, _panel_ocr = _hook_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(core_mod, 'is_prep_like_frame', lambda ctx, screen: False)
+    frame = np.zeros((8, 8, 3), dtype=np.uint8)
+    identity_mod._summon_unknown_hook(ctx, frame, hits=[])
+    assert stops == [], '帧态门挡住:不停机'
+    assert core_mod.stop_hook_fired_on(frame) == 'summon_unknown'
+
+
+def test_summon_hook_ledger_same_on_repeated_reads(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """同一张帧连读两次:第二次留证按内容去重、钩子不再停机;两次触发账上都有这一帧。"""
+    ctx, stops, _shot_dir, _panel_ocr = _hook_env(monkeypatch, tmp_path)
+    frame = np.zeros((8, 8, 3), dtype=np.uint8)
+    identity_mod._summon_unknown_hook(ctx, frame, hits=[])
+    first_reason = core_mod.stop_hook_fired_on(frame)
+    identity_mod._summon_unknown_hook(ctx, frame, hits=[])
+    assert len(stops) == 1, '第二次按内容去重,不再停机'
+    assert first_reason == core_mod.stop_hook_fired_on(frame) == 'summon_unknown'

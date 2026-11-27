@@ -1,5 +1,6 @@
 """备战帧判定测试:prep_anchors_hit 备战两识别标志判定(第二识别标志三形态)
-+ is_prep_like_frame 停机钩子门的合成确认浮层段。
++ is_prep_like_frame 停机钩子门的合成确认浮层段、画面名名单参数,
++ 采集停机钩子触发账。
 
 锁的设计约定(kernel/cw_obs_core.py::prep_anchors_hit,判定单一源):
 - 门序 = 第一识别标志「备战标识-购买经验」先判,不命中恒 False(防
@@ -9,6 +10,12 @@
   回归锁:任一形态被删,对应用例红;
 - 三形态用识别替身锁判定结构(真档 OCR 路径由真帧用例单锁一条,避免
   同一判定跑三遍全图 OCR——识别贵,聚合一次)。
+
+is_prep_like_frame 的画面名名单(``prep_names`` / ``shop_names``):缺省名单只收普通
+备战与开商店两个画面名,缺省调用的结果 = 停机钩子的行为面,逐类帧锁住不随加参
+变化;画面观察器传备战家族名单(``PREP_FAMILY_SCREENS``)时,家族画面都算备战、
+合成确认浮层那一段对家族画面都查。真帧用例一条只读一张帧,两次调用共用同一帧的
+全图 OCR 缓存。
 """
 
 from __future__ import annotations
@@ -16,14 +23,18 @@ from __future__ import annotations
 import types
 from collections import OrderedDict
 
+import numpy as np
 import pytest
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import FixtureController
 
 from sr_od.application.currency_war.kernel import cw_obs_core
 from sr_od.application.currency_war.kernel.cw_obs_core import (
+    PREP_FAMILY_SCREENS,
     is_prep_like_frame,
+    note_stop_hook_fired,
     prep_anchors_hit,
+    stop_hook_fired_on,
 )
 from sr_od.application.currency_war.obs import cw_synthesis_overlay_obs as overlay_mod
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_prep import (
@@ -162,3 +173,102 @@ def test_shop_open_frame_skips_overlay_check_and_stays_prep_like(
 
     assert is_prep_like_frame(test_context, frame) is True, \
         '开商店帧不识别浮层,应照现有两段式判定为备战帧'
+
+
+# ===== is_prep_like_frame 的画面名名单:缺省名单不变、备战家族名单 =====
+
+#: (归档帧, 缺省名单下的结果, 备战家族名单下的结果)。缺省名单下的期望值 = 判据只收
+#: 普通备战与开商店两个画面名时的结果——缺省调用是停机钩子的行为面,加名单参数不改它。
+#: 选择主角形态没有干净的归档帧,不在表里;浮层开着的那张帧认出来的画面正是选择主角。
+_NAME_LIST_FRAMES: list[tuple[tuple[str, str], bool, bool]] = [
+    (('货币战争-备战', 'deployed_p1r9'), True, True),            # 干净的普通备战帧
+    (('货币战争-备战-开商店', 'shop_open'), True, False),         # 开商店帧:家族名单不收它
+    (('货币战争-备战-免战', '跳过态'), False, True),              # 免战帧
+    (('货币战争-备战-茶歇预告', '茶歇预告态'), False, True),       # 茶歇预告帧
+    (('货币战争-备战-角色详情', 'char_detail_equipped'), False, False),  # 上层画面在场
+    (('货币战争-备战-合成确认', '合成确认浮层'), False, False),    # 浮层在场
+]
+_NAME_LIST_IDS: list[str] = [
+    '干净备战', '开商店', '免战', '茶歇预告', '上层画面在场', '浮层在场']
+
+
+@pytest.mark.parametrize(('frame', 'default_result', 'family_result'),
+                         _NAME_LIST_FRAMES, ids=_NAME_LIST_IDS)
+def test_is_prep_like_frame_follows_name_lists(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        frame: tuple[str, str], default_result: bool, family_result: bool) -> None:
+    """同一张帧两次判定:缺省名单的结果逐类帧不变;传备战家族名单时家族画面都算备战。
+
+    期望表现(干净备战帧的判据):免战帧在缺省名单下不算备战帧(第二段名单里没有它),
+    传家族名单才算;上层画面在场、合成确认浮层在场的帧两种名单下都不算。"""
+    if not test_context.has_screen(*frame):
+        pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    image = test_context.load_screen(*frame)
+    # 浮层识别按帧缓存,缓存是模块级的:换成本用例自己的空缓存,不依赖别的用例、不留给后面的用例。
+    monkeypatch.setattr(cw_obs_core, '_SYNTHESIS_OVERLAY_CACHE', OrderedDict())
+
+    assert is_prep_like_frame(test_context, image) is default_result
+    assert is_prep_like_frame(
+        test_context, image, prep_names=PREP_FAMILY_SCREENS, shop_names=()) is family_result
+
+
+@pytest.mark.parametrize('frame', [
+    ('货币战争-备战-免战', '跳过态'),
+    ('货币战争-备战-茶歇预告', '茶歇预告态'),
+], ids=['免战', '茶歇预告'])
+def test_overlay_check_covers_every_family_screen(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        frame: tuple[str, str]) -> None:
+    """合成确认浮层那一段对备战家族的每个画面都查:浮层在场的免战 / 茶歇预告帧 → False。
+
+    查浮层的条件是「画面名在 prep_names 里」。只认普通备战一个名字的话,这两个画面会被
+    直接放行,而观察器在这两个画面上也写状态。归档帧造不出「这两个画面 + 浮层在场」的图,
+    浮层识别换成计数桩:缺省名单下这一帧在第二段就判否、不查浮层;家族名单下查一次。"""
+    if not test_context.has_screen(*frame):
+        pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    image = test_context.load_screen(*frame)
+    monkeypatch.setattr(cw_obs_core, '_SYNTHESIS_OVERLAY_CACHE', OrderedDict())
+    reads: list[int] = []
+
+    def _overlay_present(ctx, screen):  # noqa: ANN001
+        reads.append(1)
+        return types.SimpleNamespace(state=overlay_mod.STATE_PRESENT)
+
+    monkeypatch.setattr(overlay_mod, 'read_synthesis_overlay_of', _overlay_present)
+
+    assert is_prep_like_frame(test_context, image) is False
+    assert reads == [], '缺省名单不含这张画面,第二段就该判否,不查浮层'
+    assert is_prep_like_frame(
+        test_context, image, prep_names=PREP_FAMILY_SCREENS, shop_names=()) is False
+    assert reads == [1], '家族名单含这张画面,应查一次浮层'
+
+
+# ===== 采集停机钩子触发账 =====
+
+def test_stop_hook_ledger_lookup_and_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """触发账:记了查得到、没记查不到、同一帧再记覆盖原因、条数到上限淘汰最旧。
+
+    期望表现(按帧记的停机钩子触发账):观察器靠它判断这一帧能不能报成可用——
+    钩子在确认「槽位占用且认不出」时记一笔,与停不停机无关。"""
+    monkeypatch.setattr(cw_obs_core, '_STOP_HOOK_LEDGER', OrderedDict())
+
+    def _frame() -> np.ndarray:
+        return np.zeros((2, 2, 3), dtype=np.uint8)
+
+    first = _frame()
+    assert stop_hook_fired_on(first) is None, '没记过的帧查不到'
+
+    note_stop_hook_fired(first, 'summon_unknown')
+    assert stop_hook_fired_on(first) == 'summon_unknown', '记过的帧查得到原因代码'
+
+    note_stop_hook_fired(first, 'another_reason')
+    assert stop_hook_fired_on(first) == 'another_reason', '同一帧再记一笔以最新的为准'
+    assert len(cw_obs_core._STOP_HOOK_LEDGER) == 1, '同一帧只占一条'
+
+    others = [_frame() for _ in range(cw_obs_core._STOP_HOOK_LEDGER_MAX)]
+    for i, each in enumerate(others):
+        note_stop_hook_fired(each, f'reason{i}')
+    assert len(cw_obs_core._STOP_HOOK_LEDGER) == cw_obs_core._STOP_HOOK_LEDGER_MAX
+    assert stop_hook_fired_on(first) is None, '超过上限时最旧的一条被淘汰'
+    assert all(stop_hook_fired_on(each) is not None for each in others), \
+        '其余条目照常查得到'
