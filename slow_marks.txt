@@ -110,3 +110,14 @@ test/sr_od/application/currency_war/obs/cw_observation/test_read_deploy_paddle.p
 # 2026-11-26 cw-equip-template-wave3 挂牌:test_ensure_templates_dir_self_consistency 直调两 ensure
 # 函数真加载 80 张模板(路径自洽守卫),实测 2.55s。
 test/sr_od/application/currency_war/obs/test_cw_equipment.py::test_ensure_templates_dir_self_consistency
+
+# 2026-11-27 备战家族画面观察器登记:归档帧走真识别链(observe_prep_screen 全量读:OCR+SIFT 立绘/
+# 装备库),单条 2.4~5.2s;锁的是「观察器 → observe_prep_screen 写状态」的端到端接线与两条
+# 路径写入的字段集一致,不能靠打桩识别核来便宜化。同文件的桩用例(遮挡帧/模拟后端/
+# wants_state/park_cursor)均 <0.2s,不登记。
+test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_clean_prep_frame_written_once
+test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_clean_skip_frame_written_once
+test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_clean_tea_notice_frame_written_once
+test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_observer_and_screen_op_write_same_fields
+test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_frame_with_stop_hook_fired_is_unusable
+test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_stop_hook_on_skip_frame_unusable_and_stable_across_reads
