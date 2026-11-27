@@ -61,7 +61,7 @@ def _mock_backend(start_ok: bool = True) -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_handle_game_analyze_returns_screens() -> None:
-    """HTTP /game/analyze 返回纯识别数据 JSON:screens 嵌套 + area 四字段。"""
+    """HTTP /game/analyze 返回识别结果 JSON:screens 嵌套 + area 四字段。"""
     from one_dragon.base.screen.screen_match import (
         AreaMatchDetail,
         ScreenMatch,
@@ -76,7 +76,7 @@ async def test_handle_game_analyze_returns_screens() -> None:
     resp = await handle_game_analyze(backend)  # _request 默认 None,处理器不读 request
     assert resp.status_code == 200
     body = json.loads(resp.body.decode('utf-8'))
-    assert 'success' not in body and 'error' not in body   # 纯识别数据,无成败字段
+    assert 'success' not in body and 'error' not in body   # 结果体只有数据,无成败字段(失败走错误响应)
     assert body['screens'][0]['screen_name'] == '菜单'
     assert body['screens'][0]['areas'][0]['matched_text'] == '菜单'
     assert body['screens'][0]['areas'][0]['match_target'] == '菜单'
@@ -107,17 +107,58 @@ async def test_handle_game_analyze_save_image_param() -> None:
     assert resp.status_code == 200
     data = json.loads(resp.body.decode('utf-8'))
     assert data['screenshot_path'] == '/tmp/x.png'
-    backend.analyze.assert_called_once_with(None, True)
+    backend.analyze.assert_called_once_with(
+        screenshot=None, save_image=True, include_ocr=False, write_state=True)
 
 
 @pytest.mark.asyncio
 async def test_handle_game_analyze_save_image_default_false() -> None:
-    """无 request 时 save_image 默认 False(向后兼容旧调用)。"""
+    """无 request 时 save_image 默认 False、write_state 默认 True(与 MCP 入口缺省相同)。"""
     backend = MagicMock()
     backend.analyze.return_value = AnalyzeScreenResult(ocr_texts=[])
     resp = await handle_game_analyze(backend)  # request 默认 None
     assert resp.status_code == 200
-    backend.analyze.assert_called_once_with(None, False)
+    backend.analyze.assert_called_once_with(
+        screenshot=None, save_image=False, include_ocr=False, write_state=True)
+
+
+@pytest.mark.asyncio
+async def test_handle_game_analyze_state_sync_in_response() -> None:
+    """/game/analyze 的响应带 state_sync:有值时三个字段都在,不适用时是 null。
+
+    响应是逐字段拼的:这里不写 state_sync,HTTP 调用方就永远看不到写没写进状态。
+    """
+    from sr_od.backend.schemas import StateSync
+
+    backend = MagicMock()
+    backend.analyze.return_value = AnalyzeScreenResult(
+        ocr_texts=[], state_sync=StateSync(written=False, reason='有运行中的任务'))
+    resp = await handle_game_analyze(backend)
+    body = json.loads(resp.body.decode('utf-8'))
+    assert body['state_sync'] == {
+        'written': False, 'reason': '有运行中的任务', 'halt_reason': None}
+
+    backend.analyze.return_value = AnalyzeScreenResult(ocr_texts=[])
+    resp = await handle_game_analyze(backend)
+    body = json.loads(resp.body.decode('utf-8'))
+    assert body['state_sync'] is None
+
+
+@pytest.mark.asyncio
+async def test_handle_game_analyze_write_state_false_param() -> None:
+    """query 里 write_state=false → 以只读调后端(analyze 收到 write_state=False)。
+
+    后端收到 False 以后不移鼠标光标、不调画面观察器,那段行为由 analyze 的测试锁;
+    这里锁的是 HTTP 入口把「这一次只读」读对了。
+    """
+    backend = MagicMock()
+    backend.analyze.return_value = AnalyzeScreenResult(ocr_texts=[])
+    request = MagicMock()
+    request.query_params = {'write_state': 'false'}
+    resp = await handle_game_analyze(backend, request)
+    assert resp.status_code == 200
+    backend.analyze.assert_called_once_with(
+        screenshot=None, save_image=False, include_ocr=False, write_state=False)
 
 
 def test_register_http_routes_adds_custom_routes() -> None:
