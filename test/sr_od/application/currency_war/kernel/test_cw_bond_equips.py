@@ -1,12 +1,9 @@
 """羁绊计数单一算法(kernel/cw_bond_equips.py ``_recount_board``)的口径锁。
 
-出处:羁绊注册表 ``data/cw_traits_data.py`` 各条的 ``count_mode`` 与官方原文
-(「每上场1位3星【千星商会】角色，将激活1级羁绊效果」);用户裁定 = 羁绊计数
-按上阵单位身份计算,全项目只留一份算法。
+用户裁定 = 羁绊计数按上阵单位身份计算,全项目只留一份算法。
 
-1. 「只数三星」的羁绊(注册表 count_mode = STAR3)只计星级不低于 3 的单位;
-   星级门对该羁绊的全部标签一视同仁——出身标签与装备授予的标签(星徽)
-   都设门,同单位的其余羁绊照常按人数计;
+1. 按上场人数数,不看星级:实测 1 星的千星商会成员在场,画面面板写
+   「千星商会 1」,计数与它同口径;
 2. 未知身份的单位(char_id 空 / '?' / 不在注册表)零贡献,同表其余单位照计;
 3. 装备授予的羁绊计入(``unit_bond_tags`` 的既有规则,board 依赖它):星徽
    「已有不重复」、卡带「无条件加一」。锁的是真实故障形态——缺计曾让带
@@ -23,30 +20,12 @@ from sr_od.application.currency_war.kernel import cw_bond_equips
 from sr_od.application.currency_war.kernel.cw_bond_equips import _recount_board
 from sr_od.application.currency_war.kernel.cw_game_state import Unit
 
-#: 注册表里唯一「只数三星」的羁绊。写死名字而不从注册表筛「哪条是只数三星」:
-#: 筛选等于把被测的判定抄进测试。
 _GUILD = '千星商会'
 
 
-@pytest.mark.parametrize(('unit', 'expected'), [
-    # 成员非三星不计:出身标签被星级门挡下,同单位的「追击」照计
-    (Unit('托帕&账账', star=2), {'追击': 1}),
-    # 成员三星计
-    (Unit('托帕&账账', star=3), {_GUILD: 1, '追击': 1}),
-    # 戴着「千星商会星徽」的非三星单位不计:装备授予的标签同样设门
-    (Unit('克拉拉', star=2, equips=['千星商会星徽']),
-     {'星间旅人': 1, '反击': 1, '机心巧匠': 1}),
-    # 戴着它的三星单位计
-    (Unit('克拉拉', star=3, equips=['千星商会星徽']),
-     {'星间旅人': 1, '反击': 1, '机心巧匠': 1, _GUILD: 1}),
-    # 用「不低于 3」不用「等于 3」:4 星是 3 星升上去的,升星不丢计数
-    (Unit('托帕&账账', star=4), {_GUILD: 1, '追击': 1}),
-])
-def test_star3_trait_counts_only_units_at_star3_or_above(unit: Unit,
-                                                         expected: dict[str, int],
-                                                         ) -> None:
-    """「只数三星」的羁绊只计星级不低于 3 的单位;装备授予的标签同样设门。"""
-    assert _recount_board([unit]) == expected
+def test_count_ignores_star_level() -> None:
+    """按上场人数数,不看星级:实测 1 星的千星商会成员在场,画面面板写「千星商会 1」。"""
+    assert _recount_board([Unit('托帕&账账', star=1)]) == {_GUILD: 1, '追击': 1}
 
 
 @pytest.mark.parametrize('char_id', ['', '?', '注册表外角色'])

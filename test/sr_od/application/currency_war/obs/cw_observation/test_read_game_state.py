@@ -68,7 +68,7 @@ def test_receipt_board_is_computed_value_not_panel_read(
     assert gs.deployed.value == view, '读屏入口不改上阵行'
     assert receipt.board == gs.board.value, '回执 board 应等于状态容器的现算值'
     assert receipt.board['仙舟舰队'] == 2 and receipt.board['千星商会'] == 1, \
-        '期望值本身应当非空且含三星成员的只数三星羁绊(防两边同时为空)'
+        '期望值本身应当非空(防两边同时为空)'
 
 
 def test_receipt_board_empty_without_match_context(

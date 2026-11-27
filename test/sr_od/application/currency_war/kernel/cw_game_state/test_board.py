@@ -35,8 +35,8 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
 _OBS_SIG = ChannelSig(family='obs', actor='test', mode='read')
 _LOGIC_SIG = ChannelSig(family='logic_action', actor='test')
 
-#: 三步上阵行(逐格累加):逻辑写 → 逻辑随机写 → 观察写。最后一步放一个三星的
-#: 千星商会成员,让「只数三星」的羁绊在夹具里有值。
+#: 三步上阵行(逐格累加):逻辑写 → 逻辑随机写 → 观察写。最后一步放一个
+#: 千星商会成员,让夹具里多一个羁绊。
 _V_LOGIC = DeployedView(
     front_slots=[Unit(char_id='云璃', star=1), Unit(char_id='三月七', star=1),
                  None, None])
@@ -69,7 +69,7 @@ def test_board_follows_deployed_through_every_write_channel() -> None:
     gs.observe(gs.deployed, _V_OBS, sig=_OBS_SIG)
     assert gs.board.value == _expected(_V_OBS)
     assert gs.board.value['仙舟舰队'] == 2 and gs.board.value['千星商会'] == 1, \
-        '期望值本身应当非空且含三星成员的只数三星羁绊(防等式两边同时算空)'
+        '期望值本身应当非空(防等式两边同时算空)'
 
 
 #: 六个写入口的调用方式。board 不是字段,这些入口对它一律抛错、写不进去。
@@ -138,7 +138,7 @@ def test_snapshot_board_computed_from_same_snapshot_rows() -> None:
     assert len(rows) == 1
     snap = rows[0]['state']
     deployed = snap['values']['deployed']
-    # 快照里的单位是普通字典;还原成带属性的对象再算,星级才参与「只数三星」判定
+    # 快照里的单位是普通字典;还原成带属性的对象才能交给算法
     units = [SimpleNamespace(**u)
              for u in [*deployed['front_slots'], *deployed['back_slots']]
              if u is not None]
@@ -156,7 +156,7 @@ def test_board_counts_full_back_row_of_nine() -> None:
     gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
     gs.observe(gs.deployed, view, sig=_OBS_SIG)
     assert gs.board.value == _expected(view)
-    # 夹具全员一星、无「只数三星」的羁绊:逐个单位的标签数之和 = 计数总和。
+    # 夹具全员一星:逐个单位的标签数之和 = 计数总和。
     # 少算任何一格(截到 6 格会少三格)总和都会变小
     assert sum(gs.board.value.values()) == sum(
         len(unit_bond_tags(u)) for u in back)

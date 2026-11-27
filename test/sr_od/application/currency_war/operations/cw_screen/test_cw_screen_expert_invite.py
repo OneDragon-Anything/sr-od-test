@@ -80,7 +80,6 @@ def test_observe_board_comes_from_state_container(
 
 
 _MERCHANTS_3 = [Unit(char_id='托帕&账账', star=3), Unit(char_id='翡翠', star=3)]
-_MERCHANTS_2 = [Unit(char_id='托帕&账账', star=2), Unit(char_id='翡翠', star=2)]
 _YUNLI = [Unit(char_id='云璃', star=1)]
 
 
@@ -91,8 +90,6 @@ _YUNLI = [Unit(char_id='云璃', star=1)]
                  id='②主力阵营没有卡,选任意在场阵营的卡'),
     pytest.param(['欢愉', '公司', '存护', None], _MERCHANTS_3, _YUNLI, -1,
                  id='③卡上没有在场阵营,现金为王'),
-    pytest.param(['千星商会', '仙舟舰队', None, '欢愉'], _MERCHANTS_2, _YUNLI, 1,
-                 id='千星商会成员不到三星不计,它的卡不算同线'),
 ])
 def test_pick_result_follows_three_level_criterion(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,

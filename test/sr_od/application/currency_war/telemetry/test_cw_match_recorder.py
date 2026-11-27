@@ -20,8 +20,7 @@ from sr_od.application.currency_war.kernel.cw_bond_equips import (
 )
 from sr_od.application.currency_war.kernel.cw_game_state import Unit
 
-#: 采集器本帧读出的上阵行:前排两人 + 后排一人(含一个三星的千星商会成员,
-#: 让「只数三星」的羁绊在期望值里有值)。
+#: 采集器本帧读出的上阵行:前排两人 + 后排一人(含一个千星商会成员)。
 _FRONT_HITS: list[tuple[int, Unit]] = [
     (1, Unit(char_id='云璃', star=1)), (2, Unit(char_id='灵砂', star=1))]
 _BACK_HITS: list[tuple[int, Unit]] = [
