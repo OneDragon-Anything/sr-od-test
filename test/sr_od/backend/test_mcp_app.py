@@ -410,7 +410,6 @@ def test_tool_annotations_marked() -> None:
     tools = mcp._tool_manager._tools
     # 观察类(只读)
     assert tools["check_game_window"].annotations.readOnlyHint is True
-    assert tools["analyze_screen"].annotations.readOnlyHint is True
     assert tools["get_run_status"].annotations.readOnlyHint is True
     assert tools["list_applications"].annotations.readOnlyHint is True
     # 破坏性(不可逆)
@@ -420,6 +419,10 @@ def test_tool_annotations_marked() -> None:
     # 操作类(非破坏)不标 read_only
     click_ann = tools["click_game"].annotations
     assert click_ann is None or click_ann.readOnlyHint is None
+    # analyze_screen 是操作类(要写对局状态的那一次会移鼠标光标):不是只读,也不是不可逆
+    analyze_ann = tools["analyze_screen"].annotations
+    assert analyze_ann.readOnlyHint is None
+    assert analyze_ann.destructiveHint is None
 
 
 def test_close_game_raises_on_not_ready() -> None:
@@ -773,16 +776,44 @@ def test_input_text_tool_delegates() -> None:
     assert result.masked_text == '***'
 
 
-def test_analyze_screen_tool_passes_save_image() -> None:
-    """analyze_screen tool 应把 save_image/include_ocr 透传给 backend.analyze,并回带 screenshot_path。"""
+@pytest.mark.parametrize(
+    ('kwargs', 'expected_call'),
+    [
+        ({'save_image': True},
+         {'screenshot': None, 'save_image': True, 'include_ocr': False, 'write_state': True}),
+        ({'write_state': False},
+         {'screenshot': None, 'save_image': False, 'include_ocr': False, 'write_state': False}),
+    ],
+    ids=['save_image', 'write_state'],
+)
+def test_analyze_screen_tool_passes_params(kwargs: dict, expected_call: dict) -> None:
+    """analyze_screen tool 应把全部参数按名字传给 backend.analyze(含声明只读的
+    write_state,缺省是要写),并回带 screenshot_path。"""
     mcp, backend = _mcp_with_backend()
     backend.analyze.return_value = AnalyzeScreenResult(
         ocr_texts=[], screenshot_path='/tmp/x.png')
     tool = mcp._tool_manager._tools['analyze_screen']
-    fn = getattr(tool, 'fn', None) or getattr(tool, 'func', None)
-    result = fn(save_image=True)
-    backend.analyze.assert_called_once_with(None, True, False)
+    fn = getattr(tool, "fn", None) or getattr(tool, "func", None)
+    result = fn(**kwargs)
+    backend.analyze.assert_called_once_with(**expected_call)
     assert result.screenshot_path == '/tmp/x.png'
+
+
+def test_analyze_screen_state_sync_survives_serialization() -> None:
+    """序列化层冒烟:回执 state_sync 有值时,经 FastMCP.call_tool 的返回里三个字段都在。
+
+    回执是嵌套模型,函数层断言绕过序列化层;注解与实际返回不符时会在真客户端炸。
+    """
+    from sr_od.backend.schemas import StateSync
+
+    mcp, backend = _mcp_with_backend()
+    backend.analyze.return_value = AnalyzeScreenResult(
+        ocr_texts=[],
+        state_sync=StateSync(written=False, reason='有运行中的任务', halt_reason=None))
+    content, structured = asyncio.run(mcp.call_tool('analyze_screen', {}))
+    assert structured['state_sync'] == {
+        'written': False, 'reason': '有运行中的任务', 'halt_reason': None}
+    assert 'state_sync' in content[0].text
 
 
 # ===== list_operations / describe_operation / run_operation(自定义 operation 入口)=====
