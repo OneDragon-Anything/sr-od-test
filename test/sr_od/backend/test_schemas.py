@@ -5,8 +5,11 @@ from one_dragon.base.screen.screen_match import (
     ScreenMatch,
 )
 from sr_od.backend.schemas import (
+    AnalyzeScreenOut,
     AnalyzeScreenResult,
     RunStatusResult,
+    StateSync,
+    StateSyncOut,
     WindowStatus,
 )
 
@@ -38,6 +41,26 @@ def test_analyze_result_pc_alt_defaults_false() -> None:
     r = AnalyzeScreenResult(ocr_texts=[], screens=[])
     assert r.pc_alt is False
     assert AnalyzeScreenOut().pc_alt is False
+
+
+def test_analyze_result_state_sync_converts_and_defaults_none() -> None:
+    """state_sync:有值时嵌套的数据类跟着转成输出模型 StateSyncOut(三个字段原样);
+    不传时数据类与输出模型都是 None(这一次不适用的形态)。"""
+    usable = AnalyzeScreenResult(ocr_texts=[], state_sync=StateSync(written=True))
+    assert AnalyzeScreenOut.from_backend(usable).state_sync == StateSyncOut(written=True)
+
+    halted = AnalyzeScreenResult(ocr_texts=[], state_sync=StateSync(
+        written=False, reason='识别到没建档的东西，本帧的状态不可用',
+        halt_reason='summon_unknown'))
+    converted = AnalyzeScreenOut.from_backend(halted).state_sync
+    assert type(converted) is StateSyncOut
+    assert (converted.written, converted.reason, converted.halt_reason) == (
+        False, '识别到没建档的东西，本帧的状态不可用', 'summon_unknown')
+
+    blank = AnalyzeScreenResult(ocr_texts=[])
+    assert blank.state_sync is None
+    assert AnalyzeScreenOut.from_backend(blank).state_sync is None
+    assert AnalyzeScreenOut().state_sync is None
 
 
 def test_run_status_result_fields() -> None:
