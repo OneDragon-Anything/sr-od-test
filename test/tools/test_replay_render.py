@@ -23,6 +23,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 _TOOL_PATH = (Path(__file__).resolve().parents[3] / 'skills'
               / 'sr-od-dev-currency-war' / 'scripts' / 'replay_to_md.py')
 _spec = importlib.util.spec_from_file_location('cw_replay_to_md', _TOOL_PATH)
@@ -534,6 +536,179 @@ def test_obs_rows_not_in_delta_settlement_to_trailing():
     assert '| 结算(settlement) | (起点) → 胜 血 84 进度 +2 等级 4 经验 0/6 连胜 0 |' in md
 
 
+@pytest.mark.parametrize('legacy_board_rows', [False, True],
+                         ids=['snapshot_only', 'legacy_board_write_rows'])
+def test_board_rows_derived_from_snapshot(legacy_board_rows: bool):
+    """变化表里的 board 行 = 行间差分的派生行:后值 = 写入行快照的
+    values.board,前值 = 基线(流水里上一条带快照的写入行的 board),说明列
+    注记「(派生)」(出处 = skills/sr-od-dev-currency-war/scripts/replay_to_md.py
+    模块头「渲染结构」;实现 = _BoardDeriver):
+
+    - 派生行紧跟触发它的那条变化行、同表渲染;快照 board 没变的写入行不追加;
+    - board 写入行不进变化表。旧形态流水(上阵行的快照还是旧 board,新 board
+      首次出现在随后那条非观察族的 board 写入行的快照里):这条挂钩行带来的
+      变化,派生行出现在它前面那条上阵写入行后面、同一张表,下一个动作节的
+      表里不再出现这次变化;
+    - 观察族的 board 写入行不出派生行,但推进基线:它后面第一条进表的写入行
+      快照 board 没再变,就不出派生行。
+    """
+    board_open = {'仙舟': 1}
+    board_moved = {'仙舟': 1, '公司': 1}
+    board_seen = {'仙舟': 1, '公司': 1, '反击': 1}  # 观察族 board 行读到的值
+    board_sold = {'仙舟': 2}
+    # 第二次换位之前,上一条带快照的写入行的 board(旧形态被观察族 board 行推进过)
+    board_before_sell = board_seen if legacy_board_rows else board_moved
+    moved = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                             {'char_id': '波提欧', 'star': 1}, None, None],
+             'back_slots': [None] * 6}
+    sold = {'front_slots': [{'char_id': '波提欧', 'star': 1}, None, None, None],
+            'back_slots': [None] * 6}
+
+    def wr(ts: str, f: str, after: Any, board: dict[str, int],
+           actor: str, family: str = 'logic_action') -> dict[str, Any]:
+        """写入行(快照带 board)。"""
+        return mkrow(ts, f, after, screen='货币战争-备战',
+                     family=family, actor=actor, values_extra={'board': board})
+
+    def rcpt(ts: str, op: str, board: dict[str, int]) -> dict[str, Any]:
+        """回执行(真实流水的每一行都带完整快照,这里同样带 board)。"""
+        return receipts_row(ts, receipt(op, screen='货币战争-备战'),
+                            values_extra={'board': board})
+
+    rows = [
+        # 开备战章:开章快照的 board 进 0 观察
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_open}),
+        wr('t02', 'deployed', moved,
+           board_open if legacy_board_rows else board_moved,
+           'CwActionMoveUnitOp'),
+        rcpt('t03', 'CwActionMoveUnitParam', board_moved),
+        wr('t04', 'gold', 16, board_moved, 'CwActionBuyCardOp'),
+        rcpt('t05', 'CwActionBuyCardParam', board_moved),
+        wr('t07', 'gold', 15, board_before_sell, 'CwActionBuyCardOp'),
+        rcpt('t08', 'CwActionBuyCardParam', board_before_sell),
+        wr('t09', 'deployed', sold,
+           board_before_sell if legacy_board_rows else board_sold,
+           'CwActionMoveUnitOp'),
+        rcpt('t10', 'CwActionMoveUnitParam', board_sold),
+    ]
+    if legacy_board_rows:
+        # 上阵行写完随后落盘的 board 写入行(实测形态:先换上阵行、后写 board);
+        # 中间一条是观察族的面板读数:值变了,但只推进基线
+        hook = [wr('t02b', 'board', board_moved, board_moved,
+                   'CwActionMoveUnitOp'),
+                wr('t06', 'board', board_seen, board_seen, 'cw_observation',
+                   family='obs'),
+                wr('t09b', 'board', board_sold, board_sold,
+                   'CwActionMoveUnitOp')]
+        rows = sorted(rows + hook, key=lambda r: r['ts'])
+    report, md = build(rows)
+    scr = section_of_kind(report, 'node').screens[0]
+    # 派生行紧跟上阵写入行、同一张表;后面两个买牌节里没有 board 行
+    assert [[d.field for d in a.deltas] for a in scr.actions] \
+        == [['deployed', 'board'], ['gold'], ['gold'], ['deployed', 'board']]
+    # 全是派生行(board 写入行没有混进变化表),前值 = 上一条带快照的写入行
+    assert [(d.before, d.after, d.note)
+            for a in scr.actions for d in a.deltas if d.field == 'board'] \
+        == [(board_open, board_moved, '(派生)'),
+            (board_before_sell, board_sold, '(派生)')]
+    assert md.count('| 羁绊计数(board) |') == 2
+    assert '| 羁绊计数(board) | 仙舟×1 → 仙舟×1、公司×1 | (派生) |' in md
+
+
+def test_prep_entry_empty_board_shows_empty():
+    """备战章 0 观察:空表的 board 显示「(空)」——流水的快照在上阵字段有值
+    起就带 board 键,开局与无人上阵的节点章里它是空表。"""
+    rows = [
+        mkrow('t1', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': {}}),
+    ]
+    _, md = build(rows)
+    assert '- 羁绊计数(board) (空)' in md
+    assert '羁绊计数(board) {}' not in md
+
+
+def test_legacy_board_hook_row_of_unregistered_screen_op_not_attached():
+    """旧形态流水:未登记画面 op 写的 board 挂钩行不回挂。它的因果行(同一个
+    op 写的上阵行)按既有纪律不进变化表,回挂只会把羁绊变化挂到不相干的行
+    后面;这次羁绊变化因此不显示(与改动前挂钩行不进变化表一致)。"""
+    actor = 'CwScreenUnregisteredForTest'
+    assert mod._is_unregistered_screen_actor(actor)  # 夹具前提:这个写入者算未登记
+    board_open = {'仙舟': 1}
+    board_moved = {'仙舟': 1, '公司': 1}
+    moved = {'front_slots': [{'char_id': '云璃', 'star': 1}, None, None, None],
+             'back_slots': [None] * 6}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_open}),
+        mkrow('t02', 'deployed', moved, screen='货币战争-备战',
+              family='logic_action', actor=actor,
+              values_extra={'board': board_open}),
+        mkrow('t02b', 'board', board_moved, screen='货币战争-备战',
+              family='logic_action', actor=actor,
+              values_extra={'board': board_moved}),
+        # 未登记 op 之后的一条普通写入:快照 board 与基线相同,不出派生行
+        mkrow('t03', 'gold', 16, screen='货币战争-备战',
+              family='logic_action', actor='CwActionBuyCardOp',
+              values_extra={'board': board_moved}),
+    ]
+    report, md = build(rows)
+    scr = section_of_kind(report, 'node').screens[0]
+    assert 'board' not in [d.field for a in scr.actions for d in a.deltas]
+    assert 'board' not in [d.field for d in scr.trailing_changes]
+    assert '| 羁绊计数(board) |' not in md
+
+
+def test_legacy_board_hook_row_without_anchor_goes_to_trailing_changes():
+    """旧形态流水:board 挂钩行前面没有进了变化表的写入行(找不到可以回挂的
+    位置)时,派生行追加到当前章的章内变化块,不丢。"""
+    board_open = {'仙舟': 1}
+    board_moved = {'仙舟': 1, '公司': 1}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_open}),
+        mkrow('t02', 'board', board_moved, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_moved}),
+    ]
+    report, md = build(rows)
+    scr = section_of_kind(report, 'node').screens[0]
+    assert [(d.field, d.before, d.after, d.note) for d in scr.trailing_changes] \
+        == [('board', board_open, board_moved, '(派生)')]
+    assert all(d.field != 'board' for a in scr.actions for d in a.deltas)
+    assert md.count('| 羁绊计数(board) |') == 1
+
+
+def test_legacy_board_hook_row_does_not_attach_across_groups():
+    """回挂位置不跨章组:上一个章组里最后一条进了变化表的写入行(这里是一行
+    结算,落在不会被搬走的章内变化块里),不能当这个章组里挂钩行的回挂位置
+    (因果行和挂钩行总在同一组)。本组里找不到可挂的行,派生行落在本组的
+    章内变化块。"""
+    board_open = {'仙舟': 1}
+    board_moved = {'仙舟': 1, '公司': 1}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战', node=(1, 1, 'battle'),
+              screen='货币战争-备战', values_extra={'board': board_open}),
+        mkrow('t02', 'settlement', {'hp_after': 84, 'killed': True,
+                                    'progress_delta': 2, 'gold': None,
+                                    'level': 4, 'xp': [0, 6], 'streak_after': 0},
+              node=(1, 1, 'battle'), screen='货币战争-战斗等待',
+              actor='CwScreenBattleWait', values_extra={'board': board_open}),
+        mkrow('t03', 'board', board_moved, node=(1, 2, 'battle'),
+              screen='货币战争-备战', family='logic_action',
+              actor='CwActionMoveUnitOp', values_extra={'board': board_moved}),
+    ]
+    report, md = build(rows)
+    first, second = (s for s in report.sections if s.kind == 'node')
+    first_battle = first.screens[-1]
+    assert first_battle.title == '画面-战斗'
+    assert [d.field for d in first_battle.trailing_changes] == ['settlement']
+    assert [(d.field, d.before, d.after, d.note)
+            for d in second.screens[0].trailing_changes] \
+        == [('board', board_open, board_moved, '(派生)')]
+    assert md.count('| 羁绊计数(board) |') == 1
+
+
 # ---------------------------------------------------------------------------
 # 显示规范(render-spec)
 # ---------------------------------------------------------------------------
@@ -737,19 +912,21 @@ def test_same_value_delta_filtered_with_counter_note():
 def test_opening_unattributed_rows_bucketed():
     """开局段无画面归属行(写入者非注册画面 actor 且无 current_screen)→
     组级注记桶(开局初始化/开局基线观察),不粘进当前画面章的章内变化
-    (§3 修订);注册 actor 行照常开章。"""
+    (§3 修订);注册 actor 行照常开章。board 写入行不入注记桶(同变化表:
+    board 行只由快照差分派生,见 test_board_rows_derived_from_snapshot)。"""
     rows = [
         mkrow('t1', 'node_path',
               {'plane': 1, 'seq': [{'token': 'reward'}]},
               node=None, actor='GsOpeningSeed', family='logic_action'),
-        mkrow('t2', 'board', {'仙舟': 1}, node=None, actor='cw_observation'),
-        mkrow('t3', 'plane_bosses', ['bossA'], node=None,
+        mkrow('t2', 'back_layout', 9, node=None, actor='cw_back_layout'),
+        mkrow('t3', 'board', {'仙舟': 1}, node=None, actor='cw_observation'),
+        mkrow('t4', 'plane_bosses', ['bossA'], node=None,
               screen='货币战争-BOSS简报', actor='CwScreenBriefing'),
-        mkrow('t4', 'hp', 80, node=(1, 1, 'reward'), screen='货币战争-备战'),
+        mkrow('t5', 'hp', 80, node=(1, 1, 'reward'), screen='货币战争-备战'),
     ]
     report, md = build(rows)
     open_sec = section_of_kind(report, 'open')
-    assert len(open_sec.opening_notes) == 2
+    assert len(open_sec.opening_notes) == 2  # board 行不占注记位
     assert '开局初始化' in open_sec.opening_notes[0]
     assert 'GsOpeningSeed' in open_sec.opening_notes[0]
     assert '开局基线观察' in open_sec.opening_notes[1]
