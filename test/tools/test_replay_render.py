@@ -709,6 +709,98 @@ def test_legacy_board_hook_row_does_not_attach_across_groups():
     assert md.count('| 羁绊计数(board) |') == 1
 
 
+def test_rows_whose_board_is_unknown_do_not_move_baseline():
+    """快照里没有 board 键的写入行,board 不可知:不动基准、不出派生行(一局
+    最前面的行、中断接管后到上阵行重新写入之间的行、档案切片带进来的下一局
+    开头的行都是这个形态)。缺键如果当空表,表里会出「原有羁绊 → (空)」和
+    「(空) → 原有羁绊」两条错误行。"""
+    board_open = {'仙舟': 1}
+    board_moved = {'仙舟': 1, '公司': 1}
+    moved = {'front_slots': [{'char_id': '云璃', 'star': 1}, None, None, None],
+             'back_slots': [None] * 6}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_open}),
+        mkrow('t02', 'deployed', moved, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_moved}),
+        mkrow('t03', 'gold', 18, screen='货币战争-备战',   # 快照没有 board 键
+              family='logic_action', actor='CwActionBuyCardOp'),
+        mkrow('t05', 'gold', 16, screen='货币战争-备战',
+              family='logic_action', actor='CwActionBuyCardOp',
+              values_extra={'board': board_moved}),
+    ]
+    report, md = build(rows)
+    scr = section_of_kind(report, 'node').screens[0]
+    assert [d.field for d in scr.trailing_changes] == ['deployed', 'board', 'gold', 'gold']
+    assert [(d.before, d.after) for d in scr.trailing_changes
+            if d.field == 'board'] == [(board_open, board_moved)]
+    assert md.count('| 羁绊计数(board) |') == 1
+
+
+def test_legacy_consecutive_hook_rows_attach_in_order():
+    """旧形态流水:同一个动作后面连续落两条非观察族 board 行,派生行按流水
+    顺序排在因果行后面(第二条挂在第一条派生行后面)。"""
+    board_open = {'仙舟': 1}
+    board_1 = {'仙舟': 1, '公司': 1}
+    board_2 = {'仙舟': 1, '公司': 1, '反击': 1}
+    moved = {'front_slots': [{'char_id': '云璃', 'star': 1},
+                             {'char_id': '波提欧', 'star': 1}, None, None],
+             'back_slots': [None] * 6}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_open}),
+        mkrow('t02', 'deployed', moved, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_open}),
+        mkrow('t02b', 'board', board_1, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_1}),
+        mkrow('t02c', 'board', board_2, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_2}),
+        receipts_row('t03', receipt('CwActionMoveUnitParam',
+                                    screen='货币战争-备战'),
+                     values_extra={'board': board_2}),
+    ]
+    report, md = build(rows)
+    scr = section_of_kind(report, 'node').screens[0]
+    assert [d.field for d in scr.actions[0].deltas] == ['deployed', 'board', 'board']
+    assert [(d.before, d.after, d.note)
+            for d in scr.actions[0].deltas if d.field == 'board'] \
+        == [(board_open, board_1, '(派生)'), (board_1, board_2, '(派生)')]
+    assert md.count('| 羁绊计数(board) |') == 2
+
+
+def test_legacy_hook_row_after_cause_claimed_goes_to_trailing_changes():
+    """旧形态流水:board 挂钩行排在它的因果行被回执行认领之后(因果行已经
+    搬进动作节,可挂的位置失效),派生行追加到挂钩行所在章的章内变化块:不丢,
+    也不挂到别的行后面。"""
+    board_open = {'仙舟': 1}
+    board_moved = {'仙舟': 1, '公司': 1}
+    moved = {'front_slots': [{'char_id': '云璃', 'star': 1}, None, None, None],
+             'back_slots': [None] * 6}
+    rows = [
+        mkrow('t01', 'current_screen', '货币战争-备战',
+              screen='货币战争-备战', values_extra={'board': board_open}),
+        mkrow('t02', 'deployed', moved, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_open}),
+        receipts_row('t03', receipt('CwActionMoveUnitParam',
+                                    screen='货币战争-备战'),
+                     values_extra={'board': board_open}),
+        mkrow('t04', 'board', board_moved, screen='货币战争-备战',
+              family='logic_action', actor='CwActionMoveUnitOp',
+              values_extra={'board': board_moved}),
+    ]
+    report, md = build(rows)
+    scr = section_of_kind(report, 'node').screens[0]
+    assert [d.field for a in scr.actions for d in a.deltas] == ['deployed']
+    assert [(d.field, d.before, d.after, d.note) for d in scr.trailing_changes] \
+        == [('board', board_open, board_moved, '(派生)')]
+    assert md.count('| 羁绊计数(board) |') == 1
+
+
 # ---------------------------------------------------------------------------
 # 显示规范(render-spec)
 # ---------------------------------------------------------------------------
