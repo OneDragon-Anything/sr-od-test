@@ -434,8 +434,8 @@ def test_normal_frames_not_caught_by_battle_exit_branches(
 # 强制重新登录的判断(构造函数)。
 # --------------------------------------------------------------------------- #
 
-#: 造场景用的账号编号。本机没有这两个编号的配置目录,读到的区服是默认值(国服),
-#: 判断不随开发机的本地配置变。
+#: 造场景用的账号编号。每个账号属于哪类客户端在测试里直接给定,不读这两个编号的
+#: 配置文件,判断不随开发机的本地配置变。
 _CURRENT, _OTHER = 91, 92
 
 _SKIP_FORCE_LOGIN_WARNING = '跳过强制重新登录'
@@ -504,9 +504,11 @@ def test_force_login_follows_switch_accounts_and_login_info(
     monkeypatch.setattr(type(cfg), 'instance_run', property(lambda self: run.value.value))
     monkeypatch.setattr(GameAccountConfig, 'has_login_info',
                         property(lambda self: has_login_info))
-    if not same_client:
-        monkeypatch.setattr(GameAccountConfig, 'game_client', property(
-            lambda self: 'cn' if self.instance_idx == _CURRENT else 'intl'))
+    # 两种场景都把「账号属于哪类客户端」换掉,不靠读账号配置文件得到:同类的场景
+    # 两个账号都是国服,不同类的场景另一个账号是国际服。
+    other_client: str = 'cn' if same_client else 'intl'
+    monkeypatch.setattr(GameAccountConfig, 'game_client', property(
+        lambda self: 'cn' if self.instance_idx == _CURRENT else other_client))
 
     with caplog.at_level(logging.WARNING):
         op = EnterGame(test_context, switch=switch)
