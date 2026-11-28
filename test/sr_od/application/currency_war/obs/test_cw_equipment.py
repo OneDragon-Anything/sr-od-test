@@ -12,6 +12,8 @@
   样本 ``equipped_flame_no_icon`` 的后排 3 号位）——这种格子没有线索可报；带火光的卡片下角色可能一件装备都没穿，火光不能当线索。
 - 读不清：格子带数量数字却读不出图标，整格报 ``EQUIP_UNKNOWN``（``equipped_flame_badge_unknown`` 的后排 3 号位）；
   第一读峰分不到可信线的位置也报 ``EQUIP_UNKNOWN``（``equipped_low_score_unknown`` 的 F4，卡片带高亮框）。
+- 关注日志可以延后写（``test_deferred_logs_are_written_later_unchanged``）：传了攒记录的列表，读的时候不写日志、
+  不存证据图；回主线程写出去的和不传时逐条相同、顺序不变。
 
 真值来源：八个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261118_035035`` / ``20261118_035201`` /
 ``20261123_131741`` / ``20261123_155407`` / ``20261123_190355`` / ``20261125_200121`` / ``20261128_160825``），逐槽看图核对。
@@ -231,6 +233,46 @@ def test_covered_without_digit_reads_empty(tmpl_grays: dict[str, object]) -> Non
     _row_key, rects = _row_of('后排', 6)
     equipped = ce.read_equipped_below(img, tmpl_grays, [(3, rects[3])], icon_top_y=ce.equip_icon_top_y('后排'))
     assert equipped == {}
+
+
+def test_deferred_logs_are_written_later_unchanged(
+        tmpl_grays: dict[str, object], monkeypatch: pytest.MonkeyPatch) -> None:
+    """传了 ``deferred_logs``:读的时候不写日志、不存证据图,只攒记录;回主线程调 ``write_equipped_logs`` 以后,
+    写出去的日志和证据图跟不传时一模一样——内容相同,顺序跟着传进去的槽位顺序。
+
+    同一个读不清的格子按两个槽号各读一次(先 3 后 1),所以顺序对不对看得出来。
+    """
+    img = _load('equipped_flame_badge_unknown')
+    if img is None:
+        pytest.skip('样本缺失 equipped_flame_badge_unknown')
+    _row_key, rects = _row_of('后排', 6)
+    below = [(3, rects[3]), (1, rects[3])]
+    top_y = ce.equip_icon_top_y('后排')
+
+    logs: list = []
+    shots: dict[str, np.ndarray] = {}
+
+    def fake_shot(image: np.ndarray, name: str) -> str:
+        shots[name] = np.array(image, copy=True)
+        return name
+
+    monkeypatch.setattr(ce, 'cw_log', lambda *a, **k: logs.append((a, k)))
+    monkeypatch.setattr(ce, 'cw_shot', fake_shot)
+
+    records: list[ce.EquippedLog] = []
+    out = ce.read_equipped_below(img, tmpl_grays, below, icon_top_y=top_y, deferred_logs=records)
+    assert logs == [] and shots == {}, '读的时候不写日志、不存证据图'
+    assert set(out) == {3, 1} and [r.shot_name for r in records] == ['unknown_slot3', 'unknown_slot1']
+
+    ce.write_equipped_logs(records)
+    deferred_logs, deferred_shots = logs, shots
+
+    logs, shots = [], {}
+    ce.read_equipped_below(img, tmpl_grays, below, icon_top_y=top_y)
+    assert logs == deferred_logs, '写出去的日志(参数、顺序)和不传时相同'
+    assert list(shots) == list(deferred_shots), '证据图名的顺序和不传时相同'
+    for name in shots:
+        assert np.array_equal(shots[name], deferred_shots[name]), name
 
 
 # ===== 装备栏读数（右侧 owned） =====
