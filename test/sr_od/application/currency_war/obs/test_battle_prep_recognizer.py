@@ -1,11 +1,14 @@
 """银轨商店入口识别（``find_rail_shop_train`` 带内模板匹配 + ``parse_rail_shop_banner``
-横幅解析 + 可买解析）与幻月游戏面板识别（``find_moon_game_panel`` +
-``parse_moon_game_level``）fixture 回归;两块面板的文字读数都按**锚相对偏移带**取。
+横幅解析 + 可买解析）、幻月游戏面板识别（``find_moon_game_panel`` +
+``parse_moon_game_level``）与欢愉横幅识别（``find_elation_banner``）fixture 回归;
+文字读数都按**锚相对偏移带**取。
 
 锁的设计约定（标定依据见 src battle_prep_recognizer.py 偏移常量块注释）：
 - 在场判定：横幅左段**列车图案**带内 TM 命中（开拓银轨商店开张的备战态帧），
   命中中心落建档带内且跨帧稳定（同布局存档帧中心恒 (416,297)——位置稳定性回归）；
-  商店未开张（开拓银轨<2）帧带内不命中（实测最高分 0.167 << 阈值 0.7）；
+  商店未开张（开拓银轨<2）帧带内不命中（实测最高分 0.26 << 阈值 0.7）；
+  横幅被欢愉横幅顶到下方的新布局（欢愉横幅-三横幅同屏）也命中——多尺度扫描
+  在该局恢复 0.88（固定单尺度 0.68 < 阈值，是本帧暴露的回归，已修）；
 - 开拓商店面板开启态帧**不命中**：面板盖住横幅、仅左缘窄条露出——锁这个物理事实
   防模板误配（该画面不产 extras，识别面无消费；收店走徽记锚，见 cw_toggle_shop_panel）；
 - 横幅解析：锚「打开商店」文本条目 → (余额, 开店点击点)；单行 / 两行渲染均可达；
@@ -18,13 +21,17 @@
   （rail_badge_*_r4）、幻月面板压在横幅上方（幻月愿力面板-银轨横幅同屏）；
 - 幻月面板：左段**面板图案**带内 TM 命中（present + 锚中心 + 「等级 N/M」读数）；
   面板不在场的备战族存档帧不命中（实测带内最高 0.412 << 阈值 0.7）。只有【愿力】
-  规则的面板有样本。
+  规则的面板有样本；
+- 欢愉横幅：左段**红面具脸图案**带内 TM 命中（present + 锚中心；无文字读数）。
+  出现条件 = 用户口述「激活欢愉（3 档）后出现」——正样本帧是三横幅同屏局
+  （幻月面板 + 欢愉横幅 + 银轨横幅），负样本帧取同局 2-2（欢愉未激活，左栈两条）。
+  图案渲染尺度局间微变与列车图案同源，同样多尺度扫描。
 
 fixture：rail_badge_prep_r4、rail_badge_consumed_r4、rail_badge_absent_r2、
-幻月愿力面板-银轨横幅同屏 在货币战争-备战/；rail_badge_shop_open_r4 实属开拓商店
-面板开启态画面（建档「货币战争-备战-开拓商店」id_mark 双锚实测 is_precise），
-归档在货币战争-备战-开拓商店/（test_id_mark 真阳性口径的画面身份归档）。
-缺帧/缺模板 → skip。
+幻月愿力面板-银轨横幅同屏、欢愉横幅-三横幅同屏、后排7槽-佩佩 在货币战争-备战/；
+rail_badge_shop_open_r4 实属开拓商店面板开启态画面（建档「货币战争-备战-开拓商店」
+id_mark 双锚实测 is_precise），归档在货币战争-备战-开拓商店/（test_id_mark 真阳性
+口径的画面身份归档）。缺帧/缺模板 → skip。
 """
 from __future__ import annotations
 
@@ -39,16 +46,21 @@ import pytest
 from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
 from sr_od.application.currency_war.obs.recognizers.battle_prep_recognizer import (
+    _BANNER_TM_SCALES,
+    _ELATION_BANNER_TM_THR,
     _MOON_LEVEL_OFF,
     _MOON_PANEL_TM_THR,
     _RAIL_BANNER_OFF,
     _RAIL_CAPSULE_OFF,
     _parse_rail_shop_buyable,
+    _read_elation_banner,
     _read_moon_game,
     _read_rail_shop,
     anchor_relative_rect,
+    find_elation_banner,
     find_moon_game_panel,
     find_rail_shop_train,
+    find_tm_multiscale,
     parse_moon_game_level,
     parse_rail_shop_banner,
 )
@@ -61,6 +73,14 @@ _RAIL_TRAIN_RECT = Rect(325, 250, 500, 480)
 
 #: 幻月面板图案搜索带 = 画面档「标识-幻月游戏面板图案」pc_rect（同上，建档单一源的测试侧镜像）
 _MOON_PANEL_RECT = Rect(325, 170, 530, 480)
+
+#: 欢愉横幅图案搜索带 = 画面档「标识-欢愉横幅图案」pc_rect（同上，与幻月面板同域）
+_ELATION_BANNER_RECT = Rect(325, 170, 530, 480)
+
+#: 端到端帧：三横幅同屏局备战帧（真值人工核图 + 离线实跑双确认：幻月面板图案锚中心
+#: (441,224)、「等级3 79/80」、欢愉横幅图案锚中心 (427,299)、列车图案锚中心
+#: (400,372)（被欢愉横幅顶下 38px）、「打开商店」中心约 (539,357)、余额 50、胶囊在场）
+_ELATION_FRAME = '欢愉横幅-三横幅同屏'
 
 #: 端到端帧：幻月面板压在横幅上方的愿力局备战帧（真值人工核图确认：面板图案锚中心、
 #: 「等级10/18」、横幅「打开商店」中心约 (545,321)、余额 25、胶囊在场）
@@ -134,6 +154,17 @@ pytestmark = pytest.mark.skipif(_rail_tpl_missing(), reason='银轨商店列车�
 needs_moon_tpl = pytest.mark.skipif(_moon_tpl_missing(), reason='幻月游戏面板图案模板未归档')
 
 
+def _elation_tpl_missing() -> bool:
+    from one_dragon.utils.file_utils import get_project_root
+    p = (get_project_root() / 'assets' / 'template'
+         / 'cw_elation_banner' / 'cw_elation_banner' / 'raw.webp')
+    return not p.is_file()
+
+
+#: 欢愉横幅用例的缺模板跳过（与列车/幻月互不连带）
+needs_elation_tpl = pytest.mark.skipif(_elation_tpl_missing(), reason='欢愉横幅图案模板未归档')
+
+
 @pytest.mark.parametrize('frame', [
     'rail_badge_prep_r4',        # 备战态：横幅在场
     'rail_badge_consumed_r4',    # 消费后回备战：横幅在场
@@ -188,6 +219,55 @@ def test_moon_panel_anchor_above_rail_banner() -> None:
 def test_moon_panel_miss_when_absent(frame: str) -> None:
     """面板不在场的备战族帧带内不命中（存档帧实测带内最高 0.412 << 阈值 0.7）。"""
     assert _run_find_moon(frame) is None
+
+
+# ===== 欢愉横幅(羁绊「欢愉」激活后左栏出现的横幅)与列车图案多尺度 =====
+
+@needs_elation_tpl
+def test_elation_banner_present_on_triple_banner_frame() -> None:
+    """三横幅同屏帧:欢愉横幅图案带内命中,锚中心 = 裁模板帧的图案中心 (427,299)。"""
+    img = _require_frame(_ELATION_FRAME)
+    out = find_elation_banner(img, _ELATION_BANNER_RECT)
+    assert out is not None, '欢愉横幅图案应命中(欢愉激活局三横幅同屏)'
+    score, cx, cy = out
+    assert score >= _ELATION_BANNER_TM_THR
+    assert (cx, cy) == (427, 299), f'欢愉横幅图案锚中心漂移: ({cx},{cy}) != (427,299)'
+
+
+@needs_elation_tpl
+@pytest.mark.parametrize('frame', [
+    '后排7槽-佩佩',               # 同局 2-2(欢愉未激活,左栈只有幻月+银轨)
+    'rail_badge_prep_r4',        # 另一局备战态(横幅堆只有幻月缺席的两条)
+    '幻月愿力面板-银轨横幅同屏',   # 幻月面板压横幅上方布局(无欢愉横幅)
+])
+def test_elation_banner_miss_when_absent(frame: str) -> None:
+    """欢愉横幅不在场的帧带内不命中(存档帧族实测带内最高 0.52 << 阈值 0.7)。"""
+    assert find_elation_banner(_require_frame(frame), _ELATION_BANNER_RECT) is None
+
+
+def test_train_present_when_pushed_down_by_elation() -> None:
+    """欢愉横幅插入局:银轨横幅被顶下 ~38px,列车图案仍带内命中——多尺度扫描
+    在该局恢复 0.88(修前固定单尺度 0.68 < 阈值 0.7,识别退化成 present=False,
+    而横幅在场;本用例即该回归的锁)。中心 (400,372) = 离线实跑核图确认。"""
+    out = find_rail_shop_train(_require_frame(_ELATION_FRAME), _RAIL_TRAIN_RECT)
+    assert out is not None, '欢愉插入局列车图案应命中(多尺度扫描修复)'
+    score, cx, cy = out
+    assert score >= 0.7
+    assert (cx, cy) == (400, 372), f'中心漂移: ({cx},{cy}) != (400,372)'
+
+
+def test_tm_multiscale_contract() -> None:
+    """``find_tm_multiscale`` 纯函数契约:分数取全档最高;裁片小于模板 → None;
+    同分取先扫描到档(元组序)。"""
+    import numpy as np
+    rng = np.random.default_rng(42)
+    hay = rng.random((60, 80)).astype(np.float32)
+    tpl = np.ascontiguousarray(hay[20:40, 30:58])
+    out = find_tm_multiscale(hay, tpl, _BANNER_TM_SCALES)
+    assert out is not None
+    # 完整含模板的画面,1.0 档应取满分区且中心 = 模板中心
+    assert out[0] > 0.99 and out[1:] == (30 + 14, 20 + 10)
+    assert find_tm_multiscale(np.zeros((10, 10), np.float32), tpl, _BANNER_TM_SCALES) is None
 
 
 # ===== 锚相对偏移带:横幅 / 面板浮到哪,文字带跟到哪 =====
@@ -352,6 +432,34 @@ def test_plain_layout_rail_readings_follow_banner_anchor(
         'present': False, 'cx': None, 'cy': None, 'level': None}
 
 
+@needs_elation_tpl
+def test_elation_frame_reads_all_three_banners(test_context: SrTestContext) -> None:
+    """三横幅同屏帧(真值人工核图 + 离线实跑双确认):三块面板的读数都读对——
+
+    - 欢愉横幅域 present + 图案锚中心 (427,299);
+    - 银轨域横幅被顶到下方,仍读出开店点击点(落在「打开商店」文字上)、余额与胶囊;
+      这是多尺度修复的端到端锁(修前 present=False 而横幅在场);
+    - 幻月域 present + 面板图案锚中心 + 「等级 N/M」读数(欢愉横幅在同带下方出现,
+      幻月图案锚不误配)。"""
+    frame = _load_ctx_frame(test_context, _ELATION_FRAME)
+    assert _read_elation_banner(test_context, frame) == {
+        'present': True, 'cx': 427, 'cy': 299}
+    rail = _read_rail_shop(test_context, frame)
+    assert rail['present'] is True and (rail['cx'], rail['cy']) == (400, 372), rail
+    assert abs(rail['open_cx'] - 539) <= 3 and abs(rail['open_cy'] - 357) <= 3, rail
+    assert (rail['balance'], rail['buyable']) == (50, True), rail
+    assert _read_moon_game(test_context, frame) == {
+        'present': True, 'cx': 441, 'cy': 224, 'level': (79, 80)}
+
+
+@needs_elation_tpl
+def test_elation_banner_absent_readings(test_context: SrTestContext) -> None:
+    """欢愉未激活帧(同局 2-2):欢愉域 present=False、其余字段 None(不在场短路)。"""
+    frame = _load_ctx_frame(test_context, '后排7槽-佩佩')
+    assert _read_elation_banner(test_context, frame) == {
+        'present': False, 'cx': None, 'cy': None}
+
+
 # ===== 阶段读数(工具面):与流程侧同口径,不做数字回退 =====
 
 def _phase_env(monkeypatch: pytest.MonkeyPatch, tokens: list[tuple[str, int, int]]) -> None:
@@ -426,6 +534,7 @@ def _skeleton_env(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         'read_row_equipped': lambda *_a, **_k: {},
         '_read_rail_shop': lambda *_a, **_k: None,
         '_read_moon_game': lambda *_a, **_k: None,
+        '_read_elation_banner': lambda *_a, **_k: None,
         'ensure_portrait_templates': lambda *_a, **_k: {},
         'ensure_equip_tm_templates': lambda *_a, **_k: {},
         'ensure_equip_sift_templates': lambda *_a, **_k: {},
@@ -475,6 +584,22 @@ def test_extras_carry_moon_game_in_both_shop_states(
     data = bpr.read_prep_extras(
         test_context, test_context.load_screen('货币战争-备战', 'deployed_2star'), full_read=full_read)
     assert data['moon_game'] == reading
+
+
+@pytest.mark.parametrize('full_read', [True, False], ids=['备战画面', '开商店画面'])
+def test_extras_carry_elation_banner_in_both_shop_states(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, full_read: bool) -> None:
+    """备战读数带 ``elation_banner`` 键,值原样来自欢愉横幅域读链;开商店画面也照常带
+    这个键——口径同 ``rail_shop``:左侧面板域不进省略清单(三条横幅都在商店态可见的左栏)。"""
+    import sr_od.application.currency_war.obs.recognizers.battle_prep_recognizer as bpr
+
+    _skeleton_env(monkeypatch)
+    reading = {'present': True, 'cx': 427, 'cy': 299}
+    monkeypatch.setattr(bpr, '_read_elation_banner', lambda *_a, **_k: reading)
+
+    data = bpr.read_prep_extras(
+        test_context, test_context.load_screen('货币战争-备战', 'deployed_2star'), full_read=full_read)
+    assert data['elation_banner'] == reading
 
 
 @pytest.mark.parametrize(('screen_dir', 'state', 'is_present'), [
