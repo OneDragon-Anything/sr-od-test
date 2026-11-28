@@ -71,9 +71,10 @@ def test_is_recognizer_false_for_rexport() -> None:
 def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
     """统一成画面观察器的画面不登记识别器:这些画面的读数和写状态都由画面观察器负责
     (观察器那一面由 ``test_screen_observer_scan.py`` 锁),这里不再有第二份识别。
-    画面清单 = 备战家族(含开商店画面)+ 简报 + 投资环境 + 投资策略 + 结算三个画面。"""
+    画面清单 = 备战家族(含开商店画面、开拓商店画面)+ 简报 + 投资环境 + 投资策略 + 结算三个画面。"""
     from sr_od.application.currency_war.kernel.cw_obs_core import (
         BRIEFING_SCREEN,
+        PIONEER_SHOP_SCREEN_NAME,
         PREP_FAMILY_SCREENS,
         SHOP_SCREEN_NAME,
     )
@@ -90,28 +91,14 @@ def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
     result = scan_recognizers(mock_ctx, refresh=True)
 
     assert {result.registry.get(name) for name in
-            (*PREP_FAMILY_SCREENS, SHOP_SCREEN_NAME, BRIEFING_SCREEN,
-             INVEST_ENV_SCREEN, INVEST_STRATEGY_SCREEN, SETTLEMENT_SCREEN,
+            (*PREP_FAMILY_SCREENS, SHOP_SCREEN_NAME, PIONEER_SHOP_SCREEN_NAME,
+             BRIEFING_SCREEN, INVEST_ENV_SCREEN, INVEST_STRATEGY_SCREEN, SETTLEMENT_SCREEN,
              SETTLEMENT_FAIL_SCREEN, CHALLENGE_FAILED_SCREEN)} == {None}
 
 
-#: 开拓商店面板的画面名:识别器扫描那几条通用用例拿它当「一定登记着的识别器」。
-_TRAIN_SHOP_SCREEN: str = '货币战争-备战-开拓商店'
-
-
-def test_scan_discovers_train_shop_panel_recognizer(mock_ctx: MagicMock) -> None:
-    """扫描应发现开拓商店面板 recognizer(screen_name='货币战争-备战-开拓商店')。
-
-    该画面此前无识别器 → extras 恒 null(挂账 ㊱ 登记的识别缺口);
-    本条锁 extras 接线不回退。"""
-    result = scan_recognizers(mock_ctx, refresh=True)
-    recognizer = result.registry.get('货币战争-备战-开拓商店')
-    assert recognizer is not None
-    assert type(recognizer).__name__ == 'TrainShopPanelRecognizer'
-    # extras_doc 与输出键集同步(extras 契约面)
-    assert set(recognizer.extras_doc) == {
-        'balance', 'mode', 'shop_cards', 'refresh_slot', 'showcase_card',
-        'pam_progress'}
+#: 逐光捡金「末日幻影-编队」画面:识别器扫描那几条通用用例拿它当「一定登记着的识别器」
+#: (和货币战争这边的统一进度无关,不会跟着变)。
+_ANY_RECOGNIZER_SCREEN: str = '末日幻影-编队'
 
 
 def test_scan_excludes_base_class(mock_ctx: MagicMock) -> None:
@@ -135,8 +122,8 @@ def test_scan_import_failure_tolerant(mock_ctx: MagicMock, monkeypatch: pytest.M
     monkeypatch.setattr(_scan.importlib, 'import_module', flaky_import)
     result = scan_recognizers(mock_ctx, refresh=True)
     assert any('cw_synthesis' in f for f in result.failures)
-    # 扫描未中断,开拓商店 recognizer 仍出现
-    assert result.registry.get(_TRAIN_SHOP_SCREEN) is not None
+    # 扫描未中断,别的模块的 recognizer 仍出现
+    assert result.registry.get(_ANY_RECOGNIZER_SCREEN) is not None
 
 
 def test_scan_caches_and_refresh(mock_ctx: MagicMock) -> None:
@@ -155,5 +142,5 @@ def test_scan_caches_and_refresh(mock_ctx: MagicMock) -> None:
 def test_get_recognizer_hit_and_miss(mock_ctx: MagicMock) -> None:
     """get_recognizer 命中已注册画面;未注册返 None。"""
     scan_recognizers(mock_ctx, refresh=True)     # 填缓存
-    assert get_recognizer(mock_ctx, _TRAIN_SHOP_SCREEN) is not None
+    assert get_recognizer(mock_ctx, _ANY_RECOGNIZER_SCREEN) is not None
     assert get_recognizer(mock_ctx, '不存在的画面') is None
