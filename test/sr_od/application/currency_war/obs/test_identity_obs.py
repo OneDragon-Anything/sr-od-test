@@ -288,7 +288,7 @@ def test_pepe_back_row_rightmost_slot_reads() -> None:
     assert by_slot == {1: '火花', 2: '真珠', 3: '瓦尔特', 7: '佩佩'}
 
 
-# ===== 武装箱双模板分型回归(find_armory_boxes_typed;特权箱接入批) =====
+# ===== 武装箱模板分型回归(find_armory_boxes_typed;特权箱/阿哈箱接入批) =====
 # 建档 rect(merged yml 备战栏-1..9 直抄;晶矿回归同款硬编码先例)。
 _BENCH9_SLOTS = [(i, Rect(x1, y1, x2, y2)) for i, (x1, y1, x2, y2) in enumerate([
     (382, 845, 495, 979), (507, 844, 620, 978), (632, 844, 743, 978),
@@ -338,6 +338,42 @@ def test_priv_box_typed_behind_choice_dialog() -> None:
     底部备战栏未被弹窗遮挡暗化,槽 8 特权箱照常分型读出。"""
     assert _typed_box_hits('priv_choice', screen='货币战争-备战-武装箱选择') == [
         (8, '特权武装箱')]
+
+
+def _aha_tpl_missing() -> bool:
+    from one_dragon.utils.file_utils import get_project_root
+    return not ((get_project_root() / 'assets' / 'template' / 'cw_supply'
+                 / '阿哈·简易武装箱.png').is_file())
+
+
+_aha_tpl_skip = pytest.mark.skipif(_aha_tpl_missing(), reason='阿哈箱模板未归档')
+
+
+@_aha_tpl_skip
+def test_aha_box_typed_on_bench_frame() -> None:
+    """阿哈·简易武装箱帧(fixture bench_aha_box_slot9,箱占备战栏槽 9):分型读出
+    「阿哈·简易武装箱」且唯一命中。修复前银灰单模板把它钉名简易武装箱——互撞
+    0.775(≥0.6,特权批 0.883 同模式)误命中,三模板分型后阿哈模板 1.000 胜出
+    (槽内银灰 0.775/特权 0.685,赢面余量 0.225/0.315)。"""
+    assert _typed_box_hits('bench_aha_box_slot9') == [(9, '阿哈·简易武装箱')]
+
+
+@_aha_tpl_skip
+def test_aha_box_typed_behind_choice_dialog() -> None:
+    """阿哈箱选择弹窗压屏帧(fixture 货币战争-备战-武装箱选择/aha_choice,
+    overlay 标题「阿哈·简易武装箱·请选择1个」= 品名权威帧):底部备战栏未被
+    弹窗遮挡暗化,槽 9 阿哈箱照常分型读出。"""
+    assert _typed_box_hits('aha_choice', screen='货币战争-备战-武装箱选择') == [
+        (9, '阿哈·简易武装箱')]
+
+
+@_box_tpl_skip
+def test_box_typing_regression_with_third_template() -> None:
+    """银灰/特权帧三模板扩族回归锁:红白(阿哈)模板加入交叉核对后,银灰帧槽 3
+    与特权帧槽 8 读数逐位不变(扩族不改变既有分型;两帧内阿哈模板分值 0.786 /
+    0.686,均低于各自本名模板 0.986/1.000,不抢赢)。"""
+    assert _typed_box_hits('bench_silver_box_slot3') == [(3, '简易武装箱')]
+    assert _typed_box_hits('bench_priv_box_slot8') == [(8, '特权武装箱')]
 
 
 # ===== 星徽秘典占槽回归(find_tomes;选中态光效压分疑虑的实证锁)=====
