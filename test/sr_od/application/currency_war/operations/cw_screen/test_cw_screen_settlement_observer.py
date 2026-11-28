@@ -106,7 +106,8 @@ def test_hp_without_confidence_is_not_written_but_rest_is(
 
 def test_nothing_read_writes_nothing(test_context: SrTestContext,
                                      monkeypatch: pytest.MonkeyPatch) -> None:
-    """什么都没读到(连标题都没有):状态容器一步不写;观察器的回执「没写」并带原因。"""
+    """什么都没读到(连标题都没有):状态容器一步不写;观察器的回执「没写」并带原因。
+    只读到等级和经验也算没读到——这两样的样子在别的画面上也有,说明不了这是结算画面。"""
     match = _match(test_context, monkeypatch)
     _install_readers(monkeypatch, SettlementFrameReading(), None, [])
     monkeypatch.setattr(omod, 'report_settlement_frame',
@@ -114,9 +115,12 @@ def test_nothing_read_writes_nothing(test_context: SrTestContext,
 
     obs = omod.observe_settlement_screen(test_context, object(), session=match.session)
     receipt = SettlementObserver().observe(test_context, object(), None)
+    _install_readers(monkeypatch, SettlementFrameReading(assets={'level': 5, 'xp_cur': 1, 'xp_next': 4}),
+                     None, [])
+    only_level = omod.observe_settlement_screen(test_context, object(), session=match.session)
 
-    assert obs.nothing_read is True
-    assert match.gs.settlement.value is None
+    assert obs.nothing_read is True and only_level.nothing_read is True
+    assert match.gs.settlement.value is None and match.gs.level.value != 5
     assert receipt['written'] is False and receipt['reason'] == NOTHING_READ_REASON
 
 
