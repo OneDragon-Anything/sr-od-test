@@ -13,10 +13,16 @@
 - 读不清：格子带数量数字却读不出图标，整格报 ``EQUIP_UNKNOWN``（``equipped_flame_badge_unknown`` 的后排 3 号位）；
   第一读峰分不到可信线的位置也报 ``EQUIP_UNKNOWN``（``equipped_low_score_unknown`` 的 F4，卡片带高亮框）。
 
-真值来源：七个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261118_035035`` / ``20261118_035201`` /
-``20261123_131741`` / ``20261123_155407`` / ``20261123_190355`` / ``20261125_200121``），逐槽看图核对。
+真值来源：八个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261118_035035`` / ``20261118_035201`` /
+``20261123_131741`` / ``20261123_155407`` / ``20261123_190355`` / ``20261125_200121`` / ``20261128_160825``），逐槽看图核对。
 
 ``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——挡法补读按它定 5 个候选位置在哪一带找。
+
+**搜索区的水平中心**跟着装备图标走，不照抄头像框中线：棋盘画成斜面、卡片上窄下宽，头像框按卡片中部登记而图标在卡片最底下，
+所以离画面中轴越远的槽位越往外推。后排槽数不固定（画面档里 ``后排`` / ``后排 N 槽`` 各一套前缀），系数按前缀开头匹配。
+``test_search_strip_centre_follows_icons`` 锁这条映射；``test_read_row_equipped_outer_slots`` 锁调用方把排前缀传进去，
+样本 ``equipped_back_outer_slots``（后排 7 槽）：1 号位 3 件（离头像框中线偏左 9.5 像素，不推的话最左一件落在搜索区外）、
+2 号位左件压着白色方块角标（不推的话挡法补读在错的位置上找不到它）。
 
 **装备栏读数**（右侧 owned；流程见 src ``cw_equipment.py``「装备区固定网格」块注释）。锁三件事：
 
@@ -139,10 +145,10 @@ def _avatar_rects() -> dict[str, Rect]:
 
 
 def _row_of(prefix: str, count: int) -> tuple[str, dict[int, Rect]]:
-    """一排的槽位键前缀(F / B)与各槽位的 below-avatar 搜索区(头像 rect → ``avatar_to_below``),后者键 = 槽位序号。"""
+    """一排的槽位键前缀(F / B)与各槽位的 below-avatar 搜索区(头像 rect → ``avatar_to_below``,和产品入口同样的算法),后者键 = 槽位序号。"""
     areas = _avatar_rects()
     row_key = 'F' if prefix == '前排' else 'B'
-    return row_key, {i: avatar_to_below(areas[f'{prefix}-{i}']) for i in range(1, count + 1)}
+    return row_key, {i: avatar_to_below(areas[f'{prefix}-{i}'], prefix) for i in range(1, count + 1)}
 
 
 @pytest.mark.parametrize('name', sorted(_EXPECT))
@@ -172,6 +178,45 @@ def test_read_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, ob
         pytest.skip('样本缺失 equipped_flame_read')
     equipped = read_row_equipped(test_context, img, tmpl_grays, '后排', 6)
     assert equipped == {3: ['生命之花', '星航履', '永动机']}
+
+
+def test_read_row_equipped_outer_slots(test_context: SrTestContext, tmpl_grays: dict[str, object]) -> None:
+    """调用方把排前缀传给搜索区,两端的格子才读得全:1 号位 3 件、2 号位压着角标的左件都读出名字。
+
+    只看这两格(这排其余 4 格的读法由别的样本守着)。前缀没传进去的话,1 号位报 ``EQUIP_UNKNOWN``、2 号位左件读不出。
+    """
+    img = _load('equipped_back_outer_slots')
+    if img is None:
+        pytest.skip('样本缺失 equipped_back_outer_slots')
+    equipped = read_row_equipped(test_context, img, tmpl_grays, '后排7槽', 7)
+    assert equipped.get(1) == ['随便骰子', '虫洞掘进钻头', '冷笑话引擎']
+    assert equipped.get(2) == ['信心注入器', '幻月游戏星徽']
+
+
+def _strip_centre(rect: Rect, row_prefix: str) -> int:
+    below = avatar_to_below(rect, row_prefix)
+    return (below.x1 + below.x2) // 2
+
+
+def test_search_strip_centre_follows_icons() -> None:
+    """搜索区的水平中心跟着装备图标走,不照抄头像框中线:后排离画面中轴越远越往外推;中轴上和备战栏不推。
+
+    棋盘画成斜面、卡片上窄下宽:头像框按卡片中部登记,图标在卡片最底下,离中轴每远一位差 2 到 3 像素。
+    后排 1 号位实测卡片底部中心 597.7,头像框中线 604——不推的话三件装备最外面一件会被搜索区切掉
+    (读数由 ``test_read_row_equipped_outer_slots`` 守着)。
+
+    后排槽数不固定:画面档里是 ``后排`` / ``后排 N 槽`` 各一套前缀,没登记过的槽数也要按后排的系数推,
+    所以系数按前缀开头匹配,不按整套前缀。
+    """
+    areas = _avatar_rects()
+    left = areas['后排-1']
+    pushed = _strip_centre(left, '后排')
+    assert pushed == 597
+    other_counts = ('后排7槽', '后排8槽', '后排9槽', '后排12槽')
+    assert [_strip_centre(left, prefix) for prefix in other_counts] == [pushed] * len(other_counts)
+    assert _strip_centre(areas['后排7槽-4'], '后排7槽') == 960
+    bench = areas['备战栏-1']
+    assert _strip_centre(bench, '备战栏') == (bench.x1 + bench.x2) // 2
 
 
 def test_covered_without_digit_reads_empty(tmpl_grays: dict[str, object]) -> None:
