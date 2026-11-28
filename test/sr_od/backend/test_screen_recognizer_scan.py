@@ -68,12 +68,17 @@ def test_is_recognizer_false_for_rexport() -> None:
 
 # ---------- scan_recognizers 发现 ----------
 
-def test_scan_discovers_battle_prep_recognizer(mock_ctx: MagicMock) -> None:
-    """扫描应发现货币战争备战 recognizer(screen_name='货币战争-备战')。"""
+def test_prep_family_has_no_recognizer(mock_ctx: MagicMock) -> None:
+    """备战家族的画面(含开商店画面)不登记识别器:这些画面的读数和写状态都由画面观察器
+    负责(观察器那一面由 ``test_screen_observer_scan.py`` 锁),这里不再有第二份识别。"""
+    from sr_od.application.currency_war.kernel.cw_obs_core import (
+        PREP_FAMILY_SCREENS,
+        SHOP_SCREEN_NAME,
+    )
+
     result = scan_recognizers(mock_ctx, refresh=True)
-    recognizer = result.registry.get('货币战争-备战')
-    assert recognizer is not None
-    assert type(recognizer).__name__ == 'BattlePrepRecognizer'
+
+    assert {result.registry.get(name) for name in (*PREP_FAMILY_SCREENS, SHOP_SCREEN_NAME)} == {None}
 
 
 def test_scan_discovers_briefing_recognizer(mock_ctx: MagicMock) -> None:
@@ -128,7 +133,7 @@ def test_scan_import_failure_tolerant(mock_ctx: MagicMock, monkeypatch: pytest.M
     real_import = importlib.import_module
 
     def flaky_import(name: str):  # noqa: ANN202
-        # currency_war/battle_prep_recognizer 不直接是顶层包名;挑一个真实存在的子模块制造失败
+        # 挑一个真实存在的子模块制造失败
         if name == 'sr_od.application.currency_war.data.cw_synthesis':
             raise RuntimeError('模拟 import 失败')
         return real_import(name)
@@ -136,8 +141,8 @@ def test_scan_import_failure_tolerant(mock_ctx: MagicMock, monkeypatch: pytest.M
     monkeypatch.setattr(_scan.importlib, 'import_module', flaky_import)
     result = scan_recognizers(mock_ctx, refresh=True)
     assert any('cw_synthesis' in f for f in result.failures)
-    # 扫描未中断,备战 recognizer 仍出现
-    assert result.registry.get('货币战争-备战') is not None
+    # 扫描未中断,简报 recognizer 仍出现
+    assert result.registry.get('货币战争-简报') is not None
 
 
 def test_scan_caches_and_refresh(mock_ctx: MagicMock) -> None:
