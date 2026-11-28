@@ -2,10 +2,12 @@
 
 锁的设计约定:
 
-- ``observe_invest_strategy_screen``:认一遍只做一次;写进状态容器的卡名和逐卡刷新次数都取自这一次的读数,
-  刷新次数按名字归一以后的键写;
-- 一张卡名都没读到:状态容器一个字不写,交回空候选(画面 op 的决策节点据此显式失败);
-- 观察器调它一次,给 agent 的结果取自同一份读数;没写状态的那一帧回执带原因,读数照样给;
+- ``observe_invest_strategy_screen``:认一遍只做一次;写进状态容器的卡名(名单里的规范名)和逐卡刷新次数
+  都取自这一次的读数;
+- 读到了卡名、但对不上名单:状态容器一步不写,交回失败;
+- 一张卡名都没读到:状态容器里这一屏会写的两样都不写,交回空候选(画面 op 的决策节点据此显式失败);
+- 观察器调它一次,给 agent 的结果取自同一份读数(卡名是画面上的写法);没写状态的那一帧回执带原因,
+  读数照样给;
 - 没有对局上下文、传图片路径读的历史图:都不写,回执原因写明,读数照样有。
 
 读法全部打桩(读法自己的用例在 ``obs/test_cw_invest_strategy_obs.py``),这里只锁编排和写入。
@@ -25,6 +27,7 @@ from sr_od.application.currency_war.operations.cw_screen import (
     cw_screen_invest_strategy_observer as omod,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_invest_strategy_observer import (
+    STRATEGY_NAMES_UNLISTED_REASON,
     STRATEGY_NAMES_UNREAD_REASON,
     InvestStrategyObserver,
     invest_strategy_extras_of,
@@ -35,17 +38,19 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
 )
 from sr_od.context.frame_source import offline_frame
 
-#: 三张卡(画面从左到右)和各自的刷新次数(次数, 文字中心 x, 文字中心 y)。
+#: 三张卡(画面从左到右,画面上的写法)和各自的刷新次数(次数, 文字中心 x, 文字中心 y)。
 _OPTIONS = [('固定理财', 460, 489), ('退化', 960, 489), ('爆晶矿•金', 1459, 489)]
+#: 同三张卡归一成名单里的写法(「•」归成「·」)。
+_CANONICAL = [('固定理财', 460, 489), ('退化', 960, 489), ('爆晶矿·金', 1459, 489)]
 _SLOTS = [(1, 477, 855), (1, 976, 855), (0, 1474, 855)]
-#: 状态容器里刷新次数的键是名字归一以后的写法(画面上的「•」归成「·」)。
+#: 状态容器里刷新次数的键是名字归一以后的写法。
 _LEFT_MAP = {'固定理财': 1, '退化': 1, '爆晶矿·金': 0}
 
 
 def _reading(**overrides) -> InvestStrategyFrameReading:
-    """一份投资策略读数(三张卡,第三张刷新用完);``overrides`` 换掉其中几项。"""
-    values = {'options': list(_OPTIONS), 'refresh_counts': list(_SLOTS),
-              'refresh_slots': list(_SLOTS)}
+    """一份投资策略读数(三张卡都在名单里,第三张刷新用完);``overrides`` 换掉其中几项。"""
+    values = {'options': list(_OPTIONS), 'options_canonical': list(_CANONICAL),
+              'refresh_counts': list(_SLOTS), 'refresh_slots': list(_SLOTS)}
     values.update(overrides)
     return InvestStrategyFrameReading(**values)
 
@@ -65,7 +70,7 @@ def _state(gs) -> tuple:
 
 def test_observe_reads_frame_once_and_reports(test_context: SrTestContext,
                                               monkeypatch: pytest.MonkeyPatch) -> None:
-    """有对局上下文:认一遍只做一次;状态容器里的卡名和逐卡刷新次数都是这一次读到的,
+    """有对局上下文:认一遍只做一次;状态容器里的卡名(名单里的写法)和逐卡刷新次数都是这一次读到的,
     刷新用完的那张写 0。"""
     match = _match(test_context, monkeypatch)
     reads: list[object] = []
@@ -75,18 +80,37 @@ def test_observe_reads_frame_once_and_reports(test_context: SrTestContext,
     obs = omod.observe_invest_strategy_screen(test_context, object(), session=match.session)
 
     assert len(reads) == 1
-    assert obs.names_unread is False
-    assert obs.invest_strategy.options == _OPTIONS
-    assert _state(match.gs) == (['固定理财', '退化', '爆晶矿•金'], _LEFT_MAP)
+    assert obs.names_unread is False and obs.names_unlisted is False
+    assert obs.invest_strategy.options == _CANONICAL
+    assert _state(match.gs) == (['固定理财', '退化', '爆晶矿·金'], _LEFT_MAP)
+
+
+def test_unlisted_names_write_nothing(test_context: SrTestContext,
+                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    """读到了卡名、但对不上名单:状态容器里这一屏会写的两样都不动,交回的载荷是空;
+    观察器的回执「没写」并带原因,读到的卡名(画面上的写法)照样给 agent。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_invest_strategy_frame',
+                        lambda ctx, screen: _reading(options_canonical=None))
+    before = _state(match.gs)
+
+    obs = omod.observe_invest_strategy_screen(test_context, object(), session=match.session)
+    receipt = InvestStrategyObserver().observe(test_context, object(), None)
+
+    assert obs.names_unlisted is True and obs.invest_strategy is None
+    assert _state(match.gs) == before
+    assert receipt['written'] is False and receipt['reason'] == STRATEGY_NAMES_UNLISTED_REASON
+    assert receipt['extras']['strategies'] == ['固定理财', '退化', '爆晶矿•金']
 
 
 def test_unread_names_write_nothing_and_hand_back_empty_options(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """一张卡名都没读到:状态容器一个字不写;交回空候选;观察器的回执带「没读到卡名」的原因,
+    """一张卡名都没读到:状态容器里这一屏会写的两样都不动;交回空候选;观察器的回执带「没读到卡名」的原因,
     读到的结果照样给。"""
     match = _match(test_context, monkeypatch)
     monkeypatch.setattr(omod, 'read_invest_strategy_frame',
-                        lambda ctx, screen: _reading(options=[], refresh_counts=[], refresh_slots=[]))
+                        lambda ctx, screen: _reading(options=[], options_canonical=[],
+                                                     refresh_counts=[], refresh_slots=[]))
     before = _state(match.gs)
 
     obs = omod.observe_invest_strategy_screen(test_context, object(), session=match.session)
@@ -118,7 +142,8 @@ def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext
 
 def test_observer_without_match_writes_nothing_and_gives_extras(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """没有对局上下文(agent 还没建立对局):不写状态;回执原因写明;给 agent 的结果取自这一帧的读数。"""
+    """没有对局上下文(agent 还没建立对局):不写状态;回执原因写明;给 agent 的结果取自这一帧的读数,
+    键集和字段说明一致。"""
     monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
     monkeypatch.setattr(omod, 'read_invest_strategy_frame', lambda ctx, screen: _reading())
     monkeypatch.setattr(omod, 'report_screen_invest_strategy_obs',
