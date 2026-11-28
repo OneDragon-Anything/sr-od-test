@@ -16,7 +16,8 @@
   不存证据图；回主线程写出去的和不传时逐条相同、顺序不变。
 
 真值来源：八个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261118_035035`` / ``20261118_035201`` /
-``20261123_131741`` / ``20261123_155407`` / ``20261123_190355`` / ``20261125_200121`` / ``20261128_160825``），逐槽看图核对。
+``20261123_131741`` / ``20261123_155407`` / ``20261123_190355`` / ``20261125_200121`` / ``20261128_160825``），逐槽看图核对；
+装备栏样本另见 ``_BAR_EXPECT``（同样逐件看图核对）。
 
 ``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——挡法补读按它定 5 个候选位置在哪一带找。
 
@@ -26,14 +27,16 @@
 样本 ``equipped_back_outer_slots``（后排 7 槽）：1 号位 3 件（离头像框中线偏左 9.5 像素，不推的话最左一件落在搜索区外）、
 2 号位左件压着白色方块角标（不推的话挡法补读在错的位置上找不到它）。
 
-**装备栏读数**（右侧 owned；流程见 src ``cw_equipment.py``「装备区固定网格」块注释）。锁三件事：
+**装备栏读数**（右侧 owned；流程见 src ``cw_equipment.py``「装备区固定网格」块注释）。锁四件事：
 
 - 先认右上角的「装备追踪中」标签再选网格：有标签用下移网格，没有用原位网格。标签后面跟着头像时文字整体左移，建档区域要盖得住
-  （样本 ``owned_bar_tracking_label_avatars``，三个头像）；``攻略已应用`` 是标签后不带头像的形态。期望读数（``_BAR_EXPECT``）是这三张
+  （样本 ``owned_bar_tracking_label_avatars``，三个头像）；``攻略已应用`` 是标签后不带头像的形态。期望读数（``_BAR_EXPECT``）是这几张
   样本上逐件核对过的结果：名字，和每格中心相差不超过 3 像素的位置。它锁的是「选对网格、逐格读得出」。
 - 两套网格是写死的常量：下移网格的每一格 = 原位网格同一格往下 24 像素。表里写错一个数，带标签的样本上会把一行读两遍、
   漏掉末行（每格的裁片只有 56 像素半宽，够不着错位的那一格）。
 - 同一张图、同一份模板只识别一次；换了图、或者换了模板的内容，要重新识别。
+- 图标右下角带白色面具角标的格子是阿哈装备（``owned_bar_aha_bond``）：先盖掉角标再认名字，名字的分数不被角标压低；
+  只有这一格带阿哈标记，其余样本的格子都不带。
 
 模板从主仓 ``assets/template/cw_equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
@@ -285,11 +288,15 @@ _BAR_EXPECT: dict[str, tuple[object, tuple[tuple[str, int, int], ...]]] = {
         ('幸运星', 1847, 272), ('轮滑鞋', 1770, 272), ('量产型装甲', 1847, 349), ('量产型装甲', 1847, 425),
         ('量产型装甲', 1847, 502), ('折叠小刀', 1847, 579), ('和平手枪', 1848, 656))),
     'owned_bar_tracking_label_avatars': (ce._EQUIP_GRID_TRACKING, (('和平手枪', 1845, 272),)),
+    # 最下面那件是阿哈装备：以太钻头的图，粉色框，右下角白色面具角标。
+    'owned_bar_aha_bond': (ce._EQUIP_GRID_NORMAL, (
+        ('幸运星', 1845, 248), ('折叠小刀', 1845, 325), ('折叠小刀', 1845, 402), ('和平手枪', 1845, 478),
+        ('以太钻头', 1846, 555))),
 }
 
 
 def _items_of(hits: list) -> list[tuple[str, int, int]]:
-    return sorted((name, cx, cy) for name, (cx, cy), _score in hits)
+    return sorted((name, cx, cy) for name, (cx, cy), _score, _aha in hits)
 
 
 def _same_items(got: list[tuple[str, int, int]], expect: tuple[tuple[str, int, int], ...]) -> bool:
@@ -306,8 +313,13 @@ def test_owned_bar_follows_tracking_label(test_context: SrTestContext, equip_tem
     if img is None:
         pytest.skip(f'样本缺失 {name}')
     grid, expect = _BAR_EXPECT[name]
+    hits = ce.read_equips_cached(test_context, img, equip_templates)
     assert ce.equip_grid_of(test_context, img) is grid
-    assert _same_items(_items_of(ce.read_equips_cached(test_context, img, equip_templates)), expect)
+    assert _same_items(_items_of(hits), expect)
+    assert [name_ for name_, _pos, _score, aha in hits if aha] == (['以太钻头'] if name == 'owned_bar_aha_bond' else []), name
+    if name == 'owned_bar_aha_bond':
+        # 角标盖掉以后名字的分数不被压低:带着角标认只有 66,贴着占用线 62。
+        assert {h[0]: h[2] for h in hits}['以太钻头'] >= 85
 
 
 def test_fixed_grids() -> None:

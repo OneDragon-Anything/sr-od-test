@@ -72,7 +72,7 @@ def _reading(**overrides) -> mod.PrepFrameReading:
                                     BenchSlot(kind='supply_box', item='特权武装箱')]
                              + [BenchSlot(kind='empty')] * 7),
         'back_layout_slots': 7,
-        'owned_hits': [('和平手枪', (1740, 210), 50)],
+        'owned_hits': [('和平手枪', (1740, 210), 50, False)],
         'owned_equip_xy': {'和平手枪': [(1740, 210)]},
         'occupied_equips': {('front', 1): ['随便骰子'], ('back', 1): ['掩体生成枪']},
         'node_slots': [],
@@ -152,7 +152,7 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=0, y1=0, x2=10, y2=10))
     monkeypatch.setattr(mod, 'read_node_sequence', rec.stub('node', [{'idx': 0}]))
     monkeypatch.setattr(mod, 'find_giftbox_sight', lambda *_a: (3,))
-    owned_hits = [('和平手枪', (1740, 210), 50), ('和平手枪', (1700, 300), 48)]
+    owned_hits = [('和平手枪', (1740, 210), 50, False), ('和平手枪', (1700, 300), 48, True)]
     monkeypatch.setattr(mod, 'read_equips_cached', rec.stub('owned', owned_hits))
     monkeypatch.setattr(mod, 'read_rail_shop', rec.stub('rail', {'present': False}))
     monkeypatch.setattr(mod, 'read_moon_game', rec.stub('moon', None))
@@ -402,10 +402,17 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
     assert [e['slot'] for e in full['back_line']] == list(range(1, 8))
     assert full['back_line'][6]['unit']['char_id'] == '佩佩' and full['back_line'][0]['unit']['equips'] == ['掩体生成枪']
     assert full['owned_equips'] == [{'name': '和平手枪', 'category': full['owned_equips'][0]['category'],
-                                     'cx': 1740, 'cy': 210, 'inliers': 50}]
+                                     'cx': 1740, 'cy': 210, 'inliers': 50, 'advanced': False, 'aha_bond': False}]
     assert full['armory_boxes'] == [{'slot': 8, 'name': '特权武装箱', 'cx': 1312, 'cy': 912}]
     assert full['reward_ores'] == [{'color': 'gray', 'cx': 1316, 'cy': 284, 'r': 18}]
     assert full['bench']['slots'][1] == {'kind': 'supply_box', 'unit': None, 'item': '特权武装箱'}
+
+    marked = mod.prep_extras_of(_reading(owned_hits=[
+        ('和平手枪', (1740, 210), 50, False), ('随便骰子', (1700, 300), 48, True),
+        ('随便骰子·特权', (1760, 400), 47, False)]), full_read=True)['owned_equips']
+    assert [(e['name'], e['category'], e['advanced'], e['aha_bond']) for e in marked] == [
+        ('和平手枪', '简易装备', False, False), ('随便骰子', '进阶装备', True, True),
+        ('随便骰子·特权', '特权装备', True, False)], 'advanced 按类别算（进阶装备、特权装备）；aha_bond 是识别记的阿哈装备标记'
     assert (full['gold'], full['phase'], full['hp'], full['streak'], full['deploy_count'], full['deploy_cap']) \
         == (73, (2, 5), 96, 4, 8, 8)
     assert full['team_size_over_cap'] is False and full['xp_progress'] == (0, 52)
@@ -456,14 +463,15 @@ def test_extras_shop_open_keys_come_from_receipt() -> None:
 # ===== 装备栏双键（MCP 直调刷新原语的消费面）=====
 
 def test_owned_dual_key_derived_from_one_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    """同一次 read_equips_cached 派生双键：名单 + 坐标（同名两件两坐标，序 = 识别命中序）。"""
+    """同一次 read_equips_cached 派生双键：名单 + 坐标（同名两件两坐标，序 = 识别命中序）。
+    读数里的阿哈装备标记不进这两样（它只给 agent 看）。"""
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: object())
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=1620, y1=90, x2=1918, y2=710))
     reads: list = []
 
     def fake_read(_ctx, _frame, _templates):
         reads.append(1)
-        return [('量产型装甲', (1740, 210), 50), ('量产型装甲', (1700, 300), 48), ('折叠小刀', (1760, 400), 47)]
+        return [('量产型装甲', (1740, 210), 50, False), ('量产型装甲', (1700, 300), 48, True), ('折叠小刀', (1760, 400), 47, False)]
 
     monkeypatch.setattr(mod, 'read_equips_cached', fake_read)
     names, xy = mod.read_owned_equips_dual_key(None, object())
