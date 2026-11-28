@@ -305,8 +305,8 @@ def test_trainmod_slots_frames_truth(test_context: SrTestContext) -> None:
 def test_balance_three_digit_frame_truth(test_context: SrTestContext) -> None:
     """三位数余额帧真值(刷新钮在槽 4 的实拍帧):余额 = 330。
 
-    锁「余额框只框数字」:框里带上左边的货币图标时,文字识别会把图标读成一个数字,
-    和真余额混在一起。
+    这张帧的余额框里,货币图标紧挨着数字;余额读成别的数(比如把图标读成一个数字)
+    时这条会红。
     """
     frame = test_context.load_screen(_SCREEN, 'rail_badge_shop_open_r4')
     assert read_trainshop_balance(test_context, frame) == 330
