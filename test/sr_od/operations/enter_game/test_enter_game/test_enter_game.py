@@ -1,15 +1,19 @@
 """进入游戏 op:同意按钮位置测试(旧/新登录画面)+ 版本更新日登录弹窗分支 +
-战斗退出链恢复态分支(暂停面板/退出确认弹窗/结算页)。
+战斗退出链恢复态分支(暂停面板/退出确认弹窗/结算页)+ 强制重新登录的判断。
 """
 from __future__ import annotations
 
+import logging
+import os
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from one_dragon.base.config.game_account_config import GameAccountConfig
+from one_dragon.base.config.one_dragon_config import InstanceRun, OneDragonInstance
 from one_dragon.base.matcher.ocr import ocr_utils
-from one_dragon.utils import cv2_utils
+from one_dragon.utils import cv2_utils, os_utils
 from sr_od.operations.enter_game.enter_game import (
     STORY_REMINDER_WORDS,
     UNKNOWN_FALLBACK_ROUNDS,
@@ -424,3 +428,93 @@ def test_normal_frames_not_caught_by_battle_exit_branches(
         assert len(ctrl.recorded_clicks) == 1, (
             f'登录帧只应有一次登录点击:{ctrl.recorded_clicks}'
         )
+
+
+# --------------------------------------------------------------------------- #
+# 强制重新登录的判断(构造函数)。
+# --------------------------------------------------------------------------- #
+
+#: 造场景用的账号编号。本机没有这两个编号的配置目录,读到的区服是默认值(国服),
+#: 判断不随开发机的本地配置变。
+_CURRENT, _OTHER = 91, 92
+
+_SKIP_FORCE_LOGIN_WARNING = '跳过强制重新登录'
+
+
+def _instance(idx: int, force_login: bool = False) -> OneDragonInstance:
+    """一条龙里的一个账号;``force_login`` 是界面上「强制重新登录」开关的值。"""
+    return OneDragonInstance(idx, f'{idx:02d}', idx == _CURRENT, True, force_login)
+
+
+@pytest.mark.parametrize(
+    ('switch', 'run', 'in_od', 'switch_on', 'has_login_info', 'same_client',
+     'expected', 'warns'),
+    [
+        pytest.param(False, InstanceRun.CURRENT, [_CURRENT], True, True, True, True, False,
+                     id='switch-on-forces-without-run-all'),
+        pytest.param(False, InstanceRun.ALL, [_CURRENT, _OTHER], False, True, True, True, False,
+                     id='auto-forces-same-client-multi-account'),
+        pytest.param(False, InstanceRun.ALL, [_CURRENT], False, True, True, False, False,
+                     id='no-auto-force-single-account'),
+        pytest.param(False, InstanceRun.CURRENT, [_CURRENT, _OTHER], False, True, True, False, False,
+                     id='no-auto-force-unless-run-all'),
+        pytest.param(False, InstanceRun.ALL, [_CURRENT, _OTHER], False, True, False, False, False,
+                     id='no-auto-force-different-client'),
+        pytest.param(False, InstanceRun.CURRENT, [_CURRENT], True, False, True, False, True,
+                     id='no-login-info-skips-force-and-warns'),
+        pytest.param(True, InstanceRun.CURRENT, [_CURRENT], False, False, True, True, False,
+                     id='switch-account-keeps-force-without-login-info'),
+    ],
+)
+def test_force_login_follows_switch_accounts_and_login_info(
+    test_context,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    switch: bool,
+    run: InstanceRun,
+    in_od: list[int],
+    switch_on: bool,
+    has_login_info: bool,
+    same_client: bool,
+    expected: bool,
+    warns: bool,
+) -> None:
+    """构造完 ``EnterGame`` 后 ``force_login`` 的值,按配置分四种表现。
+
+    - 界面上勾了「强制重新登录」:强制,不需要跑全部账号;
+    - 自动强制只在「跑全部账号,并且同一类客户端的账号多于一个」时发生:
+      只有一个账号、不跑全部账号、两个账号不是同一类客户端,都不自动强制;
+    - 没配置登录信息:不强制,并打一条警告(登出了却没有账号密码可登);
+    - 调用方要求切换账号(``switch=True``):一定强制,不因没配置登录信息而降级
+      (那时游戏内已经登出,不强制就会沿用游戏里留着的上一个账号)。
+
+    账号列表和运行方式直接设在配置对象上,判断走配置类自己的属性,不在测试里
+    重算。「有没有登录信息」「账号所属客户端」是配置类的属性,在类上替换
+    (测试后自动还原)。
+    """
+    # 框架读某个账号的配置时,会顺手把这个账号的配置目录建出来。测试不在项目
+    # 目录里留东西,所以把它换成只拼路径、不建目录。
+    monkeypatch.setattr(os_utils, 'get_path_under_work_dir',
+                        lambda *parts: os.path.join(os_utils.get_work_dir(), *parts))
+    cfg = test_context.one_dragon_config
+    monkeypatch.setattr(cfg, 'instance_list',
+                        [_instance(idx, switch_on) for idx in in_od])
+    monkeypatch.setattr(cfg, '_temp_instance_indices', None)
+    # 运行方式在配置里存的是枚举的值(字符串),和真实配置文件读出来的形态一致
+    monkeypatch.setattr(type(cfg), 'instance_run', property(lambda self: run.value.value))
+    monkeypatch.setattr(GameAccountConfig, 'has_login_info',
+                        property(lambda self: has_login_info))
+    if not same_client:
+        monkeypatch.setattr(GameAccountConfig, 'game_client', property(
+            lambda self: 'cn' if self.instance_idx == _CURRENT else 'intl'))
+
+    with caplog.at_level(logging.WARNING):
+        op = EnterGame(test_context, switch=switch)
+
+    assert op.force_login is expected
+    warned: bool = any(_SKIP_FORCE_LOGIN_WARNING in record.getMessage()
+                       for record in caplog.records)
+    assert warned is warns, (
+        f'「跳过强制重新登录」的警告{"应" if warns else "不应"}出现;'
+        f'实际日志:{[record.getMessage() for record in caplog.records]}'
+    )
