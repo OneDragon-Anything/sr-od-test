@@ -431,6 +431,83 @@ def test_star_tome_selected_on_bench_frame() -> None:
     assert _tome_hits('bench_star_tome_slot6_selected') == [(6, (1061, 912))]
 
 
+# ===== 5费聘用书占槽回归(find_hire_letters + 秘典/邀请函聘用书互斥;2026-11-28 建档)=====
+
+@cache
+def _hire_hits(name: str) -> list[int]:
+    """5费聘用书读数槽号(慢计算单帧只跑一次,同帧多条断言共用)。"""
+    from sr_od.application.currency_war.obs.cw_identity_obs import find_hire_letters
+    frame = _require_screen_frame('货币战争-备战', name)
+    return [s for s, _p in find_hire_letters(frame, _BENCH9_SLOTS)]
+
+
+@cache
+def _bookcard_hits(name: str) -> list[int]:
+    """专家邀请函读数槽号(慢计算单帧只跑一次)。"""
+    from sr_od.application.currency_war.obs.cw_identity_obs import find_bookcards
+    frame = _require_screen_frame('货币战争-备战', name)
+    return [s for s, _p in find_bookcards(frame, _BENCH9_SLOTS)]
+
+
+def test_hire_letter_on_bench_frame() -> None:
+    """聘用书备战帧(fixture bench_hire_letter_slot7,金色聘用书占备战栏槽 7):
+    find_hire_letters 命中槽 7;秘典互斥生效(修前秘典_金模板对该槽灰度 TM 0.925
+    误报星徽秘典)——find_tomes/find_bookcards 在同帧零命中。"""
+    assert _hire_hits('bench_hire_letter_slot7') == [7]
+    assert _tome_hits('bench_hire_letter_slot7') == []
+    assert _bookcard_hits('bench_hire_letter_slot7') == []
+
+
+def test_hire_letter_under_dialog_dimming() -> None:
+    """选择弹窗压屏帧(fixture bench_hire_letter_slot7_dialog,聘用书必选弹窗盖住
+    上半屏、槽 7 可见):压屏暗化不压分(箱族弹窗压屏同款实测),槽 7 照常命中。"""
+    assert _hire_hits('bench_hire_letter_slot7_dialog') == [7]
+
+
+def test_hire_letter_double_slots_and_tome_mutex_on_legacy_frame() -> None:
+    """双聘用书帧(fixture shop_closed_lowhp,槽 1/槽 7 各一张金色聘用书、槽 4/槽 9
+    各一个银灰武装箱):聘用书双命中;秘典互斥锁——修前秘典_金模板对槽 1/7 灰度
+    TM 0.887/0.92 误报星徽秘典,现同帧 find_tomes 零命中;武装箱分型不受影响
+    (槽 4/9 仍 = 简易武装箱,箱模板对聘用书槽 ≤0.505 不互撞)。"""
+    assert _hire_hits('shop_closed_lowhp') == [1, 7]
+    assert _tome_hits('shop_closed_lowhp') == []
+
+
+def test_hire_letter_no_false_positive_on_truth_frames() -> None:
+    """真值帧零误报:秘典选中态帧(槽 6 聘用书模板分 0.297)、武装箱四真值帧、
+    纯角色槽帧——find_hire_letters 全零(聘用书命中最低 0.946 vs 噪声槽 ≤0.553)。"""
+    assert _hire_hits('bench_star_tome_slot6_selected') == []
+    assert _hire_hits('bench_silver_box_slot3') == []
+    assert _hire_hits('bench_adv_box_slot3') == []
+    assert _hire_hits('bench_priv_box_slot8') == []
+    assert _hire_hits('bench_aha_box_slot9') == []
+
+
+def test_bench_view_of_overrides_sift_on_hire_slot() -> None:
+    """聘用书槽身份胜过 SIFT 命中(_bench_view_of 纯构造):SIFT 把聘用书卡误命中
+    假角色(实机帧槽 7 读成「不死途」两张连发实证)时,模板命中槽(7,'bookcard',
+    '5费聘用书')先从 hits 剔除,槽 7 落聘用书身份,其余槽不受影响。"""
+    from sr_od.application.currency_war.kernel.cw_game_state import Unit
+    from sr_od.application.currency_war.obs.cw_identity_obs import _bench_view_of
+    unit = Unit(char_id='不死途', star=1)
+    view = _bench_view_of([(7, unit)], {7: ('bookcard', '5费聘用书')})
+    assert view is not None
+    assert view.slots[6].kind == 'bookcard'
+    assert view.slots[6].item == '5费聘用书'
+    assert view.slots[6].unit is None
+    assert all(sl.kind == 'empty' for i, sl in enumerate(view.slots) if i != 6)
+
+
+def test_hire_letter_kind_registered_in_bench_item_kinds() -> None:
+    """映射桥注册:BENCH_ITEM_KINDS['5费聘用书'] = 'bookcard'(点开即消耗弹必选
+    弹窗,与邀请函「点开即离席」同族);观察端钉名对照
+    _PINNED_HIRE_LETTER 与映射逐位一致(import 期互检已兜,此处锁注册存在性)。"""
+    from sr_od.application.currency_war.kernel.cw_investments import BENCH_ITEM_KINDS
+    from sr_od.application.currency_war.obs.cw_identity_obs import _PINNED_HIRE_LETTER
+    assert BENCH_ITEM_KINDS.get('5费聘用书') == 'bookcard'
+    assert BENCH_ITEM_KINDS.get(_PINNED_HIRE_LETTER[1]) == _PINNED_HIRE_LETTER[0]
+
+
 # ===== 停机钩子离线帧判定(``_summon_unknown_hook``)=====
 
 class _ListHandler(logging.Handler):
