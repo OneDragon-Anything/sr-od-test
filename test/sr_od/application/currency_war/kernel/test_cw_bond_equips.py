@@ -8,6 +8,11 @@
 3. 装备授予的羁绊计入(``unit_bond_tags`` 的既有规则,board 依赖它):星徽
    「已有不重复」、卡带「无条件加一」。锁的是真实故障形态——缺计曾让带
    星徽的对局档位系统性低估。
+4. 激活计数(``recount_activation`` 等,和面板人数分开):锁的是官方攻略广场记录里
+   游戏自己写下的逐层激活标记——人数型羁绊到档位就亮;千星商会(只数三星)上场
+   至少 2 个带标签的单位才算激活、激活后每个 3 星一档、2 个以上没有 3 星算
+   「已激活但一档不亮」(基础状态);少女乐队恰好 1 人或 4 人才亮。依据写在
+   ``docs/game/currency_war/research/bond_traits.md``。
 """
 
 from __future__ import annotations
@@ -16,8 +21,16 @@ from types import SimpleNamespace
 
 import pytest
 
+from sr_od.application.currency_war.data.cw_traits_data import trait_by_name
 from sr_od.application.currency_war.kernel import cw_bond_equips
-from sr_od.application.currency_war.kernel.cw_bond_equips import _recount_board
+from sr_od.application.currency_war.kernel.cw_bond_equips import (
+    _recount_board,
+    achieved_tiers,
+    count_activated_bonds,
+    recount_activation,
+    recount_activation_tagged,
+    unit_bond_tags,
+)
 from sr_od.application.currency_war.kernel.cw_game_state import Unit
 
 _GUILD = '千星商会'
@@ -57,3 +70,88 @@ def test_equip_granted_traits_counted(equips: list[str],
     """装备授予的羁绊计入羁绊计数:星徽已有不重复,卡带无条件加一。"""
     monkeypatch.setitem(cw_bond_equips._TAPE_BOND_GRANTS, _TAPE, ('欢愉',))
     assert _recount_board([Unit('爻光', star=3, equips=equips)]) == expected
+
+
+# ===== 激活计数 =====
+
+#: 千星商会的两个本命成员和 3 星的戴星徽者:凑「上场至少 2 个带标签的单位」用
+_GUILD_UNITS = (Unit('托帕&账账', star=1), Unit('爻光', star=1))
+_EXACT = '少女乐队'
+
+
+@pytest.mark.parametrize('units', [
+    [Unit('云璃', star=1)],
+    [Unit('云璃', star=1), Unit('三月七', star=3)],
+    [Unit('云璃', star=2, equips=['守护星徽'])],
+])
+def test_activation_count_equals_panel_count_for_normal_bonds(units: list) -> None:
+    """人数型羁绊:激活计数 = 面板人数(带标签的单位都计,不分星级,含装备授予的)。"""
+    assert recount_activation(units) == _recount_board(units)
+
+
+@pytest.mark.parametrize(('units', 'expected'), [
+    ([Unit('托帕&账账', star=1)], 0),                        # 只有 1 个单位
+    ([Unit('托帕&账账', star=3)], 0),                        # 只有 1 个单位,是 3 星也不激活
+    ([Unit('托帕&账账', star=1), Unit('爻光', star=1)], 0),   # 2 个单位,没有 3 星
+    ([Unit('托帕&账账', star=3), Unit('爻光', star=1)], 1),
+    ([Unit('托帕&账账', star=3), Unit('爻光', star=3)], 2),
+    # 3 星的戴星徽者计入;不到 3 星的戴星徽者只算人数
+    ([Unit('真珠', star=1), Unit('银狼LV.999', star=3, equips=['千星商会星徽'])], 1),
+    ([Unit('真珠', star=2), Unit('银狼LV.999', star=2, equips=['千星商会星徽'])], 0),
+])
+def test_star3_bond_needs_two_units_then_counts_three_stars(
+        units: list, expected: int) -> None:
+    """千星商会(只数三星):上场至少 2 个带标签的单位才算激活,激活后 3 星的单位各开一档。"""
+    assert recount_activation(units).get(_GUILD, 0) == expected
+
+
+@pytest.mark.parametrize('bad_star', [None, '3', 3.0, True])
+def test_unusable_star_counts_only_as_present_for_star3_bond(bad_star) -> None:
+    """星级缺失或不是整数的单位,对只数三星的羁绊只算人数、不算 3 星。"""
+    odd = SimpleNamespace(char_id='托帕&账账', star=bad_star, equips=[])
+    assert recount_activation([odd, Unit('爻光', star=3)]).get(_GUILD, 0) == 1
+
+
+def test_tagged_entry_matches_units_entry_and_skips_empty_slots() -> None:
+    """带标签的入口和带单位的入口结果相同;空槽跳过;没有带标签单位的羁绊不出现在结果里。"""
+    units = [None, Unit('托帕&账账', star=3), Unit('爻光', star=1)]
+    tagged = [(unit_bond_tags(u), u.star) for u in units if u is not None]
+    assert recount_activation(units) == recount_activation_tagged(tagged)
+    assert recount_activation([]) == {} and recount_activation([None]) == {}
+
+
+def test_achieved_tiers_against_registry_tiers() -> None:
+    """激活到第几档对照注册表档位;不在注册表的羁绊一律 0;只数三星的羁绊到顶封顶。"""
+    assert [achieved_tiers('击破', n) for n in (1, 2, 3, 8)] == [0, 1, 1, 4]
+    assert achieved_tiers(_GUILD, 7) == len(trait_by_name[_GUILD].tiers)
+    assert achieved_tiers('注册表外羁绊', 9) == 0
+    assert cw_bond_equips.counts_star3_only('注册表外羁绊') is False
+
+
+def test_exact_bond_lights_only_on_exact_head_count() -> None:
+    """少女乐队(恰好型):人数恰好等于 1 或 4 才亮,亮的是第 1 档 / 第 2 档;激活计数仍是人数。"""
+    assert [achieved_tiers(_EXACT, n) for n in range(6)] == [0, 1, 0, 0, 2, 0]
+    two = [Unit('希露瓦', star=1), Unit('知更鸟', star=1)]
+    assert recount_activation(two)[_EXACT] == 2
+
+
+#: 三个角色凑出两个到首档的羁绊(连击 2 人、云上五骁 2 人),其余羁绊都只有 1 个人
+_TWO_ACTIVATED = [Unit('那刻夏', star=1), Unit('景元', star=1), Unit('白露', star=1)]
+
+
+def test_count_activated_bonds() -> None:
+    """已激活的羁绊个数:到第 1 档的算;千星商会的基础状态(2 个以上、没有 3 星)算,
+    只有 1 个单位不算;恰好型的少女乐队 2 个人不算。"""
+    assert count_activated_bonds(_TWO_ACTIVATED) == 2
+    assert count_activated_bonds([*_TWO_ACTIVATED, *_GUILD_UNITS]) == 3
+    assert count_activated_bonds(
+        [*_TWO_ACTIVATED, Unit('托帕&账账', star=3)]) == 2
+    assert count_activated_bonds(
+        [Unit('希露瓦', star=1), Unit('知更鸟', star=1)]) == 0
+
+
+def test_count_activated_bonds_ignores_unregistered_bond(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """不在注册表的羁绊不算已激活。"""
+    monkeypatch.setitem(cw_bond_equips._TAPE_BOND_GRANTS, _TAPE, ('测试羁绊',))
+    assert count_activated_bonds([Unit('云璃', star=1, equips=[_TAPE])]) == 0

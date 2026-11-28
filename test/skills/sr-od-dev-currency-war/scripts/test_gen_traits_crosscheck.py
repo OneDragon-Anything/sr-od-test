@@ -199,29 +199,38 @@ class TestCountModeGuard:
     """count_mode 覆盖表双向引文校验与落字段(判据表单一源 = 生成器常量)。"""
 
     def test_override_guards_and_apply(self):
-        """三向守卫各自非零退出:覆盖表条目不在骨架 / 覆盖表条目 desc 缺三星
-        句式锚 / 非覆盖表条目 desc 出现锚(新 STAR3 候选待人裁);正向
-        apply_count_mode 默认 TOTAL、覆盖表条目落 STAR3。"""
+        """覆盖表每一条过三道守卫,不符各自非零退出:条目不在骨架 / 条目的说明
+        缺它那种口径的句式锚;不在覆盖表的羁绊,说明里出现任何一种句式锚都算新
+        候选(只数三星 STAR3、恰好 EXACT 各一例);正向落字段:覆盖表条目落自己的
+        口径,其余 TOTAL。"""
         skeleton = {'100001': _skel('100001', '千星商会', 2),
-                    '100002': _skel('100002', '持续伤害')}
-        anchor = '每上场1位3星【千星商会】角色,将激活1级羁绊效果'
-        _gt.check_count_mode(skeleton, {'100001': {anchor}})  # 一致不抛
+                    '100002': _skel('100002', '持续伤害'),
+                    '100003': _skel('100003', '少女乐队')}
+        star3_anchor = '每上场1位3星【千星商会】角色,将激活1级羁绊效果'
+        exact_anchor = '仅在上场恰好1/4名【少女乐队】角色时激活羁绊'
+        descs = {'100001': {star3_anchor}, '100003': {exact_anchor}}
+        _gt.check_count_mode(skeleton, descs)  # 一致不抛
 
         with pytest.raises(SystemExit, match='不在骨架'):
-            _gt.check_count_mode({'100002': skeleton['100002']}, {})
+            _gt.check_count_mode({'100002': skeleton['100002']}, descs)
         with pytest.raises(SystemExit, match='引文校验失败'):
-            _gt.check_count_mode(skeleton, {'100001': {'无锚文本'}})
-        with pytest.raises(SystemExit, match='新 STAR3 候选'):
             _gt.check_count_mode(
-                skeleton,
-                {'100001': {anchor},
-                 '100002': {'每上场1位3星【持续伤害】角色,将激活1级效果'}})
+                skeleton, {'100001': {'无锚文本'}, '100003': {exact_anchor}})
+        with pytest.raises(SystemExit, match='新 STAR3 候选'):
+            _gt.check_count_mode(skeleton, {
+                **descs,
+                '100002': {'每上场1位3星【持续伤害】角色,将激活1级效果'}})
+        with pytest.raises(SystemExit, match='新 EXACT 候选'):
+            _gt.check_count_mode(skeleton, {
+                **descs,
+                '100002': {'仅在上场恰好2名【持续伤害】角色时激活羁绊'}})
 
         products = {'100001': _prod('100001', '千星商会', 2),
-                    '100002': _prod('100002', '持续伤害')}
+                    '100002': _prod('100002', '持续伤害'),
+                    '100003': _prod('100003', '少女乐队')}
         _gt.apply_count_mode(products)
-        assert products['100001']['count_mode'] == 'STAR3'
-        assert products['100002']['count_mode'] == 'TOTAL'
+        assert [products[tid]['count_mode'] for tid in products] == [
+            'STAR3', 'TOTAL', 'EXACT']
 
 
 class TestMainFailClosedExit:
@@ -234,6 +243,8 @@ class TestMainFailClosedExit:
         stdout 报告披露 FAIL-CLOSED 与该 id(禁静默丢弃);落盘常量已重定向
         tmp_path,真实目录零写入。"""
         first_source = sorted(_gt.CHARACTERS, key=lambda c: c.source)[0].source
+        # 计数方式覆盖表里的羁绊(千星商会、少女乐队)都要在骨架里、说明里带各自的句式锚,
+        # 否则那道守卫先于本测试要看的失败退出
         cfg = {
             'rpg_game_big_version': '4.7',
             'trait_info_list': [
@@ -241,12 +252,17 @@ class TestMainFailClosedExit:
                  'trait_type': 1, 'trait_icon': 'u'},
                 {'trait_id': '100602', 'trait_name': '千星商会',
                  'trait_type': 2, 'trait_icon': 'u'},
+                {'trait_id': '101102', 'trait_name': '少女乐队',
+                 'trait_type': 0, 'trait_icon': 'u'},
             ],
             'role_property_list': [],
             'role_list': [{'id': first_source,
                            'trait_details': [{'id': '100602',
                                               'desc': '每上场1位3星【千星商会】角色,'
-                                                      '将激活1级羁绊效果'}]}],
+                                                      '将激活1级羁绊效果'},
+                                             {'id': '101102',
+                                              'desc': '仅在上场恰好1/4名【少女乐队】'
+                                                      '角色时激活羁绊'}]}],
         }
         post = {'created_at': 1, 'tourn_detail': {'role_stages': [{'traits': [
             {'trait_id': '100001', 'trait_name': '测试羁绊', 'trait_type': 1,
@@ -254,6 +270,9 @@ class TestMainFailClosedExit:
              'role_ids': [first_source, '999999999'], 'simple_desc': ''},
             {'trait_id': '100602', 'trait_name': '千星商会', 'trait_type': 2,
              'layers': [{'layer': 1, 'quality': 4, 'trait_desc': '三星效果'}],
+             'role_ids': [first_source], 'simple_desc': ''},
+            {'trait_id': '101102', 'trait_name': '少女乐队', 'trait_type': 0,
+             'layers': [{'layer': 1, 'quality': 4, 'trait_desc': '效果'}],
              'role_ids': [first_source], 'simple_desc': ''},
         ]}]}}
         cfg_path = tmp_path / 'config_v4.7.json'
