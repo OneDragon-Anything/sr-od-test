@@ -107,24 +107,17 @@ test/sr_od/application/currency_war/obs/cw_observation/test_read_deploy_paddle.p
 # 函数真加载 80 张模板(路径自洽守卫),实测 2.55s。
 test/sr_od/application/currency_war/obs/test_cw_equipment.py::test_ensure_templates_dir_self_consistency
 
-<<<<<<< HEAD
 # 2026-11-28 列车改件分型批登记:matcher 条承担 SrTestContext 冷初始化(setup 3.4s)
 # + 全槽负样本扫描;真帧条 = 两帧 panel+balance 全读链(OCR+图标族 TM),
 # 冷跑实测 call 2.75s,登记防标准全量抖动过线(先例 = 2026-11-22 开拓商店读数批)。
 test/sr_od/application/currency_war/obs/test_cw_trainshop_obs.py::test_train_mod_icon_matcher
 test/sr_od/application/currency_war/obs/test_cw_trainshop_obs.py::test_trainmod_slots_frames_truth
 
-# 2026-11-27 备战家族画面观察器登记:归档帧走真识别链(observe_prep_screen 全量读:OCR+SIFT 立绘/
-# 装备库),单条 2.4~5.2s;锁的是「观察器 → observe_prep_screen 写状态」的端到端接线与两条
-# 路径写入的字段集一致,不能靠打桩识别核来便宜化。同文件的桩用例(遮挡帧/模拟后端/
-# wants_state/park_cursor)均 <0.2s,不登记。
-=======
 # 2026-11-27 备战家族画面观察器登记:归档帧走真识别链(observe_prep_screen 读屏不打桩:
 # OCR+SIFT 立绘/装备库;按实时帧跑,读数里的双帧门会等一小段),单条 2~5 秒;锁的是
 # 「观察器 → observe_prep_screen 写状态」的端到端接线与两条路径写入的字段集一致,
 # 不能靠打桩识别核来便宜化。同文件的桩用例(只读一遍、没有对局上下文、历史图、模拟后端)
 # 均 <0.3s,不登记。
->>>>>>> 7f79871b (货币战争备战读屏测试:认一遍的用例迁到 read_prep_frame(并行和顺着做逐字段对拍),观察器用例按新行为改写,五处打桩改成打桩认一遍(2026-11-28-cw-prep-read-speed 任务 1.6、2.1-2.3、2.7))
 test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_clean_prep_frame_written_once
 test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_clean_skip_frame_written_once
 test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_clean_tea_notice_frame_written_once
