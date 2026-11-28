@@ -414,6 +414,36 @@ def test_box_typing_regression_with_fourth_template() -> None:
     assert _typed_box_hits('bench_aha_box_slot9') == [(9, '阿哈·简易武装箱')]
 
 
+# ===== 上阵角色读链:后排格数解析的结果可以由调用方传进来(并行读法的前提)=====
+
+def test_read_deployed_rows_reuses_given_layout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``read_deployed_rows`` / ``read_deployed_rows_tiered``:调用方传了 ``layout``(同一次读屏里主线程
+    已经算好的后排格数解析结果),就不再调 ``resolve_back_slots``——它带文字识别、会留证、会写状态,
+    不能跟着认角色进工作线程;不传时照旧调一次。认角色和认完以后的处理都打桩,只锁这一处接线。"""
+    from sr_od.application.currency_war.obs import cw_back_layout as back_layout
+
+    resolve_calls: list = []
+    layout = {'n': 6, 'prefix': '后排', 'n_raw': 6, 'cv_n': 6, 'cap': 7, 'level': 3,
+              'formula_raw': 6, 'cv_readings': None, 'unknown': False, 'frozen': False,
+              'unknown_streak': 0}
+    monkeypatch.setattr(back_layout, 'resolve_back_slots',
+                        lambda *_a, **_k: resolve_calls.append(1) or layout)
+    monkeypatch.setattr(back_layout, 'back_row_slot_rects_ctx', lambda *_a, **_k: [])
+    monkeypatch.setattr(identity_mod, '_ctx_slots', lambda *_a, **_k: [])
+    monkeypatch.setattr(identity_mod, 'identify_slots', lambda *_a, **_k: [])
+    monkeypatch.setattr(identity_mod, 'identify_slots_tiered', lambda *_a, **_k: [])
+    monkeypatch.setattr(identity_mod, 'after_deployed_row_read', lambda *_a, **_k: None)
+    ctx = types.SimpleNamespace(cw_match=None)
+
+    assert identity_mod.read_deployed_rows(ctx, object(), {}, layout=layout) == ([], [])
+    assert identity_mod.read_deployed_rows_tiered(object(), ctx, object(), {}, layout=layout) == ([], [])
+    assert resolve_calls == [], '传了 layout 就不再算后排格数'
+
+    assert identity_mod.read_deployed_rows(ctx, object(), {}) == ([], [])
+    assert identity_mod.read_deployed_rows_tiered(object(), ctx, object(), {}) == ([], [])
+    assert len(resolve_calls) == 2, '不传 layout 时各调一次'
+
+
 # ===== 星徽秘典占槽回归(find_tomes;选中态光效压分疑虑的实证锁)=====
 
 @cache
