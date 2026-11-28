@@ -123,3 +123,31 @@ def test_reread_frame_offline_returns_none_without_screenshot(monkeypatch: pytes
         assert _reread_frame(ctx) is None
     assert shots == []
     assert _reread_frame(ctx) is _FRAME2, '实时帧照常取帧'
+
+
+def test_read_gold_settled_probe_sleeps_only_the_remainder(monkeypatch: pytest.MonkeyPatch) -> None:
+    """传了探针(首读在 0.2 秒前做的):第一次补采前只睡「离首读满一个间隔」的差值,
+    不再读调用方那张图上的金币;两帧一致即采信首读。"""
+    ctx, calls, got, sleeps = _gold_gate_env(monkeypatch, (0.0, _FRAME2), [73, 73])
+    probe = mod.GoldProbe(value=73, at=mod.time.monotonic() - 0.2)
+    assert read_gold_settled(ctx, _FRAME1, probe=probe) == 73
+    assert got == [_FRAME2], '首读已经在探针里:调用方的图不再读金币,只读补采的那一张'
+    assert len(sleeps) == 1
+    assert sleeps[0] == pytest.approx(mod.GOLD_SETTLE_INTERVAL_S - 0.2, abs=0.02)
+    assert calls == []
+
+
+def test_read_gold_settled_probe_already_settled_does_not_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    """探针离首读已经满一个间隔:补采前不睡,照常补采一次(两帧一致才采信)。"""
+    ctx, calls, got, sleeps = _gold_gate_env(monkeypatch, (0.0, _FRAME2), [73, 73])
+    probe = mod.GoldProbe(value=73, at=mod.time.monotonic() - mod.GOLD_SETTLE_INTERVAL_S - 0.01)
+    assert read_gold_settled(ctx, _FRAME1, probe=probe) == 73
+    assert got == [_FRAME2] and sleeps == [] and calls == []
+
+
+def test_read_gold_settled_probe_unreadable_first_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """探针首读没读到:和现场首读没读到一样,返 None,不睡不补采。"""
+    ctx, calls, got, sleeps = _gold_gate_env(monkeypatch, (0.0, _FRAME2), [])
+    probe = mod.GoldProbe(value=None, at=mod.time.monotonic())
+    assert read_gold_settled(ctx, _FRAME1, probe=probe) is None
+    assert got == [] and sleeps == [] and calls == []
