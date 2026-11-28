@@ -22,17 +22,18 @@
 **装备栏读数**（右侧 owned；流程见 src ``cw_equipment.py``「装备区固定网格」块注释）。锁三件事：
 
 - 先认右上角的「装备追踪中」标签再选网格：有标签用下移网格，没有用原位网格。标签后面跟着头像时文字整体左移，建档区域要盖得住
-  （样本 ``owned_bar_tracking_label_avatars``，三个头像）；``攻略已应用`` 是标签后不带头像的形态。期望读数 = 改动前的实现
-  （靠全档扫描对齐）在同一张样本上的读数——两套实现读数相同、新的不再扫描，是这次改动的约定。
+  （样本 ``owned_bar_tracking_label_avatars``，三个头像）；``攻略已应用`` 是标签后不带头像的形态。期望读数（``_BAR_EXPECT``）是这三张
+  样本上逐件核对过的结果：名字，和每格中心相差不超过 3 像素的位置。它锁的是「选对网格、逐格读得出」。
 - 两套网格是写死的常量：下移网格的每一格 = 原位网格同一格往下 24 像素。表里写错一个数，带标签的样本上会把一行读两遍、
   漏掉末行（每格的裁片只有 56 像素半宽，够不着错位的那一格）。
-- 同一张图只识别一次，换一张图要重新识别。
+- 同一张图、同一份模板只识别一次；换了图、或者换了模板的内容，要重新识别。
 
 模板从主仓 ``assets/template/cw_equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
 from functools import cache
 from pathlib import Path
 
@@ -119,6 +120,14 @@ def _stub_cw_io(monkeypatch: pytest.MonkeyPatch) -> None:
     """读链只记日志 / 截图名;打桩保证测试零真实副作用。"""
     monkeypatch.setattr(ce, 'cw_log', lambda *args, **kwargs: None)
     monkeypatch.setattr(ce, 'cw_shot', lambda image, name: name)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_grid_cache() -> Iterator[None]:
+    """每条测试前后都清空装备栏读数缓存。缓存是模块级的,一条测试写进去的结果不能被另一条拿去用。"""
+    ce.clear_equip_grid_cache()
+    yield
+    ce.clear_equip_grid_cache()
 
 
 @cache
@@ -228,7 +237,8 @@ def test_fixed_grids() -> None:
 
 def test_owned_bar_read_once_per_frame(test_context: SrTestContext, equip_templates: dict[str, object],
                                        monkeypatch: pytest.MonkeyPatch) -> None:
-    """同一张图读两次只识别一次（识别器和画面观察器读的是同一张图）；换了图要重新识别。"""
+    """同一张图、同一份模板读两次只识别一次（识别器和画面观察器读的是同一张图）；换了图要重新识别；
+    换成名字相同、内容不同的模板也要重新识别（不拿按旧模板读的结果）。"""
     img, other = _load('deployed_2star'), _load('攻略已应用')
     if img is None or other is None:
         pytest.skip('样本缺失 deployed_2star / 攻略已应用')
@@ -236,18 +246,24 @@ def test_owned_bar_read_once_per_frame(test_context: SrTestContext, equip_templa
     real = ce.read_equip_grid
     monkeypatch.setattr(ce, 'read_equip_grid',
                         lambda screen, templates, grid: reads.append(1) or real(screen, templates, grid))
-    ce.clear_equip_grid_cache()
     first = ce.read_equips_cached(test_context, img, equip_templates)
     again = ce.read_equips_cached(test_context, img.copy(), equip_templates)
     assert len(first) == 3 and again == first and len(reads) == 1
     ce.read_equips_cached(test_context, other, equip_templates)
     assert len(reads) == 2
+    retinted = {name: (np.ascontiguousarray(t[0][:, ::-1]), t[1], t[2])
+                for name, t in equip_templates.items()}
+    ce.read_equips_cached(test_context, img, retinted)
+    assert len(reads) == 3
 
 
 def test_read_equips_requires_grid() -> None:
     """``read_equips`` 读默认的装备区必须由调用方给网格：它不认标签，不给网格就报错，不猜一套。"""
+    img = _load('deployed_2star')
+    if img is None:
+        pytest.skip('样本缺失 deployed_2star')
     with pytest.raises(ValueError):
-        ce.read_equips(np.zeros((1080, 1920, 3), np.uint8), {})
+        ce.read_equips(img, {})
 
 
 def test_ensure_templates_dir_self_consistency() -> None:
