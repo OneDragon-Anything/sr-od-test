@@ -7,7 +7,9 @@
 2. 未知身份的单位(char_id 空 / '?' / 不在注册表)零贡献,同表其余单位照计;
 3. 装备授予的羁绊计入(``unit_bond_tags`` 的既有规则,board 依赖它):星徽
    「已有不重复」、卡带「无条件加一」。锁的是真实故障形态——缺计曾让带
-   星徽的对局档位系统性低估。
+   星徽的对局档位系统性低估。例外:只数三星的羁绊上星徽带来的成员要
+   穿着者自己到 3 星才计数(实机:千星商会星徽戴在非 3 星单位上,面板
+   人数与激活计数都不含它;出身成员任意星级都算人数);
 4. 激活计数(``recount_activation`` 等,和面板人数分开):人数型羁绊到档位就亮;千星商会
    (只数三星)上场至少 2 个带标签的单位、其中有 3 星的才算激活(2 个以上没有 3 星,
    画面上那一行档位是暗的),激活后每个 3 星一档;少女乐队恰好 1 人或 4 人才亮。
@@ -88,15 +90,29 @@ def test_activation_count_equals_panel_count_for_normal_bonds(units: list) -> No
     assert recount_activation(units) == _recount_board(units)
 
 
+def test_star3_bond_excludes_sub3star_badge_member() -> None:
+    """只数三星的羁绊上,星徽带来的成员要穿着者自己到 3 星:面板人数与激活
+    计数都不含不到 3 星的星徽穿戴者(实机口径);3 星的星徽穿戴者照常计入。"""
+    units = [Unit('真珠', star=3), Unit('银狼LV.999', star=2,
+                                         equips=['千星商会星徽'])]
+    assert _recount_board(units)[_GUILD] == 1
+    assert recount_activation(units).get(_GUILD, 0) == 0
+    assert _recount_board([Unit('真珠', star=1),
+                           Unit('银狼LV.999', star=3,
+                                equips=['千星商会星徽'])])[_GUILD] == 2
+
+
 @pytest.mark.parametrize(('units', 'expected'), [
     ([Unit('托帕&账账', star=1)], 0),                        # 只有 1 个单位
     ([Unit('托帕&账账', star=3)], 0),                        # 只有 1 个单位,是 3 星也不激活
     ([Unit('托帕&账账', star=1), Unit('爻光', star=1)], 0),   # 2 个单位,没有 3 星
     ([Unit('托帕&账账', star=3), Unit('爻光', star=1)], 1),
     ([Unit('托帕&账账', star=3), Unit('爻光', star=3)], 2),
-    # 3 星的戴星徽者计入;不到 3 星的戴星徽者只算人数
+    # 3 星的戴星徽者计入;不到 3 星的戴星徽者不算成员(面板与激活都不含)
     ([Unit('真珠', star=1), Unit('银狼LV.999', star=3, equips=['千星商会星徽'])], 1),
     ([Unit('真珠', star=2), Unit('银狼LV.999', star=2, equips=['千星商会星徽'])], 0),
+    # 1 个 3 星本命成员 + 1 个不到 3 星的戴星徽者:后者不算成员,人数门不过
+    ([Unit('真珠', star=3), Unit('银狼LV.999', star=2, equips=['千星商会星徽'])], 0),
 ])
 def test_star3_bond_needs_two_units_then_counts_three_stars(
         units: list, expected: int) -> None:
