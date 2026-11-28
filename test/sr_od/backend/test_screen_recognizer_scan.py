@@ -161,5 +161,5 @@ def test_scan_caches_and_refresh(mock_ctx: MagicMock) -> None:
 def test_get_recognizer_hit_and_miss(mock_ctx: MagicMock) -> None:
     """get_recognizer 命中已注册画面;未注册返 None。"""
     scan_recognizers(mock_ctx, refresh=True)     # 填缓存
-    assert get_recognizer(mock_ctx, '货币战争-备战') is not None
+    assert get_recognizer(mock_ctx, '货币战争-简报') is not None
     assert get_recognizer(mock_ctx, '不存在的画面') is None
