@@ -118,7 +118,7 @@ class _PrepTestController(FixtureController):
         self.recorded_mouse_moves.append((int(pos.x), int(pos.y)))
 
     def drag_to(self, end, start=None, duration: float = 0.5,
-                hold_time: float = 0.0) -> None:
+                *, timing=None) -> None:
         start_pt = ((int(start.x), int(start.y)) if start is not None
                     else None)
         self.recorded_drags.append((start_pt, (int(end.x), int(end.y))))
