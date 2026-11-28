@@ -340,6 +340,23 @@ def test_priv_box_typed_behind_choice_dialog() -> None:
         (8, '特权武装箱')]
 
 
+# ===== 星徽秘典占槽回归(find_tomes;选中态光效压分疑虑的实证锁)=====
+
+@cache
+def _tome_hits(name: str, screen: str = '货币战争-备战') -> list[tuple[int, tuple[int, int]]]:
+    """星徽秘典读数(慢计算单帧只跑一次,同帧多条断言共用)。"""
+    from sr_od.application.currency_war.obs.cw_identity_obs import find_tomes
+    frame = _require_screen_frame(screen, name)
+    return [(s, (p.x, p.y)) for s, p in find_tomes(frame, _BENCH9_SLOTS)]
+
+
+def test_star_tome_selected_on_bench_frame() -> None:
+    """星徽秘典选中态帧(fixture bench_star_tome_slot6_selected,秘典占备战栏槽 6,
+    蓝框选中高亮在场):命中槽 6 且中心 = 槽几何中心;选中态光效不压分(实测
+    tome=0.804,余量远超 0.6 阈),其余槽零假阳。"""
+    assert _tome_hits('bench_star_tome_slot6_selected') == [(6, (1061, 912))]
+
+
 # ===== 停机钩子离线帧判定(``_summon_unknown_hook``)=====
 
 class _ListHandler(logging.Handler):
