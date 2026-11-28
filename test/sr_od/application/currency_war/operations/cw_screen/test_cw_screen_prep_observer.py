@@ -51,6 +51,9 @@ from sr_od.application.currency_war.obs.cw_observation import (
     reset_phase_round_cache,
 )
 from sr_od.application.currency_war.operations.cw_screen import (
+    cw_screen_observer as obase,
+)
+from sr_od.application.currency_war.operations.cw_screen import (
     cw_screen_prep_observer as pmod,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_prep import (
@@ -306,7 +309,7 @@ def test_clean_skip_frame_written_once(
     assert len(calls) == 1
     assert {'bench', 'deployed'} <= _fields_written(rows)
     receipt = receipts[0]
-    expected_reason = (pmod.UNKNOWN_ITEM_REASON if receipt['halt_reason'] is not None else None)
+    expected_reason = (obase.UNKNOWN_ITEM_REASON if receipt['halt_reason'] is not None else None)
     assert (receipt['written'], receipt['reason']) == (receipt['halt_reason'] is None, expected_reason)
     assert set(full_mod.PREP_EXTRAS_DOC) <= set(receipt['extras'])
 
@@ -385,7 +388,7 @@ def test_without_match_context_receipt_says_so_and_extras_still_there(
     receipt = pmod.BattlePrepObserver().observe(test_context, object(), None)
 
     assert (receipt['written'], receipt['reason'], receipt['halt_reason']) == (
-        False, pmod.NO_MANUAL_MATCH_REASON, None)
+        False, obase.NO_MANUAL_MATCH_REASON, None)
     assert receipt['extras'] == full_mod.prep_extras_of(reading, full_read=True)
 
 
@@ -416,7 +419,7 @@ def test_observer_on_historical_image_reads_without_writing(
         receipt = pmod.BattlePrepObserver().observe(ctx, object(), None)
 
     assert (receipt['written'], receipt['reason'], receipt['halt_reason']) == (
-        False, pmod.OFFLINE_FRAME_REASON, None)
+        False, obase.OFFLINE_FRAME_REASON, None)
     assert receipt['extras'] == full_mod.prep_extras_of(reading, full_read=True)
 
 
@@ -479,7 +482,7 @@ def test_frame_with_stop_hook_fired_is_unusable(
 
     assert len(calls) == 1, '钩子触发不拦观察,读数照常写入'
     assert (receipt['written'], receipt['reason'], receipt['halt_reason']) == (
-        False, pmod.UNKNOWN_ITEM_REASON, 'summon_unknown')
+        False, obase.UNKNOWN_ITEM_REASON, 'summon_unknown')
     assert set(receipt['extras']) <= set(full_mod.PREP_EXTRAS_DOC)
     assert manual_env.stops == [{'reason': 'hook:summon_unknown', 'save_screenshot': True}], \
         '前提:普通备战帧上钩子确实走到了停机'
@@ -502,7 +505,7 @@ def test_stop_hook_on_skip_frame_unusable_and_stable_across_reads(
 
     assert manual_env.stops == [], '免战帧不在钩子帧态门的名单里:不停机'
     assert (first['written'], first['reason'], first['halt_reason']) == (
-        False, pmod.UNKNOWN_ITEM_REASON, 'summon_unknown')
+        False, obase.UNKNOWN_ITEM_REASON, 'summon_unknown')
     assert second == first
 
 
