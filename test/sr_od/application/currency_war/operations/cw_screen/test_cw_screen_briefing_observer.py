@@ -6,7 +6,8 @@
   都取自这一次的读数;
 - 读到首领名、但对不上名单:状态一步不写(状态容器、效果账本都不碰),交回失败;
 - 观察器调它一次,给 agent 的结果取自同一份读数;对不上名单的那一帧回执「没写」并带原因,
-  读数照样给;没有对局上下文时不写,回执原因写明,读数照样有。
+  读数照样给;没有对局上下文时不写,回执原因写明,读数照样有;
+- 传图片路径读的历史图:挂着对局上下文也不写(状态容器、效果账本都不碰),回执原因写明,读数照样有。
 
 读法全部打桩(读法自己的用例在 ``obs/test_cw_briefing_obs.py``),这里只锁编排和写入。
 """
@@ -31,9 +32,13 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_briefing_obse
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer import (
     NO_MANUAL_MATCH_REASON,
+    OFFLINE_FRAME_REASON,
 )
+from sr_od.context.frame_source import offline_frame
 
 _AFFIXES = [('忽快忽慢', Point(521, 982)), ('灼热轰炸', Point(755, 982))]
+#: 名单里没有的首领名(归档帧「词缀红底徽章-侵蚀」上读到过)。
+_UNLISTED_BOSS = '赤月狩猎集团'
 
 
 def _reading(**overrides) -> BriefingFrameReading:
@@ -82,7 +87,7 @@ def test_unlisted_boss_name_writes_nothing(test_context: SrTestContext,
     读到的东西照样给 agent。"""
     match = _match(test_context, monkeypatch)
     monkeypatch.setattr(bmod, 'read_briefing_frame',
-                        lambda ctx, screen: _reading(bosses=['虫人兵器'], bosses_canonical=None))
+                        lambda ctx, screen: _reading(bosses=[_UNLISTED_BOSS], bosses_canonical=None))
     before = (match.gs.enemy_affixes.value, match.gs.plane_bosses.value,
               match.gs.enemy_difficulty.value)
 
@@ -94,8 +99,29 @@ def test_unlisted_boss_name_writes_nothing(test_context: SrTestContext,
             match.gs.enemy_difficulty.value) == before
     assert match.registered == []
     assert receipt['written'] is False and receipt['reason'] == BOSS_NAME_UNLISTED_REASON
-    assert receipt['extras']['bosses'] == ['虫人兵器']
+    assert receipt['extras']['bosses'] == [_UNLISTED_BOSS]
     assert receipt['extras']['affixes'] == ['忽快忽慢', '灼热轰炸']
+
+
+def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext,
+                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    """传图片路径读的历史图:挂着对局上下文也不写(一张旧图的读数不属于正在跑的那一局),
+    回执原因写明,读数照样给 agent。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(bmod, 'read_briefing_frame', lambda ctx, screen: _reading())
+    monkeypatch.setattr(bmod, 'report_screen_briefing_obs',
+                        lambda gs, obs: pytest.fail('历史图不该写状态'))
+    before = (match.gs.enemy_affixes.value, match.gs.plane_bosses.value,
+              match.gs.enemy_difficulty.value)
+
+    with offline_frame():
+        receipt = BriefingObserver().observe(test_context, object(), None)
+
+    assert receipt['written'] is False and receipt['reason'] == OFFLINE_FRAME_REASON
+    assert receipt['extras'] == briefing_extras_of(_reading())
+    assert match.registered == []
+    assert (match.gs.enemy_affixes.value, match.gs.plane_bosses.value,
+            match.gs.enemy_difficulty.value) == before
 
 
 def test_observer_without_match_writes_nothing_and_gives_extras(

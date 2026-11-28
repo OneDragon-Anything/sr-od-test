@@ -81,8 +81,8 @@ def test_observe_reads_then_collects_affix_effects(op_env: SimpleNamespace,
 def test_observe_unlisted_boss_fails_before_clicking(op_env: SimpleNamespace,
                                                      test_context: SrTestContext,
                                                      monkeypatch: pytest.MonkeyPatch) -> None:
-    """首领名对不上名单:这一轮失败,不点词缀采效果。"""
-    _install_bottom(monkeypatch, op_env, bosses=['虫人兵器'], bosses_canonical=None)
+    """首领名对不上名单(「赤月狩猎集团」不在名单里):这一轮失败,不点词缀采效果。"""
+    _install_bottom(monkeypatch, op_env, bosses=['赤月狩猎集团'], bosses_canonical=None)
     op = CwScreenBriefing(test_context)
 
     with fast_sleep(op):

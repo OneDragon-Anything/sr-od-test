@@ -73,7 +73,8 @@ def test_read_oddity_partner_name_from_archive(test_context: SrTestContext) -> N
 
 def test_briefing_frame_reading_and_extras_from_archive(test_context: SrTestContext) -> None:
     """认一遍:归档简报帧读出词缀、首领、敌人难度、奇遇伙伴名;给 agent 的结果由同一份读数拼出,
-    键集和字段说明一致。首领给的是画面上的原名,归一后的名字另在 ``bosses_canonical``。"""
+    键集和字段说明一致。首领给的是画面上的原名。这一帧上「金筹博弈资本」不在名单里,
+    三个首领里有一个对不上,整帧的归一就是失败(``bosses_canonical`` 为空)。"""
     frame = _require_briefing_frame(test_context)
 
     reading = read_briefing_frame(test_context, frame)
@@ -83,12 +84,19 @@ def test_briefing_frame_reading_and_extras_from_archive(test_context: SrTestCont
     assert len(reading.bosses) == 3
     assert all(find_by_lcs(truth, read, percent=0.8) for truth, read in
                zip(['金筹博弈资本', '冷锋兵器工业', '增熵能源集团'], reading.bosses, strict=True))
-    assert reading.bosses_canonical == ['猎星资本', '冷锋兵器工业', '增熵能源集团']
+    assert reading.bosses_canonical is None
     assert reading.enemy_difficulty == 35
     assert find_by_lcs('周天鸽', reading.oddity_partner_name, percent=0.8)
     assert set(extras) == set(BRIEFING_EXTRAS_DOC)
     assert extras['affixes'] == ['第二位面强化', '额外打击'] and extras['bosses'] == reading.bosses
     assert extras['enemy_difficulty'] == 35 and extras['oddity_partner_name'] == reading.oddity_partner_name
+
+
+def test_unlisted_name_sharing_two_chars_is_not_forced_onto_a_listed_one() -> None:
+    """名单外的名字只和名单里的某个名字共用两个字(「金筹博弈资本」对「猎星资本」),
+    不能因此被归到它头上;名单里的名字读错一个字,照常归回原名。"""
+    assert clean_boss_names_by_lcs(['金筹博弈资本', '冷锋兵器工业']) is None
+    assert clean_boss_names_by_lcs(['冷锋兵口工业', '增熵能源集团']) == ['冷锋兵器工业', '增熵能源集团']
 
 
 def test_disabled_affix_box_overlap_semantics() -> None:
@@ -120,13 +128,17 @@ def test_read_affixes_reports_all_when_none_disabled(test_context: SrTestContext
 
 
 def test_read_affixes_strips_icon_glued_to_name(test_context: SrTestContext) -> None:
-    """本赛季的帧(fixture 词缀三枚-图标粘连):三个词缀都读出来,名字不带图标字符。
+    """本赛季的帧(fixture 词缀三枚-图标粘连):三个词缀都读出来,名字不带图标字符;
+    三个首领都在名单里,归一成功。
 
-    这一帧上中间那个词缀的图标被认成数字「1」、右边那个被认成「￥」。不改读法时中间那个
-    因为带数字被整条丢掉,右边的名字带着符号进读数。"""
+    这一帧上中间那个词缀的图标被认成数字「1」,右边那个被认成「￥」;名字里的图标字符
+    带着数字的,会被「名字不含数字」那条筛掉。"""
     frame = _require_briefing_state_frame(test_context, '词缀三枚-图标粘连')
-    names = [n for n, _ in read_affixes_with_pos(test_context, frame)]
-    assert names == ['第三位面强化', '忽快忽慢', '灼热轰炸']
+    reading = read_briefing_frame(test_context, frame)
+    assert [n for n, _ in reading.affixes_pos] == ['第三位面强化', '忽快忽慢', '灼热轰炸']
+    assert reading.bosses == ['火花网络传媒', '凛冬经贸联合体', '深穹智械科技']
+    assert reading.bosses_canonical == reading.bosses
+    assert reading.enemy_difficulty == 51
 
 
 def test_read_affixes_red_badge_not_excluded(test_context: SrTestContext) -> None:

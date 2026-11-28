@@ -85,15 +85,16 @@ def test_scan_import_failure_goes_to_failures_without_raising(
     assert type(result.registry.get('测试观察画面')) is _ScanTargetObserver
 
 
-def test_observer_keys_equal_unified_screens(
+def test_unified_screens_have_observer(
         mock_ctx: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
-    """对真实代码包扫:观察器登记的画面集合 = 备战家族四个画面 + 开商店画面 + 简报。
+    """对真实代码包扫:统一成画面观察器的画面都在登记表里。清单 = 备战家族四个画面 + 开商店画面 + 简报。
 
     期望表现(画面观察器的扫描与注册):这些画面上的读数和写状态都由观察器负责
     (开商店画面另给商店牌、刷新概率、刷新钮),别处不再有第二份识别。
+    只断言「这些画面都在」,不断言「只有这些画面」:以后再统一一个画面,这条不用改。
     扫描器的缓存换成本用例扫出来的(测完还原,不留给别的用例)。"""
     monkeypatch.setattr(_scan, '_CACHE', None)
 
     observer_keys = set(scan_observers(mock_ctx).registry.screen_names())
 
-    assert observer_keys == set(PREP_FAMILY_SCREENS) | {SHOP_SCREEN_NAME, BRIEFING_SCREEN}
+    assert observer_keys >= set(PREP_FAMILY_SCREENS) | {SHOP_SCREEN_NAME, BRIEFING_SCREEN}
