@@ -445,3 +445,159 @@ def test_aha_card_excluded_from_strategy_buy() -> None:
     finally:
         provisional.reset()
     assert [c.slot_idx for c in cands] == [1]
+
+
+# ===== 特殊效果卡分流(星神★阿哈角色商店神迹,与阿哈装备卡分属两族)=====
+
+#: 特殊效果卡帧各槽真值(人工核图:槽1 开拓者[名字栏显示玩家昵称]/3、
+#: 槽2 忘归人[试用]/1、槽3 那刻夏[试用]/1、槽4 椒丘/3、槽5 特殊效果卡
+#: 「商店镀金！」/3;faction = 注册表 factions[0],与卡面阵营标签一致)
+_SPECIAL_FRAME_TRUTH = {
+    1: ('content', '开拓者', '开拓银轨', 3, 'character'),
+    2: ('content', '忘归人', '星间旅人', 1, 'character'),
+    3: ('content', '那刻夏', '奇兽花园', 1, 'character'),
+    4: ('content', '椒丘', '仙舟舰队', 3, 'character'),
+    5: ('content', '商店镀金！', '', 3, 'aha_special'),
+}
+
+
+@pytest.fixture(scope='module')
+def special_frame(request) -> np.ndarray:
+    """特殊效果卡帧全帧(RGB;读盘一次供本模块共用;首见实拍帧 2026-11-28)。"""
+    from one_dragon.utils.file_utils import get_project_root
+    p = get_project_root() / 'sr-od-test' / _FIXTURE_DIR[0] / _FIXTURE_DIR[1] \
+        / '商店特殊效果卡商店镀金帧.png'
+    img = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
+    assert img is not None, f'fixture 缺失: {p}'
+    return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+
+def _assert_special_truth(slots) -> None:
+    """五槽读数对照 ``_SPECIAL_FRAME_TRUTH`` 逐位断言(既有槽零回归的锁面)。"""
+    for i, (kind, name, faction, cost, card_type) in _SPECIAL_FRAME_TRUTH.items():
+        s = slots[i - 1]
+        assert s.kind == kind, f'槽{i} kind={s.kind} != {kind}'
+        assert s.card is not None
+        assert s.card.name == name, f'槽{i} name={s.card.name} != {name}'
+        assert s.card.faction == faction, f'槽{i} faction={s.card.faction}'
+        assert s.card.cost == cost, f'槽{i} cost={s.card.cost}'
+        assert s.card.card_type == card_type, f'槽{i} card_type={s.card.card_type}'
+
+
+def test_special_effect_card_recognized(
+        monkeypatch, special_frame, portrait_templates, test_context) -> None:
+    """特殊效果卡帧端到端:槽5 读为 content(aha_special),槽1-4 角色卡逐位不变。
+
+    全真实链(与阿哈装备卡测试同构):立绘模板真加载、费用徽章真两级
+    管线、名字带 OCR 走 ``test_context`` 真引擎(conftest 内容哈希 memo)。
+    锁:SIFT-miss 侧两族纹章 TM 分流无歧义(特殊卡不落装备分支)+ 条目
+    OCR 原文(无注册表)+ 费用徽章直读。
+    """
+    _stub_read_chain(monkeypatch, portrait_templates)
+    rects = {**_RECTS, **{f'商店牌-{i}-名字': r for i, r in _NAME_RECTS.items()}}
+    monkeypatch.setattr(obs, '_area_rect',
+                        lambda ctx, name, screen=None: types.SimpleNamespace(
+                            x1=rects[name][0], y1=rects[name][1],
+                            x2=rects[name][2], y2=rects[name][3])
+                        if name in rects else None)
+    ctx = types.SimpleNamespace(
+        screen_loader=types.SimpleNamespace(get_screen=lambda name: si_none()),
+        ocr_service=test_context.ocr_service)
+    slots = obs.read_shop_cards(ctx, special_frame, full_ocr=_FAKE_FULL_OCR)
+    assert slots is not None
+    _assert_special_truth(slots)
+    # 槽5 信源细节:费用徽章直读、非试用形态、无阵营
+    card = slots[4].card
+    assert card.cost_source == 'badge'
+    assert card.trial is False
+    assert card.slot == 5
+    assert card.faction == ''
+    # 试用形态锁:槽2/槽3 红「试用」标签 → trial=True(现状锁)
+    assert [slots[i].card.trial for i in (1, 2)] == [True, True]
+
+
+def test_special_crest_tm_separation(special_frame, aha_frame) -> None:
+    """纹章 TM 分离度锁:正样本(槽5)命中;跨族负样本(装备卡帧槽5)与
+    存档帧最高负样本(shop_open 槽3,标定 0.453)均不命中——阈值 0.6
+    两侧余量 ≥0.147 的回归面。"""
+    from one_dragon.utils.file_utils import get_project_root
+    x1, y1, x2, y2 = _RECTS['商店牌-5']
+    assert obs._special_crest_hit_in_crop(
+        special_frame[y1:y2, x1:x2]) is True
+    # 跨族负样本:阿哈装备卡(新月+面具纹样)不得命中特殊纹章(两族分流互斥)
+    assert obs._special_crest_hit_in_crop(
+        aha_frame[y1:y2, x1:x2]) is False
+    p = get_project_root() / 'sr-od-test' / _FIXTURE_DIR[0] / _FIXTURE_DIR[1] \
+        / 'shop_open.webp'
+    neg = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
+    neg = cv2.cvtColor(neg, cv2.COLOR_BGR2RGB)
+    nx1, ny1, nx2, ny2 = _RECTS['商店牌-3']
+    assert obs._special_crest_hit_in_crop(neg[ny1:ny2, nx1:nx2]) is False
+
+
+def test_shop_card_type_survives_kernel_edges() -> None:
+    """卡类字段过 kernel 两映射边与快照恢复边不丢(漏斗防线的前提)。
+
+    kernel ``ShopCard.card_type`` 缺字段时快照恢复路径直接 TypeError、
+    转换边丢字段后漏斗把非角色卡当角色卡放行——本锁三边同测:帧版→
+    状态容器(shop_card_to_container)、状态容器→旧版(shop_cards_to_legacy)、
+    快照 dict→状态容器(restore_state_snapshot 的 shop 域)。
+    """
+    from sr_od.application.currency_war.kernel.cw_game_state import (
+        GAME_STATE_SCHEMA_VERSION,
+        GameState,
+        restore_state_snapshot,
+        shop_card_to_container,
+        shop_cards_to_legacy,
+    )
+    frame_card = obs.ShopCard(x=100, slot=1, faction='', name='商店镀金！',
+                              cost=3, cost_source='badge',
+                              card_type='aha_special')
+    container = shop_card_to_container(frame_card)
+    assert container.card_type == 'aha_special'
+    assert shop_cards_to_legacy([container])[0].card_type == 'aha_special'
+    # 快照恢复:snap.values.shop 携 card dict(card_type 在列)→ 还原保字段
+    snap = {'values': {'shop': {'cards': [{'kind': 'content', 'card': {
+        'name': '商店镀金！', 'faction': '', 'cost': 3, 'star': 1,
+        'cost_source': 'badge', 'slot': 5, 'card_type': 'aha_special'}}],
+        'refresh_probs': {}}},
+        'prov': {}}
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    restore_state_snapshot(gs, snap)
+    restored = gs.shop.value.cards[0].card
+    assert restored is not None and restored.card_type == 'aha_special'
+
+
+def test_special_card_excluded_from_strategy_buy() -> None:
+    """决策防线锁:特殊效果卡同阿哈装备卡,不进策略消费面也不进 EV 买候选。
+
+    漏斗 ``shop_payload_content_cards`` 与 ``ev_buy_candidates`` 均按
+    ``card_type != 'character'`` 排除式过滤,新卡型天然覆盖——本锁以
+    aha_special 实例钉住该语义(排除式改枚举式即红)。
+    """
+    from sr_od.application.currency_war.kernel.cw_game_state import (
+        ShopPayload,
+        shop_payload_content_cards,
+    )
+    from sr_od.application.currency_war.strategies.impl.mandate_v1.audit import (
+        provisional,
+    )
+    from sr_od.application.currency_war.strategies.impl.mandate_v1.criteria import (
+        buy as crit_buy,
+    )
+
+    special = obs.ShopCard(x=100, slot=1, faction='', name='商店镀金！', cost=3,
+                           cost_source='badge', card_type='aha_special')
+    ch = obs.ShopCard(x=200, slot=2, faction='云上五骁', name='刃', cost=4,
+                      cost_source='badge')
+    slots = [obs.ShopSlot(kind='content', card=special),
+             obs.ShopSlot(kind='content', card=ch)]
+    payload = ShopPayload(cards=list(slots))
+    assert [c.name for c in shop_payload_content_cards(payload)] == ['刃']
+    provisional.inject('U_X', provisional.CalibValue(value=0.5))
+    try:
+        cands, _ = crit_buy.ev_buy_candidates(
+            100, 0, list(slots), (), level=3, window=frozenset({1, 2, 3, 4}))
+    finally:
+        provisional.reset()
+    assert [c.slot_idx for c in cands] == [1]
