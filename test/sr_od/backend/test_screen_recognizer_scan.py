@@ -71,7 +71,7 @@ def test_is_recognizer_false_for_rexport() -> None:
 def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
     """统一成画面观察器的画面不登记识别器:这些画面的读数和写状态都由画面观察器负责
     (观察器那一面由 ``test_screen_observer_scan.py`` 锁),这里不再有第二份识别。
-    画面清单 = 备战家族(含开商店画面)+ 简报 + 投资环境 + 投资策略。"""
+    画面清单 = 备战家族(含开商店画面)+ 简报 + 投资环境 + 投资策略 + 结算三个画面。"""
     from sr_od.application.currency_war.kernel.cw_obs_core import (
         BRIEFING_SCREEN,
         PREP_FAMILY_SCREENS,
@@ -81,20 +81,22 @@ def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
     from sr_od.application.currency_war.obs.cw_invest_strategy_obs import (
         INVEST_STRATEGY_SCREEN,
     )
+    from sr_od.application.currency_war.obs.cw_settlement_obs import (
+        CHALLENGE_FAILED_SCREEN,
+        SETTLEMENT_FAIL_SCREEN,
+        SETTLEMENT_SCREEN,
+    )
 
     result = scan_recognizers(mock_ctx, refresh=True)
 
     assert {result.registry.get(name) for name in
             (*PREP_FAMILY_SCREENS, SHOP_SCREEN_NAME, BRIEFING_SCREEN,
-             INVEST_ENV_SCREEN, INVEST_STRATEGY_SCREEN)} == {None}
+             INVEST_ENV_SCREEN, INVEST_STRATEGY_SCREEN, SETTLEMENT_SCREEN,
+             SETTLEMENT_FAIL_SCREEN, CHALLENGE_FAILED_SCREEN)} == {None}
 
 
-def test_scan_discovers_settlement_recognizer(mock_ctx: MagicMock) -> None:
-    """扫描应发现货币战争结算 recognizer(screen_name='货币战争-结算')。"""
-    result = scan_recognizers(mock_ctx, refresh=True)
-    recognizer = result.registry.get('货币战争-结算')
-    assert recognizer is not None
-    assert type(recognizer).__name__ == 'SettlementRecognizer'
+#: 开拓商店面板的画面名:识别器扫描那几条通用用例拿它当「一定登记着的识别器」。
+_TRAIN_SHOP_SCREEN: str = '货币战争-备战-开拓商店'
 
 
 def test_scan_discovers_train_shop_panel_recognizer(mock_ctx: MagicMock) -> None:
@@ -133,8 +135,8 @@ def test_scan_import_failure_tolerant(mock_ctx: MagicMock, monkeypatch: pytest.M
     monkeypatch.setattr(_scan.importlib, 'import_module', flaky_import)
     result = scan_recognizers(mock_ctx, refresh=True)
     assert any('cw_synthesis' in f for f in result.failures)
-    # 扫描未中断,结算 recognizer 仍出现
-    assert result.registry.get('货币战争-结算') is not None
+    # 扫描未中断,开拓商店 recognizer 仍出现
+    assert result.registry.get(_TRAIN_SHOP_SCREEN) is not None
 
 
 def test_scan_caches_and_refresh(mock_ctx: MagicMock) -> None:
@@ -153,5 +155,5 @@ def test_scan_caches_and_refresh(mock_ctx: MagicMock) -> None:
 def test_get_recognizer_hit_and_miss(mock_ctx: MagicMock) -> None:
     """get_recognizer 命中已注册画面;未注册返 None。"""
     scan_recognizers(mock_ctx, refresh=True)     # 填缓存
-    assert get_recognizer(mock_ctx, '货币战争-结算') is not None
+    assert get_recognizer(mock_ctx, _TRAIN_SHOP_SCREEN) is not None
     assert get_recognizer(mock_ctx, '不存在的画面') is None
