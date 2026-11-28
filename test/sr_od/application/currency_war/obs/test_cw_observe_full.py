@@ -234,6 +234,16 @@ def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.
     assert reading.substate == {'node_seq': False, 'shop_cards': False}
 
 
+def test_overflow_card_takes_unit_from_slot_hit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """「备战席已满」横幅在场时认溢出位角色：识别函数交回的是「（槽号, 角色）」对，角色取第二项；横幅不在场不认。"""
+    monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: object())
+    monkeypatch.setattr(mod, 'ensure_portrait_templates', lambda _ctx: {'t': object()})
+    monkeypatch.setattr(mod, 'identify_slots', lambda *_a, **_k: [(1, Unit('佩佩', star=1))])
+
+    assert mod._read_overflow_card(SimpleNamespace(), object(), True) == '佩佩'
+    assert mod._read_overflow_card(SimpleNamespace(), object(), False) == ''
+
+
 # ===== 合成确认浮层 =====
 
 @pytest.mark.parametrize('is_present', [True, False], ids=['浮层帧', '干净帧'])
