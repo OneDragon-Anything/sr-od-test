@@ -323,7 +323,7 @@ def test_fixed_grids() -> None:
 
 def test_owned_bar_read_once_per_frame(test_context: SrTestContext, equip_templates: dict[str, object],
                                        monkeypatch: pytest.MonkeyPatch) -> None:
-    """同一张图、同一份模板读两次只识别一次（识别器和画面观察器读的是同一张图）；换了图要重新识别；
+    """同一张图、同一份模板读两次只识别一次（同一帧被读两次时第二次走缓存）；换了图要重新识别；
     换成名字相同、内容不同的模板也要重新识别（不拿按旧模板读的结果）。"""
     img, other = _load('deployed_2star'), _load('攻略已应用')
     if img is None or other is None:

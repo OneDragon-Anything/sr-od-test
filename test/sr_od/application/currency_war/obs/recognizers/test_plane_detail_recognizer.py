@@ -50,7 +50,7 @@ _SEVEN_REWARD_VARIANT_EXPECTED = ['battle', 'diamond', 'supply', 'battle',
 
 
 def _screens_dir() -> Path:
-    """向上定位中央归档库 ``screens/``(同 test_battle_prep_recognizer 手法)。"""
+    """向上定位中央归档库 ``screens/``(同 test_cw_left_panels_obs 手法)。"""
     p = Path(__file__)
     while p != p.parent:
         cand = p / 'screens'

@@ -281,8 +281,8 @@ def test_pepe_back_row_rightmost_slot_reads() -> None:
 
     fixture 后排7槽-佩佩(2-2 新版帧):火花/真珠/瓦尔特占槽 1-3,槽 4-6 空,
     佩佩占槽 7(召唤族恒占布局最右格,cw_chars SystemUnit 注册表既有结论)。
-    读出键集 = {1,2,3,7} 逐位对画面槽号(空槽零假阳);extras back_line 的
-    全槽显式数组形态由 test_battle_prep_recognizer 端到端锁,本条锁身份链。
+    读出键集 = {1,2,3,7} 逐位对画面槽号(空槽零假阳);给 agent 看的 back_line 的
+    全槽显式数组形态由 test_cw_observe_full 端到端锁,本条锁身份链。
     """
     by_slot = _back_row_hits('后排7槽-佩佩', _BACK7_SLOTS)
     assert by_slot == {1: '火花', 2: '真珠', 3: '瓦尔特', 7: '佩佩'}

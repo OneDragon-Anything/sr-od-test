@@ -1,7 +1,6 @@
 """开拓商店面板识别器 extras 接线测试(recognizers/train_shop_recognizer.py)。
 
-锁的设计约定(仿金币商店 test_shop_open_recognizer 手法:接线与映射用
-打桩,读数真值由 test_cw_trainshop_obs 真帧测试分头锁定):
+锁的设计约定(接线与映射用打桩,读数真值由 test_cw_trainshop_obs 真帧测试分头锁定):
 - recognize 输出 = 面板读数(mode/shop_cards/refresh_slot/showcase_card)+
   余额 + 帕姆进度(dataclass 二元组 → list 的 JSON 化);识别链打桩;
 - extras_doc 与输出键集同步(消费方以 doc 为契约面)。
