@@ -30,11 +30,11 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_train_shop_observer import (
     NOT_IN_STATE_REASON,
     TrainShopObserver,
-    train_shop_extras_of,
 )
 from sr_od.context.frame_source import offline_frame
 
-#: 「全部刷新」在第 1 格、第 2 格一张角色卡、后两格认不出的面板读数(已经是能直接转成 JSON 的形状)。
+#: 手造的面板读数形状样本(不是真帧读数;真帧上的读数由 ``obs/test_cw_trainshop_obs.py`` 锁):
+#: 「全部刷新」在第 1 槽、第 2 槽一张角色卡、后两槽认不出,已经是能直接转成 JSON 的形状。
 _PANEL = {
     'mode': 'slots',
     'shop_cards': [
@@ -105,5 +105,4 @@ def test_observer_without_match_or_on_historical_image_gives_extras(
 
     assert receipt['written'] is False and receipt['reason'] == NO_MANUAL_MATCH_REASON
     assert historical['written'] is False and historical['reason'] == OFFLINE_FRAME_REASON
-    assert receipt['extras'] == historical['extras'] == train_shop_extras_of(
-        omod.TrainShopObservation(reading=reading))
+    assert receipt['extras'] == historical['extras'] == {**_PANEL, 'balance': 20, 'pam_progress': [15, 500]}

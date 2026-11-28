@@ -69,8 +69,9 @@ def test_is_recognizer_false_for_rexport() -> None:
 # ---------- scan_recognizers 发现 ----------
 
 def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
-    """统一成画面观察器的画面不登记识别器:这些画面的读数和写状态都由画面观察器负责
-    (观察器那一面由 ``test_screen_observer_scan.py`` 锁),这里不再有第二份识别。
+    """统一成画面观察器的画面不登记识别器:这些画面的读数都由画面观察器负责(开拓商店的读数不进
+    对局状态,其余画面连写状态也归观察器;观察器那一面由 ``test_screen_observer_scan.py`` 锁),
+    这里不再有第二份识别。
     画面清单 = 备战家族(含开商店画面、开拓商店画面)+ 简报 + 投资环境 + 投资策略 + 结算三个画面。"""
     from sr_od.application.currency_war.kernel.cw_obs_core import (
         BRIEFING_SCREEN,

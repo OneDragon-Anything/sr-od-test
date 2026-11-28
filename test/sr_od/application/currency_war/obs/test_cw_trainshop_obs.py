@@ -36,6 +36,7 @@ from sr_od.application.currency_war.obs.cw_trainshop_obs import (
     parse_pam_text,
     read_pam_progress,
     read_trainshop_balance,
+    read_trainshop_frame,
     read_trainshop_panel,
     split_name_cost,
 )
@@ -97,6 +98,8 @@ def test_refresh_anchor_lcs() -> None:
 def test_slots_frames_truth(test_context: SrTestContext) -> None:
     """槽带帧真值(三帧):mode=slots + 四槽结构 + 余额 + 帕姆进度实读。
 
+    经认一遍 ``read_trainshop_frame`` 读(它把面板、余额、帕姆王进度三样拼成一份读数,
+    给 agent 的整份结果都从它出来);三样的值逐一和真值对。
     帧真值 = 2026-11-21 第十一局归档(013815/015114/021858,人工读数对拍:
     槽 3 三月七→幸运一击率Ⅰ = 一笔 15 价购买后的买一补一,帕姆 0→15;
     帧帕姆 60 对齐玩家卡五档采样 0→15→…→60→110 的第三档)。
@@ -126,9 +129,8 @@ def test_slots_frames_truth(test_context: SrTestContext) -> None:
     }
     for frame_name, want in expected.items():
         frame = test_context.load_screen(_SCREEN, frame_name)
-        panel = read_trainshop_panel(test_context, frame)
-        balance = read_trainshop_balance(test_context, frame)
-        pam = read_pam_progress(test_context, frame)
+        reading = read_trainshop_frame(test_context, frame)
+        panel, balance, pam = reading.panel, reading.balance, reading.pam_progress
         assert panel['mode'] == 'slots', frame_name
         assert panel['showcase_card'] is None, frame_name
         assert panel['refresh_slot'] == 1, frame_name
