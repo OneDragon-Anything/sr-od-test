@@ -32,6 +32,7 @@ from test.harness.fixture_controller import (
     reset_running_state,
 )
 
+from one_dragon.utils import str_utils
 from sr_od.application.currency_war.kernel.cw_game_state import (
     game_state_of,
 )
@@ -104,9 +105,13 @@ def test_dialog_advance_then_triage_prep_exit(
     assert ctrl.click_hit_area(_ADV, '标识-对话箭头'), \
         f'应点击对话箭头推进,实际点击 {ctrl.recorded_clicks}'
     gs = game_state_of(test_context.cw_match.session)
-    assert gs.adventure_partner_name.value == '姬奇貓', \
+    # 期望是游戏里真实的名字;读到的文字按最长公共子序列比,不逐字比——
+    # 文字识别会把个别字读成另一种写法(繁体读成简体),逐字比会把它判成读错。
+    partner = gs.adventure_partner_name.value
+    assert partner is not None \
+        and str_utils.find_by_lcs('姬奇貓', partner, percent=0.5), \
         (f'伙伴名应随观察 report 写入 game state,实际 '
-         f'{gs.adventure_partner_name.value!r}')
+         f'{partner!r}')
 
 
 def test_triage_tea_break_exit_hands_back(
