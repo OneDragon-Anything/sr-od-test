@@ -78,3 +78,47 @@ def test_receipt_board_empty_without_match_context(
     receipt = mod.read_game_state(_ctx(None), object(),
                                   screen_name='货币战争-备战')
     assert receipt.board == {}
+
+
+def test_receipt_carries_scalar_fields_and_refresh_button(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """回执带上同一帧读到的几个数(连胜连败 / 上场人数和上限 / 经验 / 升级花费 / 刷新概率);
+    刷新钮只在开店动作期、或全量路径且画面是开商店画面时读,读在写段之前。"""
+    from sr_od.application.currency_war.kernel.cw_obs_core import SHOP_SCREEN_NAME
+
+    _stub_unrelated_readers(monkeypatch)
+    monkeypatch.setattr(mod, 'read_streak', lambda *a, **k: 3)
+    monkeypatch.setattr(mod, 'resolve_paddle_pair', lambda *a, **k: (5, 7))
+    monkeypatch.setattr(mod, 'read_xp_progress', lambda *a, **k: (2, 6))
+    monkeypatch.setattr(mod, 'read_level_up_cost', lambda *a, **k: 4)
+    monkeypatch.setattr(mod, 'read_refresh_probs', lambda *a, **k: {1: 30.0})
+    button_calls: list = []
+    sentinel = object()
+    monkeypatch.setattr(
+        'sr_od.application.currency_war.obs.cw_shop_refresh_obs.read_shop_refresh_button',
+        lambda *a, **k: button_calls.append((a, k)) or sentinel)
+
+    closed = mod.read_game_state(_ctx(None), object(), screen_name='货币战争-备战')
+    assert (closed.streak, closed.deploy_count, closed.deploy_cap) == (3, 5, 7)
+    assert (closed.xp_progress, closed.levelup_cost, closed.refresh_probs) == ((2, 6), 4, {1: 30.0})
+    assert closed.refresh_btn is None and button_calls == [], '关店备战帧不读刷新钮'
+
+    opened = mod.read_game_state(_ctx(None), object(), screen_name=SHOP_SCREEN_NAME)
+    assert opened.refresh_btn is sentinel and len(button_calls) == 1, '全量路径 + 开商店画面:读一次'
+
+    button_calls.clear()
+    phase_read = mod.read_game_state(_ctx(None), object(), phase=mod.PHASE_PREP_SHOP_OPEN,
+                                     screen_name='货币战争-备战')
+    assert phase_read.refresh_btn is sentinel and len(button_calls) == 1, '开店动作期:读一次'
+
+
+def test_gold_probe_is_handed_to_settle_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """调用方传了探针:原样交给稳定门,读屏入口自己不另读首帧。"""
+    _stub_unrelated_readers(monkeypatch)
+    seen: list = []
+    monkeypatch.setattr(mod, 'read_gold_settled',
+                        lambda *a, **k: seen.append(k) or 9)
+    probe = mod.GoldProbe(value=9, at=0.0)
+    receipt = mod.read_game_state(_ctx(None), object(), gold_probe=probe)
+    assert receipt.gold == 9 and receipt.gold_readable
+    assert seen == [{'probe': probe}]
