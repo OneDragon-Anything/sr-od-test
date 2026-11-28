@@ -121,3 +121,6 @@ test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_obs
 test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_observer_and_screen_op_write_same_fields
 test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_frame_with_stop_hook_fired_is_unusable
 test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_observer.py::test_stop_hook_on_skip_frame_unusable_and_stable_across_reads
+# 2026-11-28:真帧端到端两条(全读链不打桩;佩佩帧 SIFT 全排 + 特权箱帧全 extras)
+test/sr_od/application/currency_war/obs/test_battle_prep_recognizer.py::test_pepe_frame_extras_full_slot_rows
+test/sr_od/application/currency_war/obs/test_battle_prep_recognizer.py::test_priv_frame_armory_boxes_extras_typed

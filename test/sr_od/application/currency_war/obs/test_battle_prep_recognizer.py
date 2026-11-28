@@ -588,3 +588,76 @@ def test_extras_board_follows_front_line_presence(
         assert data['board'] is None and data['front_line'] is None
     else:
         assert 'board' not in data and 'front_line' not in data
+
+
+# ===== 真帧端到端回归(extras 全槽显式数组形态 + 武装箱分型 extras) =====
+# 读链全真(OCR/SIFT/布局选档/TM 都不打桩),只锁 rows/boxes 两域的读数形态;
+# 期望值 = 离线实跑 + 人工核图双确认(2026-11-28 实机帧)。
+
+_ARMORY_E2E_FRAME = 'bench_priv_box_slot8'
+_PEPE_E2E_FRAME = '后排7槽-佩佩'
+
+
+def _char_tpl_dir_missing() -> bool:
+    from one_dragon.utils.file_utils import get_project_root
+    base = get_project_root() / 'assets' / 'template' / 'cw_character_avatar'
+    return not base.is_dir() or not any(base.glob('*/raw.png'))
+
+
+_needs_char_tpl = pytest.mark.skipif(_char_tpl_dir_missing(),
+                                     reason='角色立绘模板库未归档')
+
+
+def _e2e_frame(test_context: SrTestContext, name: str) -> np.ndarray:
+    if not test_context.has_screen('货币战争-备战', name):
+        pytest.skip(f'存档截图缺失：screens/货币战争-备战/{name}.webp')
+    return test_context.load_screen('货币战争-备战', name)
+
+
+@_needs_char_tpl
+def test_pepe_frame_extras_full_slot_rows(test_context: SrTestContext) -> None:
+    """佩佩帧(2-2,cap 7)端到端:front_line/back_line = 全槽显式数组
+    (用户裁定 2026-11-28 形态;同构先例 BenchSlot)。
+
+    - front_line 恒 4 元素:槽 1-3 = 绯英/星期日/开拓者(unit dict 带
+      char_id/star/equips/uid),槽 4 空槽显式(kind='empty', unit=null);
+    - back_line 7 元素(= 布局档位数):槽 1-3 = 火花/真珠/瓦尔特,
+      槽 4-6 空槽显式,槽 7 = 佩佩(召唤族恒占最右格)——空槽显式后
+      「佩佩在槽 7」直接可读,不再有压缩列表「第 4 位」歧义;
+    - 布局未知帧语义不在本条锁域(仍整键 None,由布局域测试覆盖)。
+    """
+    import sr_od.application.currency_war.obs.recognizers.battle_prep_recognizer as bpr
+
+    data = bpr.read_prep_extras(test_context, _e2e_frame(test_context, _PEPE_E2E_FRAME),
+                                full_read=True)
+    fl = data['front_line']
+    bl = data['back_line']
+    assert [e['slot'] for e in fl] == [1, 2, 3, 4]
+    assert [(e['kind'], e['unit']['char_id']) for e in fl[:3]] == [
+        ('unit', '绯英'), ('unit', '星期日'), ('unit', '开拓者')]
+    assert fl[3]['kind'] == 'empty' and fl[3]['unit'] is None
+    assert [e['slot'] for e in bl] == [1, 2, 3, 4, 5, 6, 7]
+    assert [(e['kind'], e['unit']['char_id']) for e in bl[:3]] == [
+        ('unit', '火花'), ('unit', '真珠'), ('unit', '瓦尔特')]
+    assert all(e['kind'] == 'empty' and e['unit'] is None for e in bl[3:6])
+    assert bl[6]['kind'] == 'unit' and bl[6]['unit']['char_id'] == '佩佩'
+
+
+def _box_tpl_file_missing() -> bool:
+    from one_dragon.utils.file_utils import get_project_root
+    base = get_project_root() / 'assets' / 'template' / 'cw_supply'
+    return not ((base / '简易武装箱.png').is_file()
+                and (base / '特权武装箱.png').is_file())
+
+
+@pytest.mark.skipif(_box_tpl_file_missing(), reason='武装箱模板未归档')
+def test_priv_frame_armory_boxes_extras_typed(test_context: SrTestContext) -> None:
+    """特权箱帧端到端:extras.armory_boxes 元素带 name 分型字段
+    ({slot,name,cx,cy}),箱帧读 [slot8 特权武装箱](修复前被银灰模板
+    误钉名简易武装箱;cx/cy = 槽 rect 几何中心)。"""
+    import sr_od.application.currency_war.obs.recognizers.battle_prep_recognizer as bpr
+
+    data = bpr.read_prep_extras(test_context, _e2e_frame(test_context, _ARMORY_E2E_FRAME),
+                                full_read=True)
+    assert data['armory_boxes'] == [
+        {'slot': 8, 'name': '特权武装箱', 'cx': 1312, 'cy': 912}]

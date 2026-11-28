@@ -275,6 +275,71 @@ def test_jizi_board_read_on_p1r9_fixture() -> None:
     assert by_slot.get(2) == '姬子·启行'
 
 
+@_char_tpl_skip
+def test_pepe_back_row_rightmost_slot_reads() -> None:
+    """佩佩(投资/策略召唤族 SystemUnit,模板 = 实拍采集)7 槽布局最右格读出。
+
+    fixture 后排7槽-佩佩(2-2 新版帧):火花/真珠/瓦尔特占槽 1-3,槽 4-6 空,
+    佩佩占槽 7(召唤族恒占布局最右格,cw_chars SystemUnit 注册表既有结论)。
+    读出键集 = {1,2,3,7} 逐位对画面槽号(空槽零假阳);extras back_line 的
+    全槽显式数组形态由 test_battle_prep_recognizer 端到端锁,本条锁身份链。
+    """
+    by_slot = _back_row_hits('后排7槽-佩佩', _BACK7_SLOTS)
+    assert by_slot == {1: '火花', 2: '真珠', 3: '瓦尔特', 7: '佩佩'}
+
+
+# ===== 武装箱双模板分型回归(find_armory_boxes_typed;特权箱接入批) =====
+# 建档 rect(merged yml 备战栏-1..9 直抄;晶矿回归同款硬编码先例)。
+_BENCH9_SLOTS = [(i, Rect(x1, y1, x2, y2)) for i, (x1, y1, x2, y2) in enumerate([
+    (382, 845, 495, 979), (507, 844, 620, 978), (632, 844, 743, 978),
+    (757, 845, 869, 979), (882, 846, 995, 980), (1004, 847, 1118, 978),
+    (1132, 846, 1244, 977), (1256, 845, 1368, 979), (1380, 845, 1493, 979)], 1)]
+
+
+def _box_tpl_missing() -> bool:
+    from one_dragon.utils.file_utils import get_project_root
+    base = get_project_root() / 'assets' / 'template' / 'cw_supply'
+    return not ((base / '简易武装箱.png').is_file()
+                and (base / '特权武装箱.png').is_file())
+
+
+_box_tpl_skip = pytest.mark.skipif(_box_tpl_missing(), reason='武装箱模板未归档')
+
+
+@cache
+def _typed_box_hits(name: str, screen: str = '货币战争-备战') -> list[tuple[int, str]]:
+    """武装箱分型读数(慢计算单帧只跑一次,同帧多条断言共用)。"""
+    from sr_od.application.currency_war.obs.cw_identity_obs import (
+        find_armory_boxes_typed,
+    )
+    frame = _require_screen_frame(screen, name)
+    return [(s, n) for s, _p, n in find_armory_boxes_typed(frame, _BENCH9_SLOTS)]
+
+
+@_box_tpl_skip
+def test_priv_box_typed_on_bench_frame() -> None:
+    """特权武装箱帧(fixture bench_priv_box_slot8,箱占备战栏槽 8):分型读出
+    「特权武装箱」且唯一命中(修复前银灰单模板把它钉名简易武装箱——互撞 0.883
+    误命中,分型后特权模板胜出)。"""
+    assert _typed_box_hits('bench_priv_box_slot8') == [(8, '特权武装箱')]
+
+
+@_box_tpl_skip
+def test_silver_box_typed_regression() -> None:
+    """银灰武装箱回归帧(fixture bench_silver_box_slot3,箱占备战栏槽 3):
+    分型读数维持「简易武装箱」(既有读数不变;互撞分特权 0.881 < 银灰 1.000,
+    高分者赢判银灰)。"""
+    assert _typed_box_hits('bench_silver_box_slot3') == [(3, '简易武装箱')]
+
+
+@_box_tpl_skip
+def test_priv_box_typed_behind_choice_dialog() -> None:
+    """特权箱选择弹窗压屏帧(fixture 货币战争-备战-武装箱选择/priv_choice):
+    底部备战栏未被弹窗遮挡暗化,槽 8 特权箱照常分型读出。"""
+    assert _typed_box_hits('priv_choice', screen='货币战争-备战-武装箱选择') == [
+        (8, '特权武装箱')]
+
+
 # ===== 停机钩子离线帧判定(``_summon_unknown_hook``)=====
 
 class _ListHandler(logging.Handler):
