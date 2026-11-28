@@ -298,3 +298,150 @@ def test_read_phase_round_drops_stray_small_token(monkeypatch) -> None:
         assert calls == []
     finally:
         obs.reset_phase_round_cache()
+
+
+# ===== 阿哈装备卡分流(卡框纹样 TM 判卡类 + 名字带 OCR 判条目)=====
+
+#: 阿哈装备卡帧各槽真值(人工核图 + 改造前后双跑对照;槽1 名字栏显示玩家
+#: 昵称「Momojile」,身份走 SIFT 立绘 → 规范名「开拓者」——现状锁,商店角色
+#: 卡不靠名字识别的既有行为)
+_AHA_FRAME_TRUTH = {
+    1: ('content', '开拓者', '开拓银轨', 3, 'character'),
+    2: ('content', '刃', '云上五骁', 4, 'character'),
+    3: ('empty', None, None, None, None),
+    4: ('content', '砂金', '星间旅人', 4, 'character'),
+    5: ('content', '折叠小刀', '', 4, 'aha_equip'),
+}
+
+#: 名字带 rect(与建档「商店牌-N-名字」一致;费用徽章左侧同 y 带)
+_NAME_RECTS = {
+    1: (377, 284, 536, 322), 2: (646, 284, 805, 322), 3: (914, 284, 1074, 322),
+    4: (1183, 284, 1343, 322), 5: (1452, 284, 1611, 322),
+}
+
+
+@pytest.fixture(scope='module')
+def aha_frame(request) -> np.ndarray:
+    """阿哈装备卡帧全帧(RGB;读盘一次供本模块共用;首见实拍帧 2026-11-28)。"""
+    from one_dragon.utils.file_utils import get_project_root
+    p = get_project_root() / 'sr-od-test' / _FIXTURE_DIR[0] / _FIXTURE_DIR[1] \
+        / '阿哈装备折叠小刀帧.png'
+    img = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
+    assert img is not None, f'fixture 缺失: {p}'
+    return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+
+def _assert_truth(slots) -> None:
+    """五槽读数对照 ``_AHA_FRAME_TRUTH`` 逐位断言(既有槽零回归的锁面)。"""
+    for i, (kind, name, faction, cost, card_type) in _AHA_FRAME_TRUTH.items():
+        s = slots[i - 1]
+        assert s.kind == kind, f'槽{i} kind={s.kind} != {kind}'
+        if kind == 'empty':
+            assert s.card is None
+            continue
+        assert s.card is not None
+        assert s.card.name == name, f'槽{i} name={s.card.name} != {name}'
+        assert s.card.faction == faction, f'槽{i} faction={s.card.faction}'
+        assert s.card.cost == cost, f'槽{i} cost={s.card.cost}'
+        assert s.card.card_type == card_type, f'槽{i} card_type={s.card.card_type}'
+
+
+def test_aha_equip_card_recognized(
+        monkeypatch, aha_frame, portrait_templates, test_context) -> None:
+    """阿哈装备卡帧端到端:槽5 unknown → content(aha_equip),槽1-4 逐位不变。
+
+    全真实链:立绘模板真加载、费用徽章真两级管线、名字带 OCR 走
+    ``test_context`` 真引擎(conftest 内容哈希 memo,重复跑零 OCR 成本)。
+    锁:分流只在 SIFT-miss 侧(角色卡识别零回归)+ 卡类 TM + 条目 OCR
+    (注册表规范名「折叠小刀」)+ 费用徽章直读。
+    """
+    _stub_read_chain(monkeypatch, portrait_templates)
+    rects = {**_RECTS, **{f'商店牌-{i}-名字': r for i, r in _NAME_RECTS.items()}}
+    monkeypatch.setattr(obs, '_area_rect',
+                        lambda ctx, name, screen=None: types.SimpleNamespace(
+                            x1=rects[name][0], y1=rects[name][1],
+                            x2=rects[name][2], y2=rects[name][3])
+                        if name in rects else None)
+    ctx = types.SimpleNamespace(
+        screen_loader=types.SimpleNamespace(get_screen=lambda name: si_none()),
+        ocr_service=test_context.ocr_service)
+    slots = obs.read_shop_cards(ctx, aha_frame, full_ocr=_FAKE_FULL_OCR)
+    assert slots is not None
+    _assert_truth(slots)
+    # 槽5 信源细节:费用徽章直读、非试用形态
+    card = slots[4].card
+    assert card.cost_source == 'badge'
+    assert card.trial is False
+    assert card.slot == 5
+
+
+def si_none():
+    """收起识别标志画面档桩(「按钮-收起」area 供全帧 OCR 位匹配判定)。"""
+    return types.SimpleNamespace(area_list=[types.SimpleNamespace(
+        area_name='按钮-收起', text='收起',
+        rect=types.SimpleNamespace(x1=1599, y1=967, x2=1646, y2=994))])
+
+
+def test_aha_mask_tm_separation(aha_frame) -> None:
+    """纹样 TM 分离度锁:正样本(槽5)命中,负样本最高帧(shop_open 槽3
+    0.353,13 存档帧 65 槽标定)不命中——阈值 0.6 两侧余量 ≥0.25 的回归面。"""
+    from one_dragon.utils.file_utils import get_project_root
+    x1, y1, x2, y2 = _RECTS['商店牌-5']
+    assert obs._aha_mask_hit_in_crop(aha_frame[y1:y2, x1:x2]) is True
+    p = get_project_root() / 'sr-od-test' / _FIXTURE_DIR[0] / _FIXTURE_DIR[1] \
+        / 'shop_open.webp'
+    neg = cv2.imdecode(np.fromfile(str(p), np.uint8), cv2.IMREAD_COLOR)
+    neg = cv2.cvtColor(neg, cv2.COLOR_BGR2RGB)
+    nx1, ny1, nx2, ny2 = _RECTS['商店牌-3']
+    assert obs._aha_mask_hit_in_crop(neg[ny1:ny2, nx1:nx2]) is False
+
+
+def test_shop_slots_to_json_carries_card_type(monkeypatch) -> None:
+    """extras 序列化透传 card_type 键(MCP agent 消费面);缺省构造 = character
+    (历史 sim/replay 构造路径零行为差)。"""
+    card = obs.ShopCard(x=1566, slot=5, faction='', name='折叠小刀',
+                        cost=4, star=1, cost_source='badge',
+                        card_type='aha_equip')
+    out = _shop_slots_to_json([types.SimpleNamespace(
+        kind='content', card=card)])
+    assert out[0]['card']['card_type'] == 'aha_equip'
+    assert obs.ShopCard(x=100).card_type == 'character'
+
+
+def test_aha_card_excluded_from_strategy_buy() -> None:
+    """决策防线锁:阿哈装备卡不进策略消费面也不进 EV 买候选。
+
+    识别读数照常进 MCP extras;但策略域按角色建模,装备买法未建模——
+    漏斗 ``shop_payload_content_cards`` 过滤非角色卡、``ev_buy_candidates``
+    跳过非角色卡(同一防线两处),防被当角色卡误买;角色卡照常入列/产候选
+    = 过滤以 card_type 为唯一判据的回归面。
+    """
+    from sr_od.application.currency_war.kernel.cw_game_state import (
+        ShopPayload,
+        shop_payload_content_cards,
+    )
+    from sr_od.application.currency_war.strategies.impl.mandate_v1.audit import (
+        provisional,
+    )
+    from sr_od.application.currency_war.strategies.impl.mandate_v1.criteria import (
+        buy as crit_buy,
+    )
+
+    aha = obs.ShopCard(x=100, slot=1, faction='', name='折叠小刀', cost=4,
+                       cost_source='badge', card_type='aha_equip')
+    ch = obs.ShopCard(x=200, slot=2, faction='云上五骁', name='刃', cost=4,
+                      cost_source='badge')
+    slots = [obs.ShopSlot(kind='content', card=aha),
+             obs.ShopSlot(kind='content', card=ch)]
+    payload = ShopPayload(cards=list(slots))
+    assert [c.name for c in shop_payload_content_cards(payload)] == ['刃']
+    # EV 候选:U_X 注入开闸(测试纪律:注入后 reset 复原全局)。候选名来源
+    # = card.char_id(生产域字段,ShopCard 无此属性时照旧空串——与本防线无关),
+    # 断言锚 = 只有角色卡槽产候选、阿哈槽零候选(slot_idx = 物理槽-1)。
+    provisional.inject('U_X', provisional.CalibValue(value=0.5))
+    try:
+        cands, _ = crit_buy.ev_buy_candidates(
+            100, 0, list(slots), (), level=3, window=frozenset({1, 2, 3, 4}))
+    finally:
+        provisional.reset()
+    assert [c.slot_idx for c in cands] == [1]
