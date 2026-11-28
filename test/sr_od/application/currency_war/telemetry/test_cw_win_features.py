@@ -4,7 +4,7 @@
 (``faction_counts``)对照档位;只数三星的羁绊(千星商会)拿激活计数
 (``cw_bond_equips.recount_activation``:只数 3 星的、含戴星徽的)对照档位——所以它
 可能进了档位直方图,却不在 ``faction_counts`` 里。``faction_counts`` 仍是身份人数
-(面板口径:不分星级,不含装备授予的羁绊)。
+(不分星级,不含装备授予的羁绊)。
 """
 from __future__ import annotations
 
