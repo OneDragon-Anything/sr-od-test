@@ -1,6 +1,7 @@
 """备战帧判定测试:prep_anchors_hit 备战两识别标志判定(第二识别标志三形态)
 + is_prep_like_frame 停机钩子门的合成确认浮层段、画面名名单参数,
-+ 采集停机钩子触发账。
++ 采集停机钩子触发账,
++ lcs_resolve_strict 读到的名字比归到的名单名长时的判法。
 
 锁的设计约定(kernel/cw_obs_core.py::prep_anchors_hit,判定单一源):
 - 门序 = 第一识别标志「备战标识-购买经验」先判,不命中恒 False(防
@@ -32,6 +33,7 @@ from sr_od.application.currency_war.kernel import cw_obs_core
 from sr_od.application.currency_war.kernel.cw_obs_core import (
     PREP_FAMILY_SCREENS,
     is_prep_like_frame,
+    lcs_resolve_strict,
     note_stop_hook_fired,
     prep_anchors_hit,
     stop_hook_fired_on,
@@ -272,3 +274,19 @@ def test_stop_hook_ledger_lookup_and_cap(monkeypatch: pytest.MonkeyPatch) -> Non
     assert stop_hook_fired_on(first) is None, '超过上限时最旧的一条被淘汰'
     assert all(stop_hook_fired_on(each) is not None for each in others), \
         '其余条目照常查得到'
+
+
+# ===== 名字归一的最长公共子序列匹配 =====
+
+def test_lcs_resolve_strict_refuses_reading_longer_than_a_name_with_a_longer_kin() -> None:
+    """读到的比归到的名单名长、名单里还有更长的名字把它整个包含在内:分不清,不归。
+
+    期望表现(观察标准化门第二段):分数按名单名长度算,读数多出来的字不扣分;
+    「特战资金」和「特战资金+」都在名单时,「特战资金口」(加号读错)对「特战资金」是满分。
+    多出来的那个字分不清是噪声还是更长那个名字的一部分,必须转换失败——不然带加号的
+    策略会被悄悄记成不带加号的那个。名单里没有更长的名字包含它时,多一个噪声字照常归回
+    (读对了的名字走第一段的精确匹配,不进这个函数)。"""
+    family = ['特战资金', '特战资金+']
+
+    assert lcs_resolve_strict('特战资金口', family, threshold=0.75, ambiguity_margin=0.15) == ''
+    assert lcs_resolve_strict('特战资金口', ['特战资金'], threshold=0.75, ambiguity_margin=0.15) == '特战资金'
