@@ -62,7 +62,7 @@ class _StubCurrencyWarApp(WatchdogOperationMixin, CurrencyWarApp):
     """绕过游戏窗口前置与生产遥测装配的 CurrencyWarApp(跑完整 execute 节点链)。
 
     __init__ 直连 SrApplication(跳过 CurrencyWarApp.__init__ 的生产钩子
-    装配段);run_record 依赖 get_run_record 桩抛错保持 None(handle_init
+    装配段);run_record 由 get_run_record 替身返回 None 保持为空(handle_init
     零落盘,见 _patch_common)。
     """
 
@@ -79,9 +79,9 @@ class _StubCurrencyWarApp(WatchdogOperationMixin, CurrencyWarApp):
 
 
 def _no_run_record(**kwargs) -> None:
-    """get_run_record 替身:抛错让 Application 的 ``suppress(Exception)`` 保持
-    run_record=None(handle_init/收尾不写运行记录,零真实副作用)。"""
-    raise RuntimeError('测试禁用运行记录')
+    """get_run_record 替身:返回 None,和应用没有运行记录时真实行为的返回一致;
+    run_record 因此保持 None(handle_init/收尾不写运行记录,零真实副作用)。"""
+    return None
 
 
 def _make_loop_fake(result: OperationResult, reveal_frame=None):
@@ -137,7 +137,7 @@ def _patch_common(
     - ``_at_lobby``/``_in_match`` 桩 True:走「已在 CW(大厅/对局中)」短路,
       CwEntryEnter/CwEntryStart 不构造(入口链非本测试对象);
     - ``_recover_if_paused`` 桩 None:战斗暂停预检零动作;
-    - get_run_record 抛错:run_record 保持 None,handle_init 零落盘;
+    - get_run_record 返回 None:run_record 保持 None,handle_init 零落盘;
     - 码哈希闸恒放行:真实闸跑 git 子进程读工作树,测试禁真实外部命令;
     - round_by_find_area 桩(缺省恒未命中,弹窗用例传帧键控桩)。
     """
