@@ -1,7 +1,8 @@
 """银轨商店入口识别（``find_rail_shop_train`` 带内模板匹配 + ``parse_rail_shop_banner``
-横幅解析 + 可买解析）fixture 回归。
+横幅解析 + 可买解析）与幻月游戏面板识别（``find_moon_game_panel`` +
+``parse_moon_game_level``）fixture 回归;两块面板的文字读数都按**锚相对偏移带**取。
 
-锁的设计约定（标定依据见 src battle_prep_recognizer.py rail_shop 常量块注释）：
+锁的设计约定（标定依据见 src battle_prep_recognizer.py 偏移常量块注释）：
 - 在场判定：横幅左段**列车图案**带内 TM 命中（开拓银轨商店开张的备战态帧），
   命中中心落建档带内且跨帧稳定（同布局存档帧中心恒 (416,297)——位置稳定性回归）；
   商店未开张（开拓银轨<2）帧带内不命中（实测最高分 0.167 << 阈值 0.7）；
@@ -11,15 +12,18 @@
   锚缺失 → 三元组全 None；锚在场数字缺失 → 余额 None 但点击点独立产出；
 - 胶囊在场性解析：「有商品可购买」锚命中 → True；未读到 → None
   （False 不产出；⚠️ 游戏语义未收敛,见 src ``_parse_rail_shop_buyable`` docstring ——
-  测试只锁识别行为,不锁游戏触发语义）。
+  测试只锁识别行为,不锁游戏触发语义）；
+- 锚相对带：横幅浮到哪文字带跟到哪——偏移带四界落在相邻元素之间（纯几何锁：带内含
+  目标文字行、不含邻行），端到端在两种堆叠布局的存档帧上回归：横幅单独在场
+  （rail_badge_*_r4）、幻月面板压在横幅上方（幻月愿力面板-银轨横幅同屏）；
+- 幻月面板：左段**面板图案**带内 TM 命中（present + 锚中心 + 「等级 N/M」读数）；
+  面板不在场的备战族存档帧不命中（实测带内最高 0.412 << 阈值 0.7）。只有【愿力】
+  规则的面板有样本。
 
-带内 OCR 拼装端到端依赖 ctx,单测覆盖不到 ——
-由实机 / 离线 analyze 验证兜底（src ``_read_rail_shop`` docstring 申报）。
-
-fixture：rail_badge_prep_r4、rail_badge_consumed_r4、rail_badge_absent_r2 在
-货币战争-备战/；rail_badge_shop_open_r4 实属开拓商店面板开启态画面
-（建档「货币战争-备战-开拓商店」id_mark 双锚实测 is_precise），归档在
-货币战争-备战-开拓商店/（test_id_mark 真阳性口径的画面身份归档）。
+fixture：rail_badge_prep_r4、rail_badge_consumed_r4、rail_badge_absent_r2、
+幻月愿力面板-银轨横幅同屏 在货币战争-备战/；rail_badge_shop_open_r4 实属开拓商店
+面板开启态画面（建档「货币战争-备战-开拓商店」id_mark 双锚实测 is_precise），
+归档在货币战争-备战-开拓商店/（test_id_mark 真阳性口径的画面身份归档）。
 缺帧/缺模板 → skip。
 """
 from __future__ import annotations
@@ -35,9 +39,17 @@ import pytest
 from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
 from sr_od.application.currency_war.obs.recognizers.battle_prep_recognizer import (
-    _RAIL_CAPSULE_RECT,
+    _MOON_LEVEL_OFF,
+    _MOON_PANEL_TM_THR,
+    _RAIL_BANNER_OFF,
+    _RAIL_CAPSULE_OFF,
     _parse_rail_shop_buyable,
+    _read_moon_game,
+    _read_rail_shop,
+    anchor_relative_rect,
+    find_moon_game_panel,
     find_rail_shop_train,
+    parse_moon_game_level,
     parse_rail_shop_banner,
 )
 
@@ -46,6 +58,13 @@ if TYPE_CHECKING:
 
 #: 列车图案搜索带 = 画面档「标识-银轨商店列车图案」pc_rect（建档单一源；晶矿回归同款硬编码先例）
 _RAIL_TRAIN_RECT = Rect(325, 250, 500, 480)
+
+#: 幻月面板图案搜索带 = 画面档「标识-幻月游戏面板图案」pc_rect（同上，建档单一源的测试侧镜像）
+_MOON_PANEL_RECT = Rect(325, 170, 530, 480)
+
+#: 端到端帧：幻月面板压在横幅上方的愿力局备战帧（真值人工核图确认：面板图案锚中心、
+#: 「等级10/18」、横幅「打开商店」中心约 (545,321)、余额 25、胶囊在场）
+_MOON_FRAME = '幻月愿力面板-银轨横幅同屏'
 
 
 def _screens_dir() -> Path:
@@ -89,6 +108,12 @@ def _run_find(name: str) -> tuple[float, int, int] | None:
     return find_rail_shop_train(_require_frame(name), _RAIL_TRAIN_RECT)
 
 
+@cache
+def _run_find_moon(name: str) -> tuple[float, int, int] | None:
+    """幻月面板图案单帧只跑一次识别，结果供该帧全部断言共用。"""
+    return find_moon_game_panel(_require_frame(name), _MOON_PANEL_RECT)
+
+
 def _rail_tpl_missing() -> bool:
     from one_dragon.utils.file_utils import get_project_root
     p = (get_project_root() / 'assets' / 'template'
@@ -96,7 +121,17 @@ def _rail_tpl_missing() -> bool:
     return not p.is_file()
 
 
+def _moon_tpl_missing() -> bool:
+    from one_dragon.utils.file_utils import get_project_root
+    p = (get_project_root() / 'assets' / 'template'
+         / 'cw_moon_game_panel' / 'cw_moon_game_panel' / 'raw.webp')
+    return not p.is_file()
+
+
 pytestmark = pytest.mark.skipif(_rail_tpl_missing(), reason='银轨商店列车图案模板未归档')
+
+#: 幻月面板用例的缺模板跳过（列车模板的跳过是模块级 pytestmark，两者互不连带）
+needs_moon_tpl = pytest.mark.skipif(_moon_tpl_missing(), reason='幻月游戏面板图案模板未归档')
 
 
 @pytest.mark.parametrize('frame', [
@@ -127,6 +162,98 @@ def test_train_miss_on_pioneer_panel_open() -> None:
     0.518 < 0.7）——锁「开启态横幅被盖」的物理事实防模板误配;该画面不产 extras,
     收店点击走徽记锚（cw_toggle_shop_panel）,本 miss 无生产消费面。"""
     assert _run_find('rail_badge_shop_open_r4') is None
+
+
+@needs_moon_tpl
+def test_moon_panel_anchor_above_rail_banner() -> None:
+    """幻月面板压在横幅上方时两块面板各认各的锚：面板图案锚命中（中心 = 裁模板时的图案
+    中心），列车图案锚同帧命中且被面板顶到下方（比横幅单独在场的 (416,297) 低 37px）
+    ——横幅换了 y 也定位得到，是锚相对读数的前提。"""
+    moon = _run_find_moon(_MOON_FRAME)
+    assert moon is not None, '幻月面板图案应命中（面板在场）'
+    score, cx, cy = moon
+    assert score >= _MOON_PANEL_TM_THR
+    assert (cx, cy) == (434, 259), f'面板图案锚中心漂移: ({cx},{cy}) != (434,259)'
+    train = _run_find(_MOON_FRAME)
+    assert train is not None and (train[1], train[2]) == (409, 334), \
+        f'横幅被幻月面板顶到下方,列车图案锚应在 (409,334): {train}'
+
+
+@needs_moon_tpl
+@pytest.mark.parametrize('frame', [
+    'rail_badge_prep_r4',        # 横幅单独在场的备战态
+    'rail_badge_absent_r2',      # 商店未开张的备战态
+    'rail_badge_shop_open_r4',   # 开拓商店面板开启态
+])
+def test_moon_panel_miss_when_absent(frame: str) -> None:
+    """面板不在场的备战族帧带内不命中（存档帧实测带内最高 0.412 << 阈值 0.7）。"""
+    assert _run_find_moon(frame) is None
+
+
+# ===== 锚相对偏移带:横幅 / 面板浮到哪,文字带跟到哪 =====
+
+def _inside(band: Rect, box: tuple[int, int, int, int]) -> bool:
+    """文字行外接框 (x1,y1,x2,y2) 是否整行落在带内。"""
+    return band.x1 <= box[0] and box[2] <= band.x2 and band.y1 <= box[1] and box[3] <= band.y2
+
+
+def _outside(band: Rect, box: tuple[int, int, int, int]) -> bool:
+    """文字行外接框是否与带完全不相交。"""
+    return box[2] <= band.x1 or box[0] >= band.x2 or box[3] <= band.y1 or box[1] >= band.y2
+
+
+#: 两种堆叠布局下各文字行的外接框（1080p 绝对坐标,存档帧带内 OCR 实测）:
+#: (列车锚中心, 打开商店行, 余额行, 胶囊行, 列车图案右缘 x)
+_RAIL_LAYOUTS: list[tuple] = [
+    # 横幅单独在场（rail_badge_prep_r4 / rail_badge_capsule_prep_r4）
+    ((416, 297), (505, 274, 595, 294), (511, 300, 592, 321), (382, 340, 532, 366), 480),
+    # 幻月面板压在横幅上方（幻月愿力面板-银轨横幅同屏）
+    ((409, 334), (499, 311, 589, 331), (540, 337, 588, 359), (374, 378, 531, 405), 482),
+]
+
+
+@pytest.mark.parametrize(
+    ('anchor', 'open_row', 'balance_row', 'capsule_row', 'train_right'), _RAIL_LAYOUTS,
+    ids=['横幅单独在场', '幻月面板压在横幅上方'])
+def test_rail_bands_follow_banner_anchor(anchor: tuple[int, int], open_row: tuple, balance_row: tuple,
+                                         capsule_row: tuple, train_right: int) -> None:
+    """横幅文字带 / 胶囊带跟着列车图案锚走（纯几何锁,数据 = 两种布局的实测文字行外接框）:
+    横幅带整行含「打开商店」与余额两行、不含列车图案与其下方的胶囊行;胶囊带整行含胶囊行、
+    不含横幅自己的余额行。带偏到邻行上 = 读进别的数字,这条即红。"""
+    ax, ay = anchor
+    banner = anchor_relative_rect(ax, ay, _RAIL_BANNER_OFF)
+    capsule = anchor_relative_rect(ax, ay, _RAIL_CAPSULE_OFF)
+    assert banner.x1 > train_right, '横幅带左界须排除列车图案'
+    assert _inside(banner, open_row) and _inside(banner, balance_row)
+    assert _outside(banner, capsule_row)
+    assert _inside(capsule, capsule_row)
+    assert _outside(capsule, balance_row)
+
+
+def test_moon_level_band_follows_panel_anchor() -> None:
+    """幻月「等级」带跟着面板图案锚走（同上,数据 = 幻月布局帧的实测文字行外接框）:
+    整行含「等级 N/M」行,不含左侧的面板图案与其下压着的横幅「打开商店」行。
+    搜索框越界时夹回画面内（越界框在先裁路径会裁出错区域）。"""
+    # 面板图案锚中心 (434,259)、图案右缘 x=486;「等级」行 / 其下横幅「打开商店」行外接框
+    level_row = (504, 274, 603, 294)
+    open_row = (499, 311, 589, 331)
+    band = anchor_relative_rect(434, 259, _MOON_LEVEL_OFF)
+    assert band.x1 > 486
+    assert _inside(band, level_row) and _outside(band, open_row)
+    clamped_x = anchor_relative_rect(5, 300, _RAIL_CAPSULE_OFF).x1    # 5 - 45 < 0
+    clamped_y = anchor_relative_rect(300, 5, _RAIL_BANNER_OFF).y1     # 5 - 32 < 0
+    assert (clamped_x, clamped_y) == (0, 0), '搜索框越界应夹回画面内'
+
+
+@pytest.mark.parametrize(('texts', 'expected'), [
+    (['等级10/18'], (10, 18)),       # 整行读出
+    (['等级', '0/18'], (0, 18)),     # 被拆成两条时取带「数字/数字」的那条
+    (['等级1'], None),               # 没有数字对 → None,不拿单个数字顶替
+], ids=['整行', '拆成两条', '只有单个数字'])
+def test_moon_level_parse(texts: list[str], expected: tuple[int, int] | None) -> None:
+    """幻月「等级」解析只认「数字/数字」形态的条目。拆成两条那例说明解析层发现不了
+    首位数字丢失——所以读链不让这条文字走先裁路径（见 src ``_MOON_LEVEL_OFF`` 注释）。"""
+    assert parse_moon_game_level(texts) == expected
 
 
 def _ocr_item(x: int, y: int, w: int, h: int, data: str) -> OcrMatchResult:
@@ -185,12 +312,44 @@ def test_buyable_present_and_absent() -> None:
     assert _parse_rail_shop_buyable([]) is None
 
 
-def test_capsule_rect_covers_observed_y_band() -> None:
-    """胶囊搜索带覆盖两局实测 y 域（一局 y≈345-375 / 另一局 y≈445-470）——
-    胶囊 y 随局浮动,带收窄到任一实测域之外即漏检回归（旧带 438 起漏检
-    345-375 局的教训,标定与扩带论证见 src ``_RAIL_CAPSULE_RECT`` 注释）。"""
-    assert _RAIL_CAPSULE_RECT[1] <= 345, '胶囊带 y 下界须覆盖上布局实测 345'
-    assert _RAIL_CAPSULE_RECT[3] >= 470, '胶囊带 y 上界须覆盖下布局实测 470'
+# ===== 锚相对带端到端(经测试上下文跑真 OCR;一帧一次读链,断言聚合) =====
+
+def _load_ctx_frame(test_context: SrTestContext, name: str) -> np.ndarray:
+    """端到端用帧:经测试上下文的存档读取(RGB;缺帧 skip)。"""
+    if not test_context.has_screen('货币战争-备战', name):
+        pytest.skip(f'存档截图缺失:screens/货币战争-备战/{name}.webp')
+    return test_context.load_screen('货币战争-备战', name)
+
+
+@needs_moon_tpl
+def test_moon_layout_frame_reads_both_panels(test_context: SrTestContext) -> None:
+    """幻月面板压在横幅上方的帧,两块面板的读数都读对（真值人工核图确认）:幻月域
+    present + 图案锚中心 + 「等级 N/M」;银轨域横幅被顶到下方,仍读出开店点击点
+    （落在「打开商店」文字上）、余额与胶囊在场。"""
+    frame = _load_ctx_frame(test_context, _MOON_FRAME)
+    assert _read_moon_game(test_context, frame) == {
+        'present': True, 'cx': 434, 'cy': 259, 'level': (10, 18)}
+    rail = _read_rail_shop(test_context, frame)
+    assert rail['present'] is True and (rail['cx'], rail['cy']) == (409, 334), rail
+    assert abs(rail['open_cx'] - 545) <= 3 and abs(rail['open_cy'] - 321) <= 3, rail
+    assert (rail['balance'], rail['buyable']) == (25, True), rail
+
+
+@pytest.mark.parametrize(('frame', 'balance', 'buyable'), [
+    ('rail_badge_prep_r4', 330, None),          # 备战态,无胶囊
+    ('rail_badge_capsule_prep_r4', 95, True),   # 胶囊在场局
+], ids=['备战态', '胶囊在场'])
+def test_plain_layout_rail_readings_follow_banner_anchor(
+        test_context: SrTestContext, frame: str, balance: int, buyable: bool | None) -> None:
+    """幻月面板不在场的普通布局(锚相对带改造前就有的读数,不得变):银轨域读出开店点击点 /
+    余额 / 胶囊;幻月域 present=False、其余字段 None(面板不在场短路 OCR)。"""
+    img = _load_ctx_frame(test_context, frame)
+    rail = _read_rail_shop(test_context, img)
+    assert rail['present'] is True and (rail['cx'], rail['cy']) == (416, 297), rail
+    assert abs(rail['open_cx'] - 550) <= 3 and abs(rail['open_cy'] - 284) <= 3, rail
+    assert (rail['balance'], rail['buyable']) == (balance, buyable), rail
+    assert _read_moon_game(test_context, img) == {
+        'present': False, 'cx': None, 'cy': None, 'level': None}
 
 
 # ===== 阶段读数(工具面):与流程侧同口径,不做数字回退 =====
@@ -266,6 +425,7 @@ def _skeleton_env(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         'read_deployed_rows': lambda *_a, **_k: ([], []),
         'read_row_equipped': lambda *_a, **_k: {},
         '_read_rail_shop': lambda *_a, **_k: None,
+        '_read_moon_game': lambda *_a, **_k: None,
         'ensure_portrait_templates': lambda *_a, **_k: {},
         'ensure_equip_tm_templates': lambda *_a, **_k: {},
         'ensure_equip_sift_templates': lambda *_a, **_k: {},
@@ -299,6 +459,22 @@ def test_shop_open_skips_reading_owned_equips(
 
     shop_closed = bpr.read_prep_extras(test_context, frame, full_read=True)
     assert calls == [1] and 'owned_equips' in shop_closed
+
+
+@pytest.mark.parametrize('full_read', [True, False], ids=['备战画面', '开商店画面'])
+def test_extras_carry_moon_game_in_both_shop_states(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, full_read: bool) -> None:
+    """备战读数带 ``moon_game`` 键,值原样来自幻月面板域读链;开商店画面(省略一批遮挡
+    不可靠的键)也照常带这个键——口径同 ``rail_shop``:左侧面板域不进省略清单。"""
+    import sr_od.application.currency_war.obs.recognizers.battle_prep_recognizer as bpr
+
+    _skeleton_env(monkeypatch)
+    reading = {'present': True, 'cx': 434, 'cy': 259, 'level': (10, 18)}
+    monkeypatch.setattr(bpr, '_read_moon_game', lambda *_a, **_k: reading)
+
+    data = bpr.read_prep_extras(
+        test_context, test_context.load_screen('货币战争-备战', 'deployed_2star'), full_read=full_read)
+    assert data['moon_game'] == reading
 
 
 @pytest.mark.parametrize(('screen_dir', 'state', 'is_present'), [
