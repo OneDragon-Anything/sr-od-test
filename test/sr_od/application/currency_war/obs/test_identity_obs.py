@@ -376,6 +376,44 @@ def test_box_typing_regression_with_third_template() -> None:
     assert _typed_box_hits('bench_priv_box_slot8') == [(8, '特权武装箱')]
 
 
+def _adv_tpl_missing() -> bool:
+    from one_dragon.utils.file_utils import get_project_root
+    return not ((get_project_root() / 'assets' / 'template' / 'cw_supply'
+                 / '进阶武装箱.png').is_file())
+
+
+_adv_tpl_skip = pytest.mark.skipif(_adv_tpl_missing(), reason='进阶箱模板未归档')
+
+
+@_adv_tpl_skip
+def test_adv_box_typed_on_bench_frame() -> None:
+    """进阶武装箱(金箱)帧(fixture bench_adv_box_slot3,箱占备战栏槽 3):分型
+    读出「进阶武装箱」且唯一命中。修复前银灰单模板把它钉名简易武装箱——跨家族
+    误命中第三例(银灰模板×金箱槽 0.929,≥0.6 阈;先例特权 0.883/阿哈 0.775),
+    四模板分型后进阶模板 1.000 胜出(槽内银灰 0.929/特权 0.876/阿哈 0.723,
+    对银灰赢面余量 0.071)。品名权威 = 开启 overlay 标题「进阶武装箱·请选择1个」。"""
+    assert _typed_box_hits('bench_adv_box_slot3') == [(3, '进阶武装箱')]
+
+
+@_adv_tpl_skip
+def test_adv_box_typed_behind_choice_dialog() -> None:
+    """进阶箱选择弹窗压屏帧(fixture 货币战争-备战-武装箱选择/adv_choice,
+    overlay 标题「进阶武装箱·请选择1个」= 品名权威帧):底部备战栏未被弹窗
+    遮挡暗化,槽 3 进阶箱照常分型读出(进阶 0.998,与备战帧逐位一致)。"""
+    assert _typed_box_hits('adv_choice', screen='货币战争-备战-武装箱选择') == [
+        (3, '进阶武装箱')]
+
+
+@_adv_tpl_skip
+def test_box_typing_regression_with_fourth_template() -> None:
+    """银灰/特权/阿哈帧四模板扩族回归锁:金(进阶)模板加入交叉核对后,三既有
+    帧读数逐位不变(扩族不改变既有分型;三帧内进阶模板分值 0.947/0.879/0.728,
+    均低于各自本名模板 0.986/1.000/1.000,不抢赢)。"""
+    assert _typed_box_hits('bench_silver_box_slot3') == [(3, '简易武装箱')]
+    assert _typed_box_hits('bench_priv_box_slot8') == [(8, '特权武装箱')]
+    assert _typed_box_hits('bench_aha_box_slot9') == [(9, '阿哈·简易武装箱')]
+
+
 # ===== 星徽秘典占槽回归(find_tomes;选中态光效压分疑虑的实证锁)=====
 
 @cache
