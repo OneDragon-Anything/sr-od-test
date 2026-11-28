@@ -18,6 +18,9 @@ from sr_od.application.currency_war.kernel.cw_obs_core import (
     SHOP_SCREEN_NAME,
 )
 from sr_od.application.currency_war.obs.cw_invest_env_obs import INVEST_ENV_SCREEN
+from sr_od.application.currency_war.obs.cw_invest_strategy_obs import (
+    INVEST_STRATEGY_SCREEN,
+)
 from sr_od.backend.screen_observer_scan import (
     get_observer,
     scan_observers,
@@ -89,10 +92,10 @@ def test_scan_import_failure_goes_to_failures_without_raising(
 def test_unified_screens_have_observer(
         mock_ctx: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
     """对真实代码包扫:统一成画面观察器的画面都在登记表里。
-    清单 = 备战家族四个画面 + 开商店画面 + 简报 + 投资环境。
+    清单 = 备战家族四个画面 + 开商店画面 + 简报 + 投资环境 + 投资策略。
 
     期望表现(画面观察器的扫描与注册):这些画面上的读数和写状态都由观察器负责
-    (开商店画面另给商店牌、刷新概率、刷新钮;投资环境另给环境卡名和刷新剩余次数),
+    (开商店画面另给商店牌、刷新概率、刷新钮;投资两屏另给卡名和刷新剩余次数),
     别处不再有第二份识别。
     只断言「这些画面都在」,不断言「只有这些画面」:以后再统一一个画面,这条不用改。
     扫描器的缓存换成本用例扫出来的(测完还原,不留给别的用例)。"""
@@ -101,4 +104,5 @@ def test_unified_screens_have_observer(
     observer_keys = set(scan_observers(mock_ctx).registry.screen_names())
 
     assert observer_keys >= (set(PREP_FAMILY_SCREENS)
-                             | {SHOP_SCREEN_NAME, BRIEFING_SCREEN, INVEST_ENV_SCREEN})
+                             | {SHOP_SCREEN_NAME, BRIEFING_SCREEN, INVEST_ENV_SCREEN,
+                                INVEST_STRATEGY_SCREEN})
