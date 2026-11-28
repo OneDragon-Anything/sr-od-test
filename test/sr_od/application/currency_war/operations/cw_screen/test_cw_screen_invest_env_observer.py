@@ -5,7 +5,8 @@
 - ``observe_invest_env_screen``:认一遍只做一次;写进状态容器的卡名(名单里的规范名)和刷新次数
   都取自这一次的读数;
 - 读到了卡名、但对不上名单:状态一步不写,交回失败;
-- 一张卡名都没读到:状态容器一个字不写,交回空候选(画面 op 的决策节点据此显式失败);
+- 一张卡名都没读到:状态容器里这一屏会写的两样(卡名、刷新次数)都不写,交回空候选
+  (画面 op 的决策节点据此显式失败);
 - 观察器调它一次,给 agent 的结果取自同一份读数;没写状态的那一帧回执带原因,读数照样给;
 - 没有对局上下文、传图片路径读的历史图:都不写,回执原因写明,读数照样有。
 
@@ -78,7 +79,7 @@ def test_observe_reads_frame_once_and_reports(test_context: SrTestContext,
 
 def test_unlisted_names_write_nothing(test_context: SrTestContext,
                                       monkeypatch: pytest.MonkeyPatch) -> None:
-    """读到了卡名、但对不上名单:状态容器一步不写;观察器的回执「没写」并带原因,
+    """读到了卡名、但对不上名单:状态容器里这一屏会写的两样都不动;观察器的回执「没写」并带原因,
     读到的卡名照样给 agent。"""
     match = _match(test_context, monkeypatch)
     monkeypatch.setattr(omod, 'read_invest_env_frame',
@@ -96,7 +97,7 @@ def test_unlisted_names_write_nothing(test_context: SrTestContext,
 
 def test_unread_names_write_nothing_and_hand_back_empty_options(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """一张卡名都没读到:状态容器一个字不写(刷新次数也不写——没卡名的画面不是完整的一次观察);
+    """一张卡名都没读到:状态容器里这一屏会写的两样都不动(没卡名时刷新次数也不写);
     交回空候选;观察器的回执带「没读到卡名」的原因,读到的刷新次数照样给。"""
     match = _match(test_context, monkeypatch)
     monkeypatch.setattr(omod, 'read_invest_env_frame',
