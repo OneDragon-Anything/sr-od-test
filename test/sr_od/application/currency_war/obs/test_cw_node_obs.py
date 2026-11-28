@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
 from sr_od.application.currency_war.data.cw_chars import CHARACTERS
 from sr_od.application.currency_war.obs.cw_node_obs import (
     SUPPLY_ANCHOR_KIND_BOX,
@@ -26,6 +27,7 @@ from sr_od.application.currency_war.obs.cw_node_obs import (
     SUPPLY_ANCHOR_KIND_UNKNOWN,
     _classify_anchor_text,
     _group_supply_columns,
+    read_invest_refresh_counts,
     read_supply_options,
 )
 
@@ -158,3 +160,29 @@ def test_read_supply_options_box_combo_frame(test_context: SrTestContext) -> Non
     assert equips[0] == '光能电池' and equips[1] == '幸运星' \
         and equips[2] == '轮滑鞋' and equips[4] == '以太钻头'
     assert equips[3] in ('折叠小刀', '折疊小刀')
+
+
+def test_read_invest_refresh_counts_rereads_cropped_when_digit_missed(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """整图识别漏掉计数末尾细长的数字(读成「剩余次数：」,没有数字)时,对同一块区域先裁剪再识别
+    补读一次,取读到的条数多的那次;整图识别读够了就不补(平时不多花时间)。"""
+    calls: list[bool] = []
+
+    def _stub(*, image, rect, color_range=None, crop_first=False):
+        calls.append(crop_first)
+        # 先裁剪再识别才读出末尾的数字;整图路径只有「剩余次数：」。
+        text = '剩余次数：1' if crop_first else '剩余次数：'
+        return [OcrMatchResult(c=1.0, x=701, y=966, w=137, h=33, data=text)]
+
+    monkeypatch.setattr(test_context.ocr_service, 'get_ocr_result_list', _stub)
+
+    assert [c for c, _x, _y in read_invest_refresh_counts(test_context, object(), 'env')] == [1]
+    assert calls == [False, True]
+
+    calls.clear()
+    monkeypatch.setattr(test_context.ocr_service, 'get_ocr_result_list',
+                        lambda **kw: calls.append(kw['crop_first'])
+                        or [OcrMatchResult(c=1.0, x=701, y=966, w=137, h=33, data='剩余次数：2')])
+
+    assert [c for c, _x, _y in read_invest_refresh_counts(test_context, object(), 'env')] == [2]
+    assert calls == [False]

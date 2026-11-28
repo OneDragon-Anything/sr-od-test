@@ -139,8 +139,8 @@ def _install_ocr_stub(monkeypatch: pytest.MonkeyPatch,
                       entries_by_frame: dict[int, list[tuple[str, int, int]]],
                       ) -> None:
     """按帧分流的 OCR 假件,挂 ``get_ocr_result_list`` 单点——入口门
-    (``find_area``)与 ``_read_options``/刷新计数的共同底层汇点,桩一处
-    两个消费面同源;缺省帧回空(识别恒 miss,失败形态干净)。"""
+    (``find_area``)与卡名读法(``read_invest_env_card_names``)/刷新计数的共同底层汇点,
+    桩一处两个消费面同源;缺省帧回空(识别恒 miss,失败形态干净)。"""
     def _stub(image, color_range=None, rect=None, crop_first=False,
               threshold=0, merge_line_distance=-1):
         out = []
@@ -179,8 +179,8 @@ def _make_shell(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         test_context, '货币战争-投资环境', '标识-投资环境')
     prep_cx, prep_cy = _area_center(test_context, '货币战争-备战', '标识-备战阶段')
     _install_ocr_stub(monkeypatch, test_context, {
-        # 投资环境帧:标题文本——门区内命中(过观察门);y 在卡名过滤带
-        # [NAME_CY_LO, NAME_CY_HI] 外且属剔除表 → ``_read_options`` 空候选
+        # 投资环境帧:标题文本——门区内命中(过观察门);标题不在「读区-环境名横带」里
+        # → 卡名读法(``read_invest_env_card_names``)一张都没读到
         # → act「空候选 OCR 读缺」fail(fail 点与现役申报一致)。
         id(frame_invest): [('投资环境', invest_cx, invest_cy)],
         # 备战帧:「备战阶段」——链尾文本锚命中 → 链尾 ok(归零场景的通路)。
