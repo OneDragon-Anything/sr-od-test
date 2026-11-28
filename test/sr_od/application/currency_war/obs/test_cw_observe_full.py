@@ -1,74 +1,463 @@
-"""observe_full heavy 装备域产物测试(坐标伴随域派生面)。
+"""货币战争备战画面「认一遍」的测试（``cw_observe_full``：轻段、``read_prep_frame``、拼给 agent 看的结果）。
 
-锁的设计约定(装备库存观察采集):
-- 同一次 read_equips_cached 产出派生双键:owned_equips 名单 + owned_equip_xy
-  坐标伴随域(名 → 格心坐标列表;同名多条 = 列表多元素,序 = 识别命中
-  序 = 发出面「同名按出现序游标消费」的出现序口径),零额外识别开销;
-- 资源未就绪(模板库/装备区 rect 缺失)→ owned_equip_xy 不置键
-  (消费面 .get() 得 None → 装配点零写保现值,宁缺勿造)。
+锁的设计约定（契约正文 = 各函数 docstring；并行段的线程规矩 = 模块 docstring）:
 
-识别层经 monkeypatch 打桩(被测对象 = 组装层派生逻辑,非识别本体)。
+- **读法只调一次、结果交回各处**：金币探针交给数字类读数（稳定门就不用干等）；后排格数在主线程算一次，
+  交给认角色那一段；穿戴装备的日志攒着、回到主线程才写；节点行和可读性标注各读一次。
+- **并行和顺着做的读数完全相同**：同一张帧两种跑法逐字段相同；商店关着的帧，读商店牌只走快路
+  （带整图文字识别结果的那个入口），不走二值化慢路。
+- **给 agent 看的结果**（``prep_extras_of``）：键集和字段说明一致；开商店画面省掉的键不出现；合成确认浮层
+  读不准时那个键不出现；羁绊计数用这一帧的上阵行现算；左侧面板两个商店状态都给。佩佩帧的全槽行、
+  特权箱帧的武装箱分型 = 迁移前识别器的期望值（离线实跑 + 人工核图）。
+- **装备栏双键**：名单和坐标从同一次识别派生；识别用的模板没加载 → None。
+
+真帧用例读链全真（模板匹配 / 文字识别都不打桩），按历史图跑（不睡、不截图、不落留证图），
+登记在慢速集。
 """
+from __future__ import annotations
 
-import types
+import dataclasses
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
-from sr_od.application.currency_war.obs import cw_observe_full
+import pytest
+
+from one_dragon.base.screen import screen_utils
+from one_dragon.base.screen.screen_utils import FindAreaResultEnum
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    BenchSlot,
+    BenchView,
+    Unit,
+)
+from sr_od.application.currency_war.obs import cw_observe_full as mod
+from sr_od.application.currency_war.obs.cw_back_layout import (
+    reset_layout_unknown_state,
+)
+from sr_od.application.currency_war.obs.cw_equipment import EquippedLog
+from sr_od.application.currency_war.obs.cw_observation import (
+    GameStateReadReceipt,
+    reset_phase_round_cache,
+)
+from sr_od.context.frame_source import offline_frame
+
+if TYPE_CHECKING:
+    import numpy as np
+    from test.conftest import SrTestContext
 
 
-def _stub_ready(monkeypatch, hits: list) -> None:
-    """识别层打桩:资源就绪分支(read_equips_cached 命中集可控)。"""
-    monkeypatch.setattr(cw_observe_full, 'ensure_portrait_templates',
-                        lambda ctx: None)
-    monkeypatch.setattr(cw_observe_full, 'read_game_state',
-                        lambda ctx, frame, screen_name: types.SimpleNamespace(
-                            gold=5))
-    monkeypatch.setattr(cw_observe_full, 'read_node_sequence',
-                        lambda ctx, frame: None)
-    monkeypatch.setattr(cw_observe_full, 'read_shop_cards',
-                        lambda ctx, frame: None)
-    monkeypatch.setattr(cw_observe_full, 'ensure_equip_sift_templates',
-                        lambda ctx: object())
-    monkeypatch.setattr(cw_observe_full, 'ensure_equip_tm_templates',
-                        lambda ctx: None)
-    monkeypatch.setattr(cw_observe_full, '_area_rect',
-                        lambda ctx, name, screen=None: types.SimpleNamespace(
-                            x1=1620, y1=90, x2=1918, y2=710))
-    monkeypatch.setattr(cw_observe_full, 'read_equips_cached',
-                        lambda ctx, frame, templates: hits)
+def _receipt(**kwargs) -> GameStateReadReceipt:
+    base = {'gold': 73, 'gold_readable': True, 'hp': 96, 'hp_readable': True, 'level': 7,
+                'plane': 2, 'round_num': 5, 'node_type': 'encounter', 'streak': 4,
+                'deploy_count': 8, 'deploy_cap': 8, 'xp_progress': (0, 52), 'levelup_cost': 4}
+    base.update(kwargs)
+    return GameStateReadReceipt(**base)
 
 
-def test_heavy_product_derives_xy_map(monkeypatch) -> None:
-    """heavy 产物含 owned_equip_xy:同名两件两坐标 + 异名单条目。"""
-    _stub_ready(monkeypatch, hits=[
-        ('量产型装甲', (1740, 210), 50),
-        ('量产型装甲', (1700, 300), 48),
-        ('折叠小刀', (1760, 400), 47),
-    ])
-    out = cw_observe_full.observe_full(None, frame=None, tier='heavy',
-                                       source='test')
-    assert out['owned_equips'] == ['量产型装甲', '量产型装甲', '折叠小刀']
-    assert out['owned_equip_xy'] == {
-        '量产型装甲': [(1740, 210), (1700, 300)],
-        '折叠小刀': [(1760, 400)],
+def _reading(**overrides) -> mod.PrepFrameReading:
+    """一张「满画面」的读数：前排 2 人、后排 2 人（含系统单位佩佩）、备战席 1 人 1 箱。"""
+    fields = {
+        'light': mod.PrepFrameLight(ores_raw=[('gray', SimpleNamespace(x=1316, y=284), 18)],
+                                 shop_open=False, event_overlay=None,
+                                 front_occupied=frozenset({1, 2}), back_occupied=frozenset({1, 2})),
+        'read_receipt': _receipt(),
+        'portraits_loaded': True,
+        'front_hits': [(1, Unit('绯英', star=2)), (2, Unit('星期日', star=2))],
+        'back_hits': [(1, Unit('火花', star=2)), (7, Unit('佩佩', star=1))],
+        'bench_hits': [(1, Unit('爻光', star=1))],
+        'bench_view': BenchView(slots=[BenchSlot(kind='unit', unit=Unit('爻光', star=1)),
+                                    BenchSlot(kind='supply_box', item='特权武装箱')]
+                             + [BenchSlot(kind='empty')] * 7),
+        'back_layout_slots': 7,
+        'owned_hits': [('和平手枪', (1740, 210), 50)],
+        'owned_equip_xy': {'和平手枪': [(1740, 210)]},
+        'occupied_equips': {('front', 1): ['随便骰子'], ('back', 1): ['掩体生成枪']},
+        'node_slots': [],
+        'substate': {'node_seq': True, 'shop_cards': False},
+        'bench_overflow': False,
+        'overflow_card': '',
+        'armory_boxes': [(8, SimpleNamespace(x=1312, y=912), '特权武装箱')],
+        'aura_slot': None,
+        'synthesis_overlay_state': mod.STATE_ABSENT,
+        'synthesis_overlay_reading': None,
+        'merge_effect': False,
+        'giftbox': (),
+        'gold_reread': False,
+        'rail_shop': {'present': True, 'cx': 400, 'cy': 372, 'open_cx': 539, 'open_cy': 357,
+                   'balance': 50, 'buyable': True},
+        'moon_game': {'present': True, 'cx': 441, 'cy': 224, 'level': (79, 80)},
+        'elation_banner': {'present': True, 'cx': 427, 'cy': 299},
     }
+    fields.update(overrides)
+    return mod.PrepFrameReading(**fields)
 
 
-def test_not_ready_branch_omits_xy_key(monkeypatch) -> None:
-    """资源未就绪(模板库未加载)→ 双键缺省:名单 None、xy 不置键。"""
-    monkeypatch.setattr(cw_observe_full, 'ensure_portrait_templates',
-                        lambda ctx: None)
-    monkeypatch.setattr(cw_observe_full, 'read_game_state',
-                        lambda ctx, frame, screen_name: types.SimpleNamespace(
-                            gold=5))
-    monkeypatch.setattr(cw_observe_full, 'read_node_sequence',
-                        lambda ctx, frame: None)
-    monkeypatch.setattr(cw_observe_full, 'read_shop_cards',
-                        lambda ctx, frame: None)
-    monkeypatch.setattr(cw_observe_full, 'ensure_equip_sift_templates',
-                        lambda ctx: None)
-    monkeypatch.setattr(cw_observe_full, 'ensure_equip_tm_templates',
-                        lambda ctx: None)
-    out = cw_observe_full.observe_full(None, frame=None, tier='heavy',
-                                       source='test')
-    assert out['owned_equips'] is None
-    assert 'owned_equip_xy' not in out
+# ===== read_prep_frame：读法只调一次、结果交回各处（识别全部打桩，只锁接线）=====
+
+class _Recorder:
+    """按名字记每次调用；返回值由 ``ret`` 给。"""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+
+    def stub(self, name: str, ret=None):
+        def fn(*args, **kwargs):
+            self.calls.append((name, args, kwargs))
+            return ret
+        return fn
+
+
+_LAYOUT = {'n': 7, 'prefix': '后排7槽', 'n_raw': 7, 'cv_n': 7, 'cap': 8, 'level': 7,
+           'formula_raw': 7, 'cv_readings': None, 'unknown': False, 'frozen': False,
+           'unknown_streak': 0}
+
+
+def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    """顺着做（并行关）跑一遍：每个读法只调一次，读数按约定交给后面的步骤——金币探针交给数字类读数、
+    后排格数交给认角色那一段、穿戴装备的日志攒着回主线程写、对局会话原样传给认角色。"""
+    rec = _Recorder()
+    probe = object()
+    receipt = _receipt()
+    layout, back_slots = dict(_LAYOUT), [(1, object()), (7, object())]
+    session = object()
+    monkeypatch.setattr(mod, 'start_gold_probe', rec.stub('probe', probe))
+    monkeypatch.setattr(mod, 'resolve_back_slots', rec.stub('resolve', layout))
+    monkeypatch.setattr(mod, 'read_game_state', rec.stub('game_state', receipt))
+    monkeypatch.setattr(mod, 'ensure_portrait_templates', rec.stub('portraits', {'t': object()}))
+    monkeypatch.setattr(mod, 'ensure_equip_tm_templates', rec.stub('equip_grays', {'g': object()}))
+    monkeypatch.setattr(mod, 'ensure_equip_sift_templates', rec.stub('equip_sift', {'s': object()}))
+    monkeypatch.setattr(mod, 'select_back_layout', lambda *_a, **_k: (7, '后排7槽'))
+    monkeypatch.setattr(mod, 'identify_bench_row', rec.stub('bench_row', [(1, Unit('爻光', star=1))]))
+    monkeypatch.setattr(mod, 'identify_deployed_row', lambda *_a, **_k: ([(1, Unit('绯英', star=1))], [(7, Unit('佩佩', star=1))], back_slots))
+    monkeypatch.setattr(mod, 'read_row_equipped', lambda *_a, **_k: _worn_rows(*_a, **_k))
+    monkeypatch.setattr(mod, 'read_ore_sights', rec.stub('ores', []))
+    monkeypatch.setattr(mod, '_row_occupied', rec.stub('occupied', frozenset({1})))
+    monkeypatch.setattr(mod, 'read_armory_boxes', rec.stub('boxes', []))
+    flushed: list = []
+    monkeypatch.setattr(mod, 'write_equipped_logs', lambda logs: flushed.append(logs))
+    monkeypatch.setattr(mod, 'after_bench_row_read', rec.stub('after_bench', BenchView()))
+    monkeypatch.setattr(mod, 'after_deployed_row_read', rec.stub('after_deployed'))
+    monkeypatch.setattr(mod, 'is_merge_effect_window', lambda _s: False)
+    monkeypatch.setattr(mod, 'read_front_aura_slot', rec.stub('aura', 3))
+    monkeypatch.setattr(mod, 'read_synthesis_overlay', rec.stub('synthesis', SimpleNamespace(state=mod.STATE_ABSENT)))
+    monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=0, y1=0, x2=10, y2=10))
+    monkeypatch.setattr(mod, 'read_node_sequence', rec.stub('node', [{'idx': 0}]))
+    monkeypatch.setattr(mod, 'find_giftbox_sight', lambda *_a: (3,))
+    owned_hits = [('和平手枪', (1740, 210), 50), ('和平手枪', (1700, 300), 48)]
+    monkeypatch.setattr(mod, 'read_equips_cached', rec.stub('owned', owned_hits))
+    monkeypatch.setattr(mod, 'read_rail_shop', rec.stub('rail', {'present': False}))
+    monkeypatch.setattr(mod, 'read_moon_game', rec.stub('moon', None))
+    monkeypatch.setattr(mod, 'read_elation_banner', rec.stub('elation', {'present': True}))
+    ctx = SimpleNamespace(template_loader=SimpleNamespace(
+        get_template=lambda *_a, **_k: object()))
+    frame = object()
+    light = mod.PrepFrameLight(shop_open=False, event_overlay=None)
+    asked: list[tuple[str, str]] = []
+
+    def find_area(_screen, screen_name: str, area_name: str) -> bool:
+        asked.append((screen_name, area_name))
+        return False
+
+    reading = mod.read_prep_frame(ctx, frame, session=session, find_area=find_area,
+                                  light=light, parallel=False)
+
+    names = [c[0] for c in rec.calls]
+    for once in ('probe', 'resolve', 'game_state', 'portraits', 'equip_grays', 'equip_sift',
+                 'bench_row', 'ores', 'boxes', 'after_bench', 'after_deployed', 'aura',
+                 'synthesis', 'node', 'owned', 'rail', 'moon', 'elation'):
+        assert names.count(once) == 1, once
+    assert names.count('occupied') == 2, '前后排占用各读一次（轻段没读）'
+    game_state = next(c for c in rec.calls if c[0] == 'game_state')
+    assert game_state[2]['gold_probe'] is probe, '金币探针要交给数字类读数'
+    assert game_state[2]['screen_name'] == '货币战争-备战'
+    after_deployed = next(c for c in rec.calls if c[0] == 'after_deployed')
+    assert after_deployed[1][3] is layout, '认完以后的处理用的是第 2 步算的那份后排格数'
+    assert after_deployed[1][4] == [(7, Unit('佩佩', star=1))] and after_deployed[1][5] is back_slots
+    bench_row = next(c for c in rec.calls if c[0] == 'bench_row')
+    assert bench_row[2] == {'session': session}, '对局会话原样传给认角色'
+    assert len(flushed) == 1, '穿戴装备的日志攒着，回到主线程写一次'
+    assert [r.shot_name for r in flushed[0]] == ['前排-1', '后排7槽-1'], '日志按排的顺序攒（前排先）'
+    assert names.index('after_bench') > names.index('boxes'), '认完以后的处理在并行段收完以后'
+    assert reading.read_receipt is receipt
+    assert reading.back_layout_slots == 7
+    # 右侧装备栏:名单和坐标是同一次识别的读数(同名两件按识别命中序);刷新原语用的
+    # read_owned_equips_dual_key 走的是同一份派生(见下面「装备栏双键」的用例)。
+    assert reading.owned_hits == owned_hits
+    assert reading.owned_equip_xy == {'和平手枪': [(1740, 210), (1700, 300)]}
+    assert reading.substate == {'node_seq': True, 'shop_cards': False}
+    assert reading.light.front_occupied == frozenset({1}) and reading.light.back_occupied == frozenset({1})
+    assert reading.aura_slot == 3 and reading.synthesis_overlay_state == mod.STATE_ABSENT
+    assert reading.giftbox == (3,)
+    assert asked == [('货币战争-备战', '告警-备战席已满')], '重段只用 find_area 找备战席已满横幅'
+
+
+def _worn_rows(_ctx, _frame, _grays, prefix: str, _count, *, deferred_logs: list, **_k) -> dict:
+    """穿戴装备读法的桩：前排 1 号位一件，日志里攒一条记录。"""
+    deferred_logs.append(EquippedLog(crop=None, shot_name=f'{prefix}-1', fields={}))
+    return {1: ['随便骰子']}
+
+
+def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    """后排格数没认出来（两段都没给前缀）：认角色只认前排，后排不采集穿戴装备。"""
+    monkeypatch.setattr(mod, 'start_gold_probe', lambda *_a: None)
+    monkeypatch.setattr(mod, 'resolve_back_slots', lambda *_a, **_k: {**_LAYOUT, 'n': None, 'prefix': '', 'unknown': True})
+    monkeypatch.setattr(mod, 'read_game_state', lambda *_a, **_k: _receipt())
+    monkeypatch.setattr(mod, 'ensure_portrait_templates', lambda _ctx: {'t': object()})
+    monkeypatch.setattr(mod, 'ensure_equip_tm_templates', lambda _ctx: {'g': object()})
+    monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: {'s': object()})
+    monkeypatch.setattr(mod, 'select_back_layout', lambda *_a, **_k: (None, ''))
+    monkeypatch.setattr(mod, 'identify_bench_row', lambda *_a, **_k: [])
+    monkeypatch.setattr(mod, 'identify_deployed_row', lambda *_a, **_k: ([(2, Unit('万敌', star=1))], [], None))
+    worn: list = []
+    monkeypatch.setattr(mod, 'read_row_equipped', lambda _ctx, _frame, _grays, prefix, _n, **_k: worn.append(prefix) or {})
+    monkeypatch.setattr(mod, 'read_ore_sights', lambda *_a: [])
+    monkeypatch.setattr(mod, '_row_occupied', lambda *_a: frozenset())
+    monkeypatch.setattr(mod, 'read_armory_boxes', lambda *_a: [])
+    monkeypatch.setattr(mod, 'write_equipped_logs', lambda _logs: None)
+    monkeypatch.setattr(mod, 'after_bench_row_read', lambda *_a, **_k: None)
+    monkeypatch.setattr(mod, 'after_deployed_row_read', lambda *_a, **_k: None)
+    monkeypatch.setattr(mod, 'is_merge_effect_window', lambda _s: False)
+    monkeypatch.setattr(mod, 'read_front_aura_slot', lambda *_a: None)
+    monkeypatch.setattr(mod, '_read_synthesis_overlay', lambda *_a: (None, None))
+    monkeypatch.setattr(mod, '_read_overflow_card', lambda *_a: '')
+    monkeypatch.setattr(mod, 'read_node_sequence', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_owned_equips_hits', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_rail_shop', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_moon_game', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_elation_banner', lambda *_a: None)
+    ctx = SimpleNamespace()
+
+    reading = mod.read_prep_frame(ctx, object(), session=None, find_area=lambda *_a: False,
+                                  light=mod.PrepFrameLight(), parallel=False)
+
+    assert reading.front_hits == [(2, Unit('万敌', star=1))] and reading.back_hits == []
+    assert reading.back_layout_slots is None and worn == ['前排']
+    assert reading.substate == {'node_seq': False, 'shop_cards': False}
+
+
+# ===== 合成确认浮层 =====
+
+@pytest.mark.parametrize('is_present', [True, False], ids=['浮层帧', '干净帧'])
+def test_synthesis_overlay_read_on_frame(test_context: SrTestContext, is_present: bool) -> None:
+    """浮层帧读出状态在场和读数（两件原料 + 产物预览 + 两个按钮的点击坐标）；干净帧 = 不在场、没有读数。"""
+    equip_grays = mod.ensure_equip_tm_templates(test_context)
+    if equip_grays is None:
+        pytest.skip('装备模板未归档')
+    screen_dir, state = (('货币战争-备战-合成确认', '合成确认浮层') if is_present
+                         else ('货币战争-备战', 'deployed_2star'))
+    if not test_context.has_screen(screen_dir, state):
+        pytest.skip(f'存档截图缺失：screens/{screen_dir}/{state}')
+    frame = test_context.load_screen(screen_dir, state)
+
+    state_out, reading = mod._read_synthesis_overlay(test_context, frame, equip_grays, False)
+
+    assert state_out == (mod.STATE_PRESENT if is_present else mod.STATE_ABSENT)
+    if not is_present:
+        assert reading is None
+        return
+    assert set(reading) == {'ok_xy', 'cancel_xy', 'panel_rect', 'inputs', 'product'}
+    assert len(reading['inputs']) == 2 and set(reading['product']) == {'name', 'conf', 'cx', 'cy'}
+
+
+def test_synthesis_overlay_not_read_when_shop_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    """商店开着时不读合成确认浮层（右侧装备栏被面板挡着）：识别函数没被调，状态给空。"""
+    calls: list = []
+    monkeypatch.setattr(mod, 'read_synthesis_overlay', lambda *_a, **_k: calls.append(1))
+
+    assert mod._read_synthesis_overlay(SimpleNamespace(), object(), {'g': object()}, True) == (None, None)
+    assert calls == []
+
+
+@pytest.mark.parametrize('state', ['unpaired', 'ambiguous', 'raise'], ids=['配不成对', '有歧义', '入参缺失'])
+def test_unreadable_synthesis_overlay_gives_nothing(
+        monkeypatch: pytest.MonkeyPatch, state: str) -> None:
+    """读不准的浮层：状态给空（不是「不在场」），拼结果时这个键不出现；读数不编。"""
+    def fake(*_a, **_k):
+        if state == 'raise':
+            raise RuntimeError('按钮模板缺失')
+        return SimpleNamespace(state=state, reading=None, candidates_detail=lambda: 'x')
+
+    monkeypatch.setattr(mod, 'read_synthesis_overlay', fake)
+    monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: object())
+    ctx = SimpleNamespace(template_loader=SimpleNamespace(get_template=lambda *_a, **_k: object()))
+
+    assert mod._read_synthesis_overlay(ctx, object(), {'g': object()}, False) == (None, None)
+    data = mod.prep_extras_of(_reading(synthesis_overlay_state=None), full_read=True)
+    assert 'synthesis_overlay' not in data
+
+
+# ===== 拼给 agent 看的结果 =====
+
+def test_extras_keys_match_doc_and_follow_shop_state() -> None:
+    """备战画面（商店关着）的键集 = 字段说明；开商店画面省掉被面板挡住的键；左侧面板两个状态都给；
+    标量取自数字类读数的回执（读不到的连胜连败给 0，血量读不到给 None）。"""
+    full = mod.prep_extras_of(_reading(), full_read=True)
+    assert set(full) == set(mod.PREP_EXTRAS_DOC)
+    assert full['front_line'] == [
+        {'kind': 'unit', 'slot': 1, 'unit': {'char_id': '绯英', 'star': 2, 'equips': ['随便骰子'], 'uid': None}},
+        {'kind': 'unit', 'slot': 2, 'unit': {'char_id': '星期日', 'star': 2, 'equips': [], 'uid': None}},
+        {'kind': 'empty', 'slot': 3, 'unit': None}, {'kind': 'empty', 'slot': 4, 'unit': None}]
+    assert [e['slot'] for e in full['back_line']] == list(range(1, 8))
+    assert full['back_line'][6]['unit']['char_id'] == '佩佩' and full['back_line'][0]['unit']['equips'] == ['掩体生成枪']
+    assert full['owned_equips'] == [{'name': '和平手枪', 'category': full['owned_equips'][0]['category'],
+                                     'cx': 1740, 'cy': 210, 'inliers': 50}]
+    assert full['armory_boxes'] == [{'slot': 8, 'name': '特权武装箱', 'cx': 1312, 'cy': 912}]
+    assert full['reward_ores'] == [{'color': 'gray', 'cx': 1316, 'cy': 284, 'r': 18}]
+    assert full['bench']['slots'][1] == {'kind': 'supply_box', 'unit': None, 'item': '特权武装箱'}
+    assert (full['gold'], full['phase'], full['hp'], full['streak'], full['deploy_count'], full['deploy_cap']) \
+        == (73, (2, 5), 96, 4, 8, 8)
+    assert full['team_size_over_cap'] is False and full['xp_progress'] == (0, 52)
+
+    shop = mod.prep_extras_of(_reading(), full_read=False)
+    assert set(shop) == set(mod.PREP_EXTRAS_DOC) - {
+        'front_line', 'back_line', 'board', 'deploy_count', 'deploy_cap', 'team_size_over_cap',
+        'hp', 'reward_ores', 'owned_equips', 'aura_slot', 'synthesis_overlay'}
+    assert shop['rail_shop'] == full['rail_shop'] and shop['moon_game'] == full['moon_game']
+    assert shop['elation_banner'] == full['elation_banner']
+
+    unreadable = mod.prep_extras_of(_reading(read_receipt=_receipt(streak=0, hp=None, hp_readable=False,
+                                                                   deploy_count=9)),
+                                    full_read=True)
+    assert unreadable['streak'] == 0 and unreadable['hp'] is None
+    assert unreadable['team_size_over_cap'] is True
+
+
+@pytest.mark.parametrize('portraits_loaded', [True, False], ids=['认了角色', '头像模板没加载'])
+def test_extras_board_follows_whether_rows_were_read(portraits_loaded: bool) -> None:
+    """羁绊计数 = 这一帧上阵行（前排 + 后排）现算；前排空、后排有时照常算。没认角色（头像模板没加载）
+    时计数和两排都是 None——和「前排读出来是空的」区分开。"""
+    reading = _reading(
+        portraits_loaded=portraits_loaded,
+        front_hits=[], back_hits=[(1, Unit('托帕&账账', star=3))])
+    data = mod.prep_extras_of(reading, full_read=True)
+    if portraits_loaded:
+        assert data['board'] == {'千星商会': 1, '追击': 1}
+        assert all(e['kind'] == 'empty' for e in data['front_line'])
+    else:
+        assert data['board'] is None and data['front_line'] is None and data['back_line'] is None
+
+
+def test_extras_shop_open_keys_come_from_receipt() -> None:
+    """开商店画面多给的三个键取自数字类读数的回执：商店牌定长 5、概率条键是字符串、免费次数按按钮态。"""
+    slots = [SimpleNamespace(kind='empty', card=None) for _ in range(5)]
+    btn = SimpleNamespace(free=False, free_remaining=None)
+    reading = _reading(light=mod.PrepFrameLight(shop_open=True),
+                       read_receipt=_receipt(shop=slots, refresh_probs={1: 30.0, 2: 4.0}, refresh_btn=btn))
+    extra = mod.shop_open_extras_of(reading)
+    assert extra['shop_cards'] == [{'kind': 'empty', 'card': None}] * 5
+    assert extra['refresh_probs'] == {'1': 30.0, '2': 4.0}
+    assert extra['refresh_free_count'] == 0
+    assert set(mod.SHOP_OPEN_EXTRAS_DOC) == set(extra)
+    assert mod.shop_open_extras_of(_reading())['shop_cards'] is None, '商店关着读不到牌'
+
+
+# ===== 装备栏双键（MCP 直调刷新原语的消费面）=====
+
+def test_owned_dual_key_derived_from_one_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一次 read_equips_cached 派生双键：名单 + 坐标（同名两件两坐标，序 = 识别命中序）。"""
+    monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: object())
+    monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=1620, y1=90, x2=1918, y2=710))
+    reads: list = []
+
+    def fake_read(_ctx, _frame, _templates):
+        reads.append(1)
+        return [('量产型装甲', (1740, 210), 50), ('量产型装甲', (1700, 300), 48), ('折叠小刀', (1760, 400), 47)]
+
+    monkeypatch.setattr(mod, 'read_equips_cached', fake_read)
+    names, xy = mod.read_owned_equips_dual_key(None, object())
+    assert names == ['量产型装甲', '量产型装甲', '折叠小刀']
+    assert xy == {'量产型装甲': [(1740, 210), (1700, 300)], '折叠小刀': [(1760, 400)]}
+    assert reads == [1]
+
+
+@pytest.mark.parametrize('sift_ready', [True, False], ids=['画面档缺装备区', '模板库未加载'])
+def test_owned_not_ready_gives_none(monkeypatch: pytest.MonkeyPatch, sift_ready: bool) -> None:
+    """识别用的资源没就绪 → None（消费方按「不写保现值」处理），不读。"""
+    monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: object() if sift_ready else None)
+    monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: None)
+    calls: list = []
+    monkeypatch.setattr(mod, 'read_equips_cached', lambda *_a: calls.append(1))
+
+    assert mod.read_owned_equips_dual_key(None, object()) is None
+    assert calls == []
+
+
+# ===== 真帧：并行和顺着做相同；迁移前识别器的期望值 =====
+
+#: 两张真帧：佩佩帧（2-2、上限 7，后排 7 格 + 系统单位 + 满备战席）、特权箱帧（武装箱 + 奖励晶矿）。
+_REAL_FRAMES: tuple[str, ...] = ('后排7槽-佩佩', 'bench_priv_box_slot8')
+
+
+def _load_frame(test_context: SrTestContext, name: str) -> np.ndarray:
+    if not test_context.has_screen('货币战争-备战', name):
+        pytest.skip(f'存档截图缺失：screens/货币战争-备战/{name}.webp')
+    return test_context.load_screen('货币战争-备战', name)
+
+
+def _plain(obj):
+    """读数转成能逐项比的形态：dataclass → dict，坐标点 → [x, y]（坐标点对象按身份比，两次读的不相等）。"""
+    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        return _plain(dataclasses.asdict(obj))
+    if isinstance(obj, dict):
+        return {str(k): _plain(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple, set, frozenset)):
+        return [_plain(v) for v in obj]
+    if hasattr(obj, 'x') and hasattr(obj, 'y') and not hasattr(obj, '__len__'):
+        return [int(obj.x), int(obj.y)]
+    return obj
+
+
+@pytest.mark.parametrize('name', _REAL_FRAMES, ids=['pepe', 'priv_box'])
+def test_read_prep_frame_parallel_equals_serial(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """同一张帧，并行段开着和关着各读一遍，读数逐字段相同；商店关着的帧读商店牌只走快路。
+    顺带锁两张帧给 agent 的结果：佩佩帧两排全槽显式数组，特权箱帧武装箱分型。"""
+    import sr_od.application.currency_war.obs.cw_observation as obs_mod
+
+    shop_calls: list = []
+    real_shop = obs_mod.read_shop_cards
+
+    def spy_shop(*args, **kwargs):
+        shop_calls.append(kwargs.get('full_ocr', '〈没传〉'))
+        return real_shop(*args, **kwargs)
+
+    monkeypatch.setattr(obs_mod, 'read_shop_cards', spy_shop)
+    frame = _load_frame(test_context, name)
+
+    def find_area(screen, screen_name: str, area_name: str) -> bool:
+        """按画面档直查（画面观察器给底层函数的就是这一种）。"""
+        return screen_utils.find_area(test_context, screen, screen_name, area_name,
+                                      crop_first=False) == FindAreaResultEnum.TRUE
+
+    light = mod.read_prep_frame_light(test_context, frame, find_area, marks=False)
+
+    def read(parallel: bool) -> mod.PrepFrameReading:
+        # 位面轮次的倒退保护、后排格数的未知计数是跨帧状态：两种跑法各从干净状态起。
+        # 标成历史图：读数里的双帧门不睡、不截图，留证图不落盘（测试不往项目目录写文件）。
+        reset_phase_round_cache()
+        reset_layout_unknown_state()
+        with offline_frame():
+            return mod.read_prep_frame(test_context, frame, session=None, find_area=find_area,
+                                       light=light, parallel=parallel)
+
+    serial = read(False)
+    parallel = read(True)
+
+    assert _plain(parallel) == _plain(serial)
+    assert parallel.light.shop_open is False
+    assert shop_calls and all(c not in ('〈没传〉', None) for c in shop_calls), '商店关着也只走带整图文字识别结果的快路'
+    assert parallel.light.ores_raw is not None and parallel.light.front_occupied is not None
+
+    data = mod.prep_extras_of(parallel, full_read=True)
+    if name == '后排7槽-佩佩':
+        fl, bl = data['front_line'], data['back_line']
+        assert [e['slot'] for e in fl] == [1, 2, 3, 4]
+        assert [(e['kind'], e['unit']['char_id']) for e in fl[:3]] == [
+            ('unit', '绯英'), ('unit', '星期日'), ('unit', '开拓者')]
+        assert fl[3] == {'kind': 'empty', 'slot': 4, 'unit': None}
+        assert [e['slot'] for e in bl] == [1, 2, 3, 4, 5, 6, 7]
+        assert [(e['kind'], e['unit']['char_id']) for e in bl[:3]] == [
+            ('unit', '火花'), ('unit', '真珠'), ('unit', '瓦尔特')]
+        assert all(e['kind'] == 'empty' and e['unit'] is None for e in bl[3:6])
+        assert bl[6]['kind'] == 'unit' and bl[6]['unit']['char_id'] == '佩佩'
+    else:
+        assert data['armory_boxes'] == [{'slot': 8, 'name': '特权武装箱', 'cx': 1312, 'cy': 912}]

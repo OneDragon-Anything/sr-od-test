@@ -117,12 +117,22 @@ def _seed_regular_gs(gs: GameState) -> None:
 
 
 def _stub_heavy_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
-    """heavy 识别核打桩(observe_full 回执 = {} → 各识别域按失读分支走);
+    """认一遍打桩(回一份什么都没认出来的读数 → 各识别域按失读分支走);轻段照真读。
     识别 MISS 采集口径一并 no-op(识别链有专测,本剧本只断言编排序与帧归属)。"""
     from sr_od.application.currency_war.kernel import cw_observe
     from sr_od.application.currency_war.obs import cw_observe_full
-    monkeypatch.setattr(cw_observe_full, 'observe_full',
-                        lambda *a, **k: {})
+    from sr_od.application.currency_war.obs.cw_observation import (
+        GameStateReadReceipt,
+    )
+    _real_light = cw_observe_full.read_prep_frame_light
+    # 认一遍被打桩后没人补读晶矿和占用,轻段得带着标记自己读。
+    monkeypatch.setattr(cw_observe_full, 'read_prep_frame_light',
+                        lambda ctx, screen, find_area, *, marks=True:
+                        _real_light(ctx, screen, find_area, marks=True))
+    monkeypatch.setattr(
+        cw_observe_full, 'read_prep_frame',
+        lambda ctx, screen, **kwargs: cw_observe_full.PrepFrameReading(
+            light=kwargs['light'], read_receipt=GameStateReadReceipt()))
     monkeypatch.setattr(cw_observe, 'cw_shot', lambda image, name: None)
     monkeypatch.setattr(cw_observe, 'cw_shot_unique',
                         lambda image, label: None)

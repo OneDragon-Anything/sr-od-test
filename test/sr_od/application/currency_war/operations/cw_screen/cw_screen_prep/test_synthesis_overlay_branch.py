@@ -251,11 +251,22 @@ def _seed_stale_reading(gs: GameState) -> None:
 
 
 def _stub_heavy_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
-    """heavy 识别核打桩(observe_full 回执 = {}),并把识别链的截图落盘面收成 no-op
-    (识别 MISS / 异常采集会写真实 .debug 目录)。"""
+    """认一遍打桩(回一份什么都没认出来的读数),轻段照真读;并把识别链的截图落盘面收成
+    no-op(识别 MISS / 异常采集会写真实 .debug 目录)。"""
     from sr_od.application.currency_war.kernel import cw_observe
     from sr_od.application.currency_war.obs import cw_observe_full
-    monkeypatch.setattr(cw_observe_full, 'observe_full', lambda *a, **k: {})
+    from sr_od.application.currency_war.obs.cw_observation import (
+        GameStateReadReceipt,
+    )
+    _real_light = cw_observe_full.read_prep_frame_light
+    # 认一遍被打桩后没人补读晶矿和占用,轻段得带着标记自己读。
+    monkeypatch.setattr(cw_observe_full, 'read_prep_frame_light',
+                        lambda ctx, screen, find_area, *, marks=True:
+                        _real_light(ctx, screen, find_area, marks=True))
+    monkeypatch.setattr(
+        cw_observe_full, 'read_prep_frame',
+        lambda ctx, screen, **kwargs: cw_observe_full.PrepFrameReading(
+            light=kwargs['light'], read_receipt=GameStateReadReceipt()))
     monkeypatch.setattr(cw_observe, 'cw_shot', lambda image, name: None)
     monkeypatch.setattr(cw_observe, 'cw_shot_unique', lambda image, label: None)
 

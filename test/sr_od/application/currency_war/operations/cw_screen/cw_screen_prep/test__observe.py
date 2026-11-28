@@ -13,8 +13,8 @@
   开件动作——同 harness 不同前置得到不同结局,证明主场景断言对「清槽缺失」
   敏感。
 
-harness = FixtureController 真建档帧 + ``observe_full`` 打桩回全空
-``bench_view``(打桩先例 = test_prep_special_flow._stub_heavy_recognition;
+harness = FixtureController 真建档帧 + 认一遍(``cw_observe_full.read_prep_frame``)
+打桩回全空 ``bench_view``(打桩先例 = test_prep_special_flow._stub_heavy_recognition;
 ``cw_shot``/``cw_shot_unique`` 同先例重定向 no-op——识别 MISS/异常采集会写
 真实 .debug,测试零真实副作用);``CwScreenPrep(test_context)._observe(
 heavy=True, screen=帧)`` 真跑写端门。
@@ -51,6 +51,7 @@ from sr_od.application.currency_war.kernel.cw_vocab import (
 )
 from sr_od.application.currency_war.obs import cw_observe_full
 from sr_od.application.currency_war.obs.cw_observation import (
+    GameStateReadReceipt,
     reset_phase_round_cache,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_prep import (
@@ -58,7 +59,7 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_prep import (
 )
 from sr_od.application.currency_war.strategies.impl.mandate_v1 import entry
 
-#: 常规备战帧存档(写端门只需一帧稳定画面;heavy 识别核 observe_full 已打桩)。
+#: 常规备战帧存档(写端门只需一帧稳定画面;认一遍已打桩)。
 _PREP_FRAME: tuple[str, str] = ('货币战争-备战', 'deployed_p1r9')
 _OBS_SIG = ChannelSig(family='obs', actor='CwScreenPrep',
                       screen='货币战争-备战', mode='read')
@@ -84,14 +85,20 @@ def _tome_only_view() -> BenchView:
 
 
 def _stub_heavy_all_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-    """heavy 识别核打桩:observe_full 回执 = 全空 bench_view(deployed 失读
-    None,其余键缺 = 各识别域按失读分支走);截图族重定向 no-op;晶矿简易
-    装备池按先例补非空(report_spheres_observed 真实链可完成)。"""
+    """认一遍打桩:备战席 = 全空视图,上阵两排没认出来,其余读数都没有(各识别域按
+    失读分支走);轻段照真读(晶矿、前后排占用、商店开没开、事件浮层);截图族重定向
+    no-op;晶矿简易装备池按先例补非空(report_spheres_observed 真实链可完成)。"""
+    _real_light = cw_observe_full.read_prep_frame_light
+    # 认一遍被打桩后没人补读晶矿和占用,轻段得带着标记自己读。
+    monkeypatch.setattr(cw_observe_full, 'read_prep_frame_light',
+                        lambda ctx, screen, find_area, *, marks=True:
+                        _real_light(ctx, screen, find_area, marks=True))
     monkeypatch.setattr(
-        cw_observe_full, 'observe_full',
-        lambda *a, **k: {'bench_view': BenchView(
-            slots=[BenchSlot(kind='empty')] * 9, capacity=9),
-            'deployed_rows': None, 'read_receipt': None})
+        cw_observe_full, 'read_prep_frame',
+        lambda ctx, screen, **kwargs: cw_observe_full.PrepFrameReading(
+            light=kwargs['light'], read_receipt=GameStateReadReceipt(),
+            bench_view=BenchView(slots=[BenchSlot(kind='empty')] * 9,
+                                 capacity=9)))
     monkeypatch.setattr(cw_observe, 'cw_shot', lambda image, name: None)
     monkeypatch.setattr(cw_observe, 'cw_shot_unique',
                         lambda image, label: None)

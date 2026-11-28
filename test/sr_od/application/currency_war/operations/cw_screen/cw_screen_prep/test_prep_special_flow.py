@@ -267,13 +267,13 @@ def _spy_front_segments(monkeypatch: pytest.MonkeyPatch,
 
 
 def _stub_heavy_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
-    """heavy 识别核打桩(observe_full 回执 = {} → 各识别域按失读分支走)。
+    """认一遍打桩(回一份什么都没认出来的读数 → 各识别域按失读分支走);轻段照真读。
 
     断言面 = 观察 node 编排序与特殊流程分流,heavy 识别本体(身份/星级/
     装备 SIFT)有专测(test_cw_observe_full 同款打桩边界);打桩同时收窄
     识别链的截图落盘面(cw_shot 族重定向 no-op——识别 MISS/异常采集会写
     真实 .debug 目录,测试零真实副作用红线)。打桩点 = 调用时点解析源
-    (cw_screen_prep_observer 函数级 import + cw_observe 模块全局)。
+    (cw_screen_prep_observer 经 cw_observe_full 模块属性调 + cw_observe 模块全局)。
 
     另:晶矿简易装备池按设计意图补非空(T-3 报告申报的生产缺陷:
     cw_ore_reward._SIMPLE_EQUIP_POOL 过滤 ``category == '简易'`` 而注册表
@@ -282,8 +282,18 @@ def _stub_heavy_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
     可完成)。"""
     from sr_od.application.currency_war.kernel import cw_observe, cw_ore_reward
     from sr_od.application.currency_war.obs import cw_observe_full
-    monkeypatch.setattr(cw_observe_full, 'observe_full',
-                        lambda *a, **k: {})
+    from sr_od.application.currency_war.obs.cw_observation import (
+        GameStateReadReceipt,
+    )
+    _real_light = cw_observe_full.read_prep_frame_light
+    # 认一遍被打桩后没人补读晶矿和占用,轻段得带着标记自己读。
+    monkeypatch.setattr(cw_observe_full, 'read_prep_frame_light',
+                        lambda ctx, screen, find_area, *, marks=True:
+                        _real_light(ctx, screen, find_area, marks=True))
+    monkeypatch.setattr(
+        cw_observe_full, 'read_prep_frame',
+        lambda ctx, screen, **kwargs: cw_observe_full.PrepFrameReading(
+            light=kwargs['light'], read_receipt=GameStateReadReceipt()))
     monkeypatch.setattr(cw_observe, 'cw_shot', lambda image, name: None)
     monkeypatch.setattr(cw_observe, 'cw_shot_unique',
                         lambda image, label: None)

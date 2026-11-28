@@ -2,9 +2,6 @@
 
 锁的设计约定(被测单一源 = cw_equip_inventory_refresh + 共享读函数):
 
-- **单一源回归**:原语消费的 ``read_owned_equips_dual_key`` 与
-  observe_full heavy 产物同帧逐键一致(双键派生禁第二份,出现序口径
-  单一源——识别层打桩,被测对象 = 派生与组装一致性,非识别本体);
 - 读数可信性判定(走真识别,不桩):合成确认浮层在场帧、角色详情面板帧、商店面板
   展开帧 → 拒写 round_fail(浮层期 owned_equips 把预览框误读为已入库的毒化防线;
   面板盖装备栏、商店开着时不识别右侧装备),状态带「未执行:读数不可信」与原因;
@@ -30,7 +27,6 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     game_state_of,
 )
-from sr_od.application.currency_war.obs import cw_observe_full
 from sr_od.application.currency_war.operations.tools import cw_equip_inventory_refresh
 from sr_od.application.currency_war.operations.tools.cw_equip_inventory_refresh import (
     CwEquipInventoryRefresh,
@@ -81,36 +77,6 @@ def _stub_dual_ready(monkeypatch, hits=None) -> None:
     monkeypatch.setattr(cw_equip_inventory_refresh,
                         'read_owned_equips_dual_key',
                         lambda ctx, frame: (names, xy))
-
-
-def test_dual_key_single_source_consistency(monkeypatch) -> None:
-    """单一源回归:共享读函数产物与 observe_full heavy 产物同帧逐键一致
-    (识别层同桩下两消费方派生逐键相等,禁第二份双键派生)。"""
-    monkeypatch.setattr(cw_observe_full, 'ensure_portrait_templates',
-                        lambda ctx: None)
-    monkeypatch.setattr(cw_observe_full, 'read_game_state',
-                        lambda ctx, frame, screen_name: types.SimpleNamespace(
-                            gold=5))
-    monkeypatch.setattr(cw_observe_full, 'read_node_sequence',
-                        lambda ctx, frame: None)
-    monkeypatch.setattr(cw_observe_full, 'read_shop_cards',
-                        lambda ctx, frame: None)
-    monkeypatch.setattr(cw_observe_full, 'ensure_equip_sift_templates',
-                        lambda ctx: object())
-    monkeypatch.setattr(cw_observe_full, 'ensure_equip_tm_templates',
-                        lambda ctx: None)
-    monkeypatch.setattr(cw_observe_full, '_area_rect',
-                        lambda ctx, name, screen=None: types.SimpleNamespace(
-                            x1=1620, y1=90, x2=1918, y2=710))
-    monkeypatch.setattr(cw_observe_full, 'read_equips_cached',
-                        lambda ctx, frame, templates: _STUB_HITS)
-    dual = cw_observe_full.read_owned_equips_dual_key(None, frame=None)
-    assert dual is not None
-    names, xy = dual
-    out = cw_observe_full.observe_full(None, frame=None, tier='heavy',
-                                       source='test')
-    assert names == _STUB_NAMES == out['owned_equips']
-    assert xy == _STUB_XY == out['owned_equip_xy']
 
 
 @pytest.mark.parametrize(
