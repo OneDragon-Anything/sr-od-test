@@ -13,6 +13,10 @@
 词缀禁用态读数(``read_affixes_with_pos`` 禁用过滤)用归档帧端到端锁:
 词缀章叠红斜杠 = 被吸星魔王禁用,读数不报;红底徽章(侵蚀·系负面词缀)
 是红底态常态渲染,不得被禁用判别误杀。
+
+词缀名前面的图标字符要去掉:文字识别把词缀左边的图标认成符号或数字粘在名字前面
+(「1忽快忽慢」「￥灼热轰炸」),带数字的还会被筛整条丢掉。期望写游戏里的真名,逐字比——
+名字干不干净是读法自己的约定,不靠相似度放宽。
 """
 from __future__ import annotations
 
@@ -20,11 +24,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from one_dragon.utils.str_utils import find_by_lcs
 from sr_od.application.currency_war.obs.cw_briefing_obs import (
     clean_boss_names_by_lcs,
     is_disabled_affix_box,
     read_affixes_with_pos,
+    read_briefing_frame,
     read_oddity_partner_name,
+)
+from sr_od.application.currency_war.operations.cw_screen.cw_screen_briefing_observer import (
+    BRIEFING_EXTRAS_DOC,
+    briefing_extras_of,
 )
 
 if TYPE_CHECKING:
@@ -61,20 +71,24 @@ def test_read_oddity_partner_name_from_archive(test_context: SrTestContext) -> N
     assert read_oddity_partner_name(test_context, frame) == '周天鸽'
 
 
-def test_briefing_extras_contain_oddity_partner_name(test_context: SrTestContext) -> None:
-    """简报识别器 extras 含 ``oddity_partner_name`` 且归档帧读出「周天鸽」;
-    extras_doc 有该键(extras 契约面,同 test_screen_recognizer_scan 键集口径)。"""
-    from sr_od.application.currency_war.kernel.cw_obs_core import BRIEFING_SCREEN
-    from sr_od.application.currency_war.obs.recognizers.briefing_recognizer import (
-        BriefingRecognizer,
-    )
-
+def test_briefing_frame_reading_and_extras_from_archive(test_context: SrTestContext) -> None:
+    """认一遍:归档简报帧读出词缀、首领、敌人难度、奇遇伙伴名;给 agent 的结果由同一份读数拼出,
+    键集和字段说明一致。首领给的是画面上的原名,归一后的名字另在 ``bosses_canonical``。"""
     frame = _require_briefing_frame(test_context)
-    recognizer = BriefingRecognizer()
-    extras = recognizer.recognize(
-        test_context, frame, test_context.screen_loader.get_screen(BRIEFING_SCREEN))
-    assert extras['oddity_partner_name'] == '周天鸽'
-    assert 'oddity_partner_name' in BriefingRecognizer.extras_doc
+
+    reading = read_briefing_frame(test_context, frame)
+    extras = briefing_extras_of(reading)
+
+    assert [n for n, _ in reading.affixes_pos] == ['第二位面强化', '额外打击']
+    assert len(reading.bosses) == 3
+    assert all(find_by_lcs(truth, read, percent=0.8) for truth, read in
+               zip(['金筹博弈资本', '冷锋兵器工业', '增熵能源集团'], reading.bosses, strict=True))
+    assert reading.bosses_canonical == ['猎星资本', '冷锋兵器工业', '增熵能源集团']
+    assert reading.enemy_difficulty == 35
+    assert find_by_lcs('周天鸽', reading.oddity_partner_name, percent=0.8)
+    assert set(extras) == set(BRIEFING_EXTRAS_DOC)
+    assert extras['affixes'] == ['第二位面强化', '额外打击'] and extras['bosses'] == reading.bosses
+    assert extras['enemy_difficulty'] == 35 and extras['oddity_partner_name'] == reading.oddity_partner_name
 
 
 def test_disabled_affix_box_overlap_semantics() -> None:
@@ -98,13 +112,21 @@ def test_read_affixes_excludes_red_slash_disabled(test_context: SrTestContext) -
 
 
 def test_read_affixes_reports_all_when_none_disabled(test_context: SrTestContext) -> None:
-    """全未禁用帧(深底、三枚无斜杠)读数三枚俱全,禁用判别零误杀(fixture 词缀全未禁用)。"""
+    """全未禁用帧(深底、三枚无斜杠)读数三枚俱全,禁用判别零误杀(fixture 词缀全未禁用)。
+    「霸凌弱者」左边的图标被认成一个符号:名字里不带它。"""
     frame = _require_briefing_state_frame(test_context, '词缀全未禁用')
     names = [n for n, _ in read_affixes_with_pos(test_context, frame)]
-    assert len(names) == 3
-    assert any('随从强化' in n for n in names)
-    assert any('霸凌弱者' in n for n in names)
-    assert any('库藏生锈' in n for n in names)
+    assert names == ['随从强化', '霸凌弱者', '库藏生锈']
+
+
+def test_read_affixes_strips_icon_glued_to_name(test_context: SrTestContext) -> None:
+    """本赛季的帧(fixture 词缀三枚-图标粘连):三个词缀都读出来,名字不带图标字符。
+
+    这一帧上中间那个词缀的图标被认成数字「1」、右边那个被认成「￥」。不改读法时中间那个
+    因为带数字被整条丢掉,右边的名字带着符号进读数。"""
+    frame = _require_briefing_state_frame(test_context, '词缀三枚-图标粘连')
+    names = [n for n, _ in read_affixes_with_pos(test_context, frame)]
+    assert names == ['第三位面强化', '忽快忽慢', '灼热轰炸']
 
 
 def test_read_affixes_red_badge_not_excluded(test_context: SrTestContext) -> None:
