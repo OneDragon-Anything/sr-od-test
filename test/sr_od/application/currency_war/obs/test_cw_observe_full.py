@@ -3,7 +3,9 @@
 锁的设计约定（契约正文 = 各函数 docstring；并行段的线程规矩 = 模块 docstring）:
 
 - **读法只调一次、结果交回各处**：金币探针交给数字类读数（稳定门就不用干等）；后排格数在主线程算一次，
-  交给认角色那一段；穿戴装备的日志攒着、回到主线程才写；节点行和可读性标注各读一次。
+  交给认角色那一段；穿戴装备的日志攒着、回到主线程才写（写的时候前排在前、后排在后）；节点行和可读性标注各读一次。
+- **编排**：数字类读数在主线程做的同时，两个线程在认角色、认图标和图案；哪一路先出了错，都要等全部做完
+  才在调用线程里处理。
 - **并行和顺着做的读数完全相同**：同一张帧两种跑法逐字段相同；商店关着的帧，读商店牌只走快路
   （带整图文字识别结果的那个入口），不走二值化慢路。
 - **给 agent 看的结果**（``prep_extras_of``）：键集和字段说明一致；开商店画面省掉的键不出现；合成确认浮层
@@ -17,6 +19,8 @@
 from __future__ import annotations
 
 import dataclasses
+import threading
+import time
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -242,6 +246,43 @@ def test_overflow_card_takes_unit_from_slot_hit(monkeypatch: pytest.MonkeyPatch)
 
     assert mod._read_overflow_card(SimpleNamespace(), object(), True) == '佩佩'
     assert mod._read_overflow_card(SimpleNamespace(), object(), False) == ''
+
+
+# ===== 编排：主线程那一路和工作线程同时做 =====
+
+def test_run_alongside_waits_for_threads_when_main_fails() -> None:
+    """主线程那一路先出了错：也要等工作线程做完才往外抛（线程里的函数还拿着这一帧的上下文，不能扔下）。"""
+    finished = threading.Event()
+
+    def slow() -> None:
+        time.sleep(0.05)
+        finished.set()
+
+    def main() -> None:
+        raise ValueError('主线程出错')
+
+    with pytest.raises(ValueError, match='主线程出错'):
+        mod._run_alongside(main, (slow,), parallel=True)
+
+    assert finished.is_set()
+
+
+def test_run_alongside_raises_thread_error_after_main_done() -> None:
+    """工作线程出了错：等主线程那一路做完，再把线程里的异常在调用线程里抛出来。"""
+    main_done: list[int] = []
+
+    def main() -> str:
+        time.sleep(0.05)
+        main_done.append(1)
+        return '主线程的结果'
+
+    def broken() -> None:
+        raise KeyError('线程出错')
+
+    with pytest.raises(KeyError, match='线程出错'):
+        mod._run_alongside(main, (broken,), parallel=True)
+
+    assert main_done == [1]
 
 
 # ===== 合成确认浮层 =====
