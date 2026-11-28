@@ -102,8 +102,8 @@ def test_dual_key_single_source_consistency(monkeypatch) -> None:
     monkeypatch.setattr(cw_observe_full, '_area_rect',
                         lambda ctx, name, screen=None: types.SimpleNamespace(
                             x1=1620, y1=90, x2=1918, y2=710))
-    monkeypatch.setattr(cw_observe_full, 'read_equips',
-                        lambda frame, templates, equip_rect=None: _STUB_HITS)
+    monkeypatch.setattr(cw_observe_full, 'read_equips_cached',
+                        lambda ctx, frame, templates: _STUB_HITS)
     dual = cw_observe_full.read_owned_equips_dual_key(None, frame=None)
     assert dual is not None
     names, xy = dual

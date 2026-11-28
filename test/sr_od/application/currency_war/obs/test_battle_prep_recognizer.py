@@ -238,10 +238,10 @@ def test_phase_sample_frames(test_context: SrTestContext, screen: str, state: st
 
 def _skeleton_env(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """``read_prep_extras`` 骨架环境:除合成确认浮层识别外,读数全部打桩成「读不到」,
-    只留 ``read_equips`` 为计数桩;返回它的调用记录(每次调用追加 1)。
+    只留 ``read_equips_cached`` 为计数桩;返回它的调用记录(每次调用追加 1)。
 
     模板库桩成**已加载**(``ensure_equip_sift_templates`` 返回非 None),否则
-    ``full_read=True`` 时也走不到 ``read_equips``,「商店收起时照读」那半边测不到。
+    ``full_read=True`` 时也走不到 ``read_equips_cached``,「商店收起时照读」那半边测不到。
     合成确认浮层识别(``read_synthesis_overlay``,纯函数)留真:它只读帧与模板,
     画面档矩形经 ``_area_rect`` 真读,所以 ctx 要传真实的测试上下文。
     """
@@ -269,7 +269,7 @@ def _skeleton_env(monkeypatch: pytest.MonkeyPatch) -> list[int]:
         'ensure_portrait_templates': lambda *_a, **_k: {},
         'ensure_equip_tm_templates': lambda *_a, **_k: {},
         'ensure_equip_sift_templates': lambda *_a, **_k: {},
-        'read_equips': lambda *_a, **_k: read_equips_calls.append(1) or [],
+        'read_equips_cached': lambda *_a, **_k: read_equips_calls.append(1) or [],
     }
     for name, stub in stubs.items():
         monkeypatch.setattr(bpr, name, stub)
@@ -286,7 +286,7 @@ def test_shop_open_skips_reading_owned_equips(
     """商店开着时不读右侧装备栏(用户裁定:商店开的画面不识别右侧装备)。
 
     同一张帧调两次 ``read_prep_extras``:``full_read=False``(开商店识别器传入)时
-    ``read_equips`` 未被调用、返回里没有 ``owned_equips`` 键;``full_read=True`` 时
+    ``read_equips_cached`` 未被调用、返回里没有 ``owned_equips`` 键;``full_read=True`` 时
     被调用、键在——后一半防止跳过的范围扩大到商店收起的时候。
     """
     import sr_od.application.currency_war.obs.recognizers.battle_prep_recognizer as bpr

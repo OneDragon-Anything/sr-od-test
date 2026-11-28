@@ -1,7 +1,7 @@
 """observe_full heavy 装备域产物测试(坐标伴随域派生面)。
 
 锁的设计约定(装备库存观察采集):
-- 同一次 read_equips 产出派生双键:owned_equips 名单 + owned_equip_xy
+- 同一次 read_equips_cached 产出派生双键:owned_equips 名单 + owned_equip_xy
   坐标伴随域(名 → 格心坐标列表;同名多条 = 列表多元素,序 = 识别命中
   序 = 发出面「同名按出现序游标消费」的出现序口径),零额外识别开销;
 - 资源未就绪(模板库/装备区 rect 缺失)→ owned_equip_xy 不置键
@@ -16,7 +16,7 @@ from sr_od.application.currency_war.obs import cw_observe_full
 
 
 def _stub_ready(monkeypatch, hits: list) -> None:
-    """识别层打桩:资源就绪分支(read_equips 命中集可控)。"""
+    """识别层打桩:资源就绪分支(read_equips_cached 命中集可控)。"""
     monkeypatch.setattr(cw_observe_full, 'ensure_portrait_templates',
                         lambda ctx: None)
     monkeypatch.setattr(cw_observe_full, 'read_game_state',
@@ -33,8 +33,8 @@ def _stub_ready(monkeypatch, hits: list) -> None:
     monkeypatch.setattr(cw_observe_full, '_area_rect',
                         lambda ctx, name, screen=None: types.SimpleNamespace(
                             x1=1620, y1=90, x2=1918, y2=710))
-    monkeypatch.setattr(cw_observe_full, 'read_equips',
-                        lambda frame, templates, equip_rect=None: hits)
+    monkeypatch.setattr(cw_observe_full, 'read_equips_cached',
+                        lambda ctx, frame, templates: hits)
 
 
 def test_heavy_product_derives_xy_map(monkeypatch) -> None:

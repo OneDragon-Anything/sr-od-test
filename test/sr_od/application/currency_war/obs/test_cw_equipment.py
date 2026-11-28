@@ -1,7 +1,7 @@
-"""穿戴装备小图标读链（``cw_equipment.read_equipped_below``）回归。
+"""装备识别回归：穿戴装备小图标读链（``cw_equipment.read_equipped_below``）与装备栏读数（``read_equips_cached``）。
 
-锁的设计约定（流程与判据见 src ``cw_equipment.py``「穿戴装备识别」块注释）。一张样本一测：整帧按排各识别一次、
-逐槽断言，没列出的槽位都必须不在返回里（读空）。
+**穿戴装备小图标读链**（流程与判据见 src ``cw_equipment.py``「穿戴装备识别」块注释）。一张样本一测：整帧按排各识别一次、
+逐槽断言，没列出的槽位都必须不在结果里（读空）。
 
 - 干净图标：第一读直接读出名字——前排 1 件与 2 件（``equipped_front_one_and_two_badge`` 的 F1、F4 左件）、
   后排 1 件两个位置（``equipped_back_one``）。
@@ -19,6 +19,15 @@
 
 ``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——火光下补读按它定排除到哪一行、在哪一带找。
 
+**装备栏读数**（右侧 owned；流程见 src ``cw_equipment.py``「装备区固定网格」块注释）。锁三件事：
+
+- 先认右上角的「装备追踪中」标签再选网格：有标签用下移网格，没有用原位网格。标签后面跟着头像时文字整体左移，建档区域要盖得住
+  （样本 ``owned_bar_tracking_label_avatars``，三个头像）；``攻略已应用`` 是标签后不带头像的形态。期望读数 = 改动前的实现
+  （靠全档扫描对齐）在同一张样本上的读数——两套实现读数相同、新的不再扫描，是这次改动的约定。
+- 两套网格是写死的常量：下移网格的每一格 = 原位网格同一格往下 24 像素。表里写错一个数，带标签的样本上会把一行读两遍、
+  漏掉末行（每格的裁片只有 56 像素半宽，够不着错位的那一格）。
+- 同一张图只识别一次，换一张图要重新识别。
+
 模板从主仓 ``assets/template/cw_equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
 """
@@ -27,6 +36,7 @@ from __future__ import annotations
 from functools import cache
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 from test.conftest import SrTestContext
@@ -74,6 +84,16 @@ _EXPECT: dict[str, tuple[int, dict[str, list[str]], bool]] = {
 
 def _screens_dir() -> Path:
     return get_project_root() / 'sr-od-test' / 'screens' / _SCREEN_DIR
+
+
+@pytest.fixture(scope='module')
+def equip_templates() -> dict[str, object]:
+    """装备栏读数用的模板（``load_equip_templates`` 结果，按已入库名单过滤）；整模块只加载一次。"""
+    base = get_project_root() / 'assets' / 'template' / 'cw_equip_plaza'
+    if not base.is_dir():
+        pytest.skip('装备模板目录缺失')
+    templates = ce.load_equip_templates(base)
+    return {n: t for n, t in templates.items() if n in _TRACKED_TMPL}
 
 
 def _load(name: str) -> object | None:
@@ -158,6 +178,76 @@ def test_flame_alone_is_not_evidence(tmpl_grays: dict[str, object]) -> None:
     _row_key, rects = _row_of('后排', 6)
     equipped = ce.read_equipped_below(img, tmpl_grays, [(3, rects[3])], icon_top_y=ce.equip_icon_top_y('后排'))
     assert equipped == {}
+
+
+# ===== 装备栏读数（右侧 owned） =====
+
+#: 样本 → (该用的网格, 期望读数 ``[(名字, 格心 x, 格心 y)]``)。坐标是 1080p 画面上的位置；格心允许差几像素。
+_BAR_EXPECT: dict[str, tuple[object, tuple[tuple[str, int, int], ...]]] = {
+    'deployed_2star': (ce._EQUIP_GRID_NORMAL, (
+        ('生命之花', 1845, 248), ('轮滑鞋', 1845, 325), ('量产型装甲', 1845, 401))),
+    '攻略已应用': (ce._EQUIP_GRID_TRACKING, (
+        ('幸运星', 1847, 272), ('轮滑鞋', 1770, 272), ('量产型装甲', 1847, 349), ('量产型装甲', 1847, 425),
+        ('量产型装甲', 1847, 502), ('折叠小刀', 1847, 579), ('和平手枪', 1848, 656))),
+    'owned_bar_tracking_label_avatars': (ce._EQUIP_GRID_TRACKING, (('和平手枪', 1845, 272),)),
+}
+
+
+def _items_of(hits: list) -> list[tuple[str, int, int]]:
+    return sorted((name, cx, cy) for name, (cx, cy), _score in hits)
+
+
+def _same_items(got: list[tuple[str, int, int]], expect: tuple[tuple[str, int, int], ...]) -> bool:
+    return len(got) == len(expect) and all(
+        g[0] == e[0] and abs(g[1] - e[1]) <= 3 and abs(g[2] - e[2]) <= 3
+        for g, e in zip(got, sorted(expect), strict=True))
+
+
+@pytest.mark.parametrize('name', sorted(_BAR_EXPECT), ids=sorted(_BAR_EXPECT))
+def test_owned_bar_follows_tracking_label(test_context: SrTestContext, equip_templates: dict[str, object],
+                                          name: str) -> None:
+    """右上角有「装备追踪中」标签 → 用下移网格读，没有 → 用原位网格读；读数见 ``_BAR_EXPECT``。"""
+    img = _load(name)
+    if img is None:
+        pytest.skip(f'样本缺失 {name}')
+    grid, expect = _BAR_EXPECT[name]
+    assert ce.equip_grid_of(test_context, img) is grid
+    assert _same_items(_items_of(ce.read_equips_cached(test_context, img, equip_templates)), expect)
+
+
+def test_fixed_grids() -> None:
+    """两套网格是写死的常量；写错一个数的后果见模块说明「装备栏读数」第二条。"""
+    tools = ((0, 2, 1843, 160), (0, 1, 1768, 160), (0, 0, 1693, 160))
+    equips = tuple((row, col, x, 247 + 75 * (row - 1))
+                   for col, x in ((2, 1843), (1, 1768)) for row in range(1, 7))
+    shifted = tuple((r, c, x, y + 24) for r, c, x, y in equips)
+    assert (tools, equips) == ce._EQUIP_GRID_NORMAL
+    shifted_tools = tuple((r, c, x, y + 24) for r, c, x, y in tools)
+    assert (shifted_tools, shifted) == ce._EQUIP_GRID_TRACKING
+
+
+def test_owned_bar_read_once_per_frame(test_context: SrTestContext, equip_templates: dict[str, object],
+                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一张图读两次只识别一次（识别器和画面观察器读的是同一张图）；换了图要重新识别。"""
+    img, other = _load('deployed_2star'), _load('攻略已应用')
+    if img is None or other is None:
+        pytest.skip('样本缺失 deployed_2star / 攻略已应用')
+    reads: list[int] = []
+    real = ce.read_equip_grid
+    monkeypatch.setattr(ce, 'read_equip_grid',
+                        lambda screen, templates, grid: reads.append(1) or real(screen, templates, grid))
+    ce.clear_equip_grid_cache()
+    first = ce.read_equips_cached(test_context, img, equip_templates)
+    again = ce.read_equips_cached(test_context, img.copy(), equip_templates)
+    assert len(first) == 3 and again == first and len(reads) == 1
+    ce.read_equips_cached(test_context, other, equip_templates)
+    assert len(reads) == 2
+
+
+def test_read_equips_requires_grid() -> None:
+    """``read_equips`` 读默认的装备区必须由调用方给网格：它不认标签，不给网格就报错，不猜一套。"""
+    with pytest.raises(ValueError):
+        ce.read_equips(np.zeros((1080, 1920, 3), np.uint8), {})
 
 
 def test_ensure_templates_dir_self_consistency() -> None:
