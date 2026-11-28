@@ -12,7 +12,12 @@ sr-od-test/screens/货币战争-备战-开拓商店/panel_*_r13、panel_slots_{d
   属性卡 OCR 名(item_type=other),余额 / 帕姆进度实读;
 - 展示卡帧真值(首开空池软锁 013105 与恢复态死锁 122630 画面同构):
   mode=showcase、四槽键 None、展示卡 {name 星穹列车,跃迁! cost 0} +
-  解锁点击点 (1045,281)、帕姆块缺席 → None。
+  解锁点击点 (1045,281)、帕姆块缺席 → None;
+- 列车改件分型(图标族 TM,2026-11-28 3-6 备战两帧
+  panel_slots_{f,g}_trainmod):槽 2 改件卡 item_type=train_mod
+  (领航旗帜 / 注册表外超载能源模块同样分对),名行 OCR 照常读名标价;
+  分型判据 = 图标族任一模板命中(家族 = 模板目录全集,负样本 = 全
+  槽带帧非改件槽零误报)。
 
 真帧测试走 test_context 真实 OCR + SIFT 立绘库(conftest 磁盘 memo 温缓存);
 逐帧执行、断言共享(慢计算只算一次)。
@@ -22,9 +27,11 @@ from __future__ import annotations
 
 from test.conftest import SrTestContext
 
+from sr_od.application.currency_war.kernel.cw_obs_core import _area_rect
 from sr_od.application.currency_war.obs.cw_trainshop_obs import (
     _refresh_cost_from_entries,
     is_refresh_anchor,
+    match_train_mod_icon,
     normalize_attr_name,
     parse_pam_text,
     read_pam_progress,
@@ -204,3 +211,90 @@ def test_showcase_frames_truth(test_context: SrTestContext) -> None:
         assert (card['cx'], card['cy']) == (1045, 281), frame_name
         assert read_trainshop_balance(test_context, frame) == 0, frame_name
         assert read_pam_progress(test_context, frame) is None, frame_name
+
+
+def test_train_mod_icon_matcher(test_context: SrTestContext) -> None:
+    """列车改件图标族分型(纯 CV):模板族在场 + 真值卡命中 + 非改件卡全不命中。
+
+    真值 = 2026-11-28 3-6 备战两帧(fixture panel_slots_{f,g}_trainmod)
+    槽 2 改件卡;负样本 = 既有槽带帧全部非改件槽(角色/属性/刷新钮,经
+    「商品卡-N」area 取卡 rect,与读层同源不另抄坐标)。
+    """
+    from sr_od.application.currency_war.obs.cw_trainshop_obs import (
+        _get_train_mod_templates,
+    )
+
+    templates = _get_train_mod_templates()
+    assert templates, '列车改件模板族目录缺失/为空(分型会静默关闭)'
+
+    # 真值:两帧槽 2(领航旗帜 / 超载能源模块,后者为注册表外成员)
+    for frame_name in ('panel_slots_f_trainmod', 'panel_slots_g_trainmod'):
+        frame = test_context.load_screen(_SCREEN, frame_name)
+        rect = _area_rect(test_context, '商品卡-2', _SCREEN)
+        assert rect is not None, frame_name
+        crop = frame[rect.y1:rect.y2, rect.x1:rect.x2]
+        assert match_train_mod_icon(crop), frame_name
+
+    # 负样本:槽带帧全槽(7 帧 ×4 槽,含真值帧的槽 1/3/4)
+    negatives = [f'panel_slots_{c}_r13' for c in 'abc'] \
+        + ['panel_slots_d_r15', 'panel_slots_e_r15',
+           'panel_slots_f_trainmod', 'panel_slots_g_trainmod']
+    for frame_name in negatives:
+        frame = test_context.load_screen(_SCREEN, frame_name)
+        for idx in range(1, 5):
+            rect = _area_rect(test_context, f'商品卡-{idx}', _SCREEN)
+            assert rect is not None, (frame_name, idx)
+            crop = frame[rect.y1:rect.y2, rect.x1:rect.x2]
+            is_truth = (frame_name.endswith('trainmod') and idx == 2)
+            assert match_train_mod_icon(crop) is is_truth, (frame_name, idx)
+
+
+def test_trainmod_slots_frames_truth(test_context: SrTestContext) -> None:
+    """列车改件卡帧真值(两帧,2026-11-28 3-6 备战实拍):mode=slots +
+    槽 2 列车改件卡分型 item_type=train_mod(图标族 TM,不按名字清单——
+    槽 2 = 注册表内领航旗帜,后帧同槽换注册表外超载能源模块同样分对)+
+    名行 OCR 读名标价;余额 148→48 = 两帧之间买走旗帜(100 一笔)的对账
+    实录;槽 3/4 属性卡与刷新钮维持 other。"""
+    expected = {
+        'panel_slots_f_trainmod': {
+            'balance': 148,
+            'slots': [None, ('领航旗帜', 100, 'train_mod'),
+                      ('后台强度Ⅲ', 50, 'other'), ('后台强度Ⅱ', 30, 'other')],
+        },
+        'panel_slots_g_trainmod': {
+            'balance': 48,
+            # 槽 4 档位后缀已知的 OCR 盲区:卡面真值「后台强度Ⅱ」被读成尾字
+            # 「I」→ 读音修复规则(单尾字符映射)归一为「Ⅰ」——Ⅰ/Ⅱ 误读同形
+            # 不可分辨,读层如实产出;真值可由价档表(Ⅰ 档恒 15,本槽 30)
+            # 反推,属决策层交叉核对,不进读层。
+            'slots': [None, ('超载能源模块', 160, 'train_mod'),
+                      ('后台强度Ⅲ', 50, 'other'), ('后台强度Ⅰ', 30, 'other')],
+        },
+    }
+    for frame_name, want in expected.items():
+        frame = test_context.load_screen(_SCREEN, frame_name)
+        panel = read_trainshop_panel(test_context, frame)
+        assert panel['mode'] == 'slots', frame_name
+        assert panel['showcase_card'] is None, frame_name
+        assert panel['refresh_slot'] == 1, frame_name
+        assert read_trainshop_balance(test_context, frame) == want['balance'], \
+            frame_name
+        cards = panel['shop_cards']
+        assert cards is not None and len(cards) == 4, frame_name
+        # 槽 1 = 刷新钮(kind/item_type/cost 结构断言,名行「全部刷新」+ 1 力)
+        entry = cards[0]
+        assert entry['kind'] == 'refresh', frame_name
+        assert entry['card'] is not None and entry['card']['cost'] == 1, \
+            frame_name
+        for i, want_slot in enumerate(want['slots']):
+            entry = cards[i]
+            card = entry['card']
+            assert card is not None, (frame_name, i)
+            if want_slot is None:   # 刷新钮槽已在上方断言
+                assert entry['kind'] == 'refresh', (frame_name, i)
+                continue
+            name, cost, item_type = want_slot
+            assert entry['kind'] == 'content', (frame_name, i)
+            assert (card['name'], card['cost'], card['item_type']) == \
+                (name, cost, item_type), (frame_name, i)
+            assert card['faction'] == '?', (frame_name, i)
