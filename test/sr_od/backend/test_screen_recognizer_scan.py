@@ -72,7 +72,8 @@ def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
     """统一成画面观察器的画面不登记识别器:这些画面的读数都由画面观察器负责(开拓商店的读数不进
     对局状态,其余画面连写状态也归观察器;观察器那一面由 ``test_screen_observer_scan.py`` 锁),
     这里不再有第二份识别。
-    画面清单 = 备战家族(含开商店画面、开拓商店画面)+ 简报 + 投资环境 + 投资策略 + 结算三个画面。"""
+    画面清单 = 备战家族(含开商店画面、开拓商店画面)+ 简报 + 投资环境 + 投资策略 + 结算三个画面
+    + 位面详情。"""
     from sr_od.application.currency_war.kernel.cw_obs_core import (
         BRIEFING_SCREEN,
         PIONEER_SHOP_SCREEN_NAME,
@@ -82,6 +83,9 @@ def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
     from sr_od.application.currency_war.obs.cw_invest_env_obs import INVEST_ENV_SCREEN
     from sr_od.application.currency_war.obs.cw_invest_strategy_obs import (
         INVEST_STRATEGY_SCREEN,
+    )
+    from sr_od.application.currency_war.obs.cw_plane_detail_obs import (
+        PLANE_DETAIL_SCREEN_NAME,
     )
     from sr_od.application.currency_war.obs.cw_settlement_obs import (
         CHALLENGE_FAILED_SCREEN,
@@ -94,7 +98,7 @@ def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
     assert {result.registry.get(name) for name in
             (*PREP_FAMILY_SCREENS, SHOP_SCREEN_NAME, PIONEER_SHOP_SCREEN_NAME,
              BRIEFING_SCREEN, INVEST_ENV_SCREEN, INVEST_STRATEGY_SCREEN, SETTLEMENT_SCREEN,
-             SETTLEMENT_FAIL_SCREEN, CHALLENGE_FAILED_SCREEN)} == {None}
+             SETTLEMENT_FAIL_SCREEN, CHALLENGE_FAILED_SCREEN, PLANE_DETAIL_SCREEN_NAME)} == {None}
 
 
 #: 逐光捡金「末日幻影-编队」画面:识别器扫描那几条通用用例拿它当「一定登记着的识别器」
