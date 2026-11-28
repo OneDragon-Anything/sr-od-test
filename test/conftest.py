@@ -168,13 +168,17 @@ class SrTestContext(SrContext):
 
     def __init__(self) -> None:
         SrContext.__init__(self)
-        # 生产 __init__ 启动 pynput 全局 mouse/keyboard 监听(Windows = 低级输入
+        # 生产上下文会启动 pynput 全局 mouse/keyboard 监听(Windows = 低级输入
         # 钩子:全系统每个输入事件都先过本进程的钩子线程)。测试进程 GIL 一忙
         # (sim 整局 / 模板匹配 / OCR 后处理),钩子线程被饿 → 全系统鼠标键盘
         # 冻结而画面正常(2026-10-24 实机事故:跑测试时游戏内鼠标不可操作,
-        # CPU/GPU 均未打满)。测试进程用不到停机热键,构造后立即摘钩;
+        # CPU/GPU 均未打满)。测试进程用不到停机热键,构造后立即关掉;
         # 回归锁 = test/test_sr_test_context_no_input_hooks.py。
-        self.btn_listener.stop()
+        # 必须走 _stop_btn_listener 而不是直接 stop:生产上下文是在 init() 末尾
+        # 才启动监听器(下方 init_by_config 会调到),_stop_btn_listener 会置
+        # 「已关闭」标志,之后 _start_btn_listener 不再启动;只 stop 的话 init()
+        # 会把钩子重新装上,整个测试进程全程带着它。
+        self._stop_btn_listener()
         self.controller: MockController | None = None
 
     @cached_property
