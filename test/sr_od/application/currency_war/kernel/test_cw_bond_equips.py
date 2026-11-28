@@ -8,11 +8,10 @@
 3. 装备授予的羁绊计入(``unit_bond_tags`` 的既有规则,board 依赖它):星徽
    「已有不重复」、卡带「无条件加一」。锁的是真实故障形态——缺计曾让带
    星徽的对局档位系统性低估。
-4. 激活计数(``recount_activation`` 等,和面板人数分开):锁的是官方攻略广场记录里
-   游戏自己写下的逐层激活标记——人数型羁绊到档位就亮;千星商会(只数三星)上场
-   至少 2 个带标签的单位才算激活、激活后每个 3 星一档、2 个以上没有 3 星算
-   「已激活但一档不亮」(基础状态);少女乐队恰好 1 人或 4 人才亮。依据写在
-   ``docs/game/currency_war/research/bond_traits.md``。
+4. 激活计数(``recount_activation`` 等,和面板人数分开):人数型羁绊到档位就亮;千星商会
+   (只数三星)上场至少 2 个带标签的单位、其中有 3 星的才算激活(2 个以上没有 3 星,
+   画面上那一行档位是暗的),激活后每个 3 星一档;少女乐队恰好 1 人或 4 人才亮。
+   依据写在 ``docs/game/currency_war/research/bond_traits.md``。
 """
 
 from __future__ import annotations
@@ -74,7 +73,7 @@ def test_equip_granted_traits_counted(equips: list[str],
 
 # ===== 激活计数 =====
 
-#: 千星商会的两个本命成员和 3 星的戴星徽者:凑「上场至少 2 个带标签的单位」用
+#: 千星商会的两个 1 星本命成员:只凑够上场人数、没有 3 星(这种场面不算激活)
 _GUILD_UNITS = (Unit('托帕&账账', star=1), Unit('爻光', star=1))
 _EXACT = '少女乐队'
 
@@ -101,7 +100,7 @@ def test_activation_count_equals_panel_count_for_normal_bonds(units: list) -> No
 ])
 def test_star3_bond_needs_two_units_then_counts_three_stars(
         units: list, expected: int) -> None:
-    """千星商会(只数三星):上场至少 2 个带标签的单位才算激活,激活后 3 星的单位各开一档。"""
+    """千星商会(只数三星):上场至少 2 个带标签的单位、其中有 3 星的才激活,激活后 3 星的单位各开一档。"""
     assert recount_activation(units).get(_GUILD, 0) == expected
 
 
@@ -140,10 +139,13 @@ _TWO_ACTIVATED = [Unit('那刻夏', star=1), Unit('景元', star=1), Unit('白�
 
 
 def test_count_activated_bonds() -> None:
-    """已激活的羁绊个数:到第 1 档的算;千星商会的基础状态(2 个以上、没有 3 星)算,
-    只有 1 个单位不算;恰好型的少女乐队 2 个人不算。"""
+    """已激活的羁绊个数:到第 1 档的算;千星商会上场 2 个单位、没有 3 星的不算
+    (画面上那一行档位是暗的),其中有一个 3 星才算,只有 1 个单位不算;恰好型的
+    少女乐队 2 个人不算。"""
     assert count_activated_bonds(_TWO_ACTIVATED) == 2
-    assert count_activated_bonds([*_TWO_ACTIVATED, *_GUILD_UNITS]) == 3
+    assert count_activated_bonds([*_TWO_ACTIVATED, *_GUILD_UNITS]) == 2
+    assert count_activated_bonds(
+        [*_TWO_ACTIVATED, Unit('托帕&账账', star=3), Unit('爻光', star=1)]) == 3
     assert count_activated_bonds(
         [*_TWO_ACTIVATED, Unit('托帕&账账', star=3)]) == 2
     assert count_activated_bonds(
