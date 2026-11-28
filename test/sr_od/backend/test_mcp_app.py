@@ -780,15 +780,15 @@ def test_input_text_tool_delegates() -> None:
     ('kwargs', 'expected_call'),
     [
         ({'save_image': True},
-         {'screenshot': None, 'save_image': True, 'include_ocr': False, 'write_state': True}),
-        ({'write_state': False},
-         {'screenshot': None, 'save_image': False, 'include_ocr': False, 'write_state': False}),
+         {'screenshot': None, 'save_image': True, 'include_ocr': False, 'move_mouse': True}),
+        ({'move_mouse': False},
+         {'screenshot': None, 'save_image': False, 'include_ocr': False, 'move_mouse': False}),
     ],
-    ids=['save_image', 'write_state'],
+    ids=['save_image', 'move_mouse'],
 )
 def test_analyze_screen_tool_passes_params(kwargs: dict, expected_call: dict) -> None:
-    """analyze_screen tool 应把全部参数按名字传给 backend.analyze(含声明只读的
-    write_state,缺省是要写),并回带 screenshot_path。"""
+    """analyze_screen tool 应把全部参数按名字传给 backend.analyze(含挪不挪鼠标的
+    move_mouse,缺省是挪),并回带 screenshot_path。"""
     mcp, backend = _mcp_with_backend()
     backend.analyze.return_value = AnalyzeScreenResult(
         ocr_texts=[], screenshot_path='/tmp/x.png')
@@ -809,10 +809,11 @@ def test_analyze_screen_state_sync_survives_serialization() -> None:
     mcp, backend = _mcp_with_backend()
     backend.analyze.return_value = AnalyzeScreenResult(
         ocr_texts=[],
-        state_sync=StateSync(written=False, reason='有运行中的任务', halt_reason=None))
+        state_sync=StateSync(written=False, reason='没有对局上下文，先调 CwMatchContextBegin',
+                             halt_reason=None))
     content, structured = asyncio.run(mcp.call_tool('analyze_screen', {}))
     assert structured['state_sync'] == {
-        'written': False, 'reason': '有运行中的任务', 'halt_reason': None}
+        'written': False, 'reason': '没有对局上下文，先调 CwMatchContextBegin', 'halt_reason': None}
     assert 'state_sync' in content[0].text
 
 

@@ -361,6 +361,11 @@ def test_analyze_include_ocr_default_off(monkeypatch) -> None:
 
 # ---------- analyze extras(画面额外识别器)----------
 
+#: 这几条用例的画面名:没登记画面观察器(登记了的画面走观察器那一路,读数不取识别器;
+#: 那一路在 test_analyze.py 测)。识别器用桩,所以名字不必是真实画面。
+_RECOGNIZER_ONLY_SCREEN = '某有识别器的画面'
+
+
 def _precise_analyze_backend(monkeypatch, screen_name: str) -> SrBackendContext:
     """构造一个 analyze 精准命中 ``screen_name`` 的 backend(mock find_screen_matches + OCR)。"""
     from one_dragon.base.screen.screen_match import ScreenMatch
@@ -383,7 +388,7 @@ def test_analyze_extras_filled_on_precise_with_recognizer(monkeypatch) -> None:
     """精准命中 + 该画面有 recognizer → extras 填 recognizer 返回的 dict。"""
     import sr_od.backend.backend_context as bc
 
-    backend = _precise_analyze_backend(monkeypatch, '货币战争-备战')
+    backend = _precise_analyze_backend(monkeypatch, _RECOGNIZER_ONLY_SCREEN)
 
     fake_recognizer = MagicMock()
     fake_recognizer.recognize.return_value = {'gold': 50, 'phase': [1, 3]}
@@ -398,7 +403,7 @@ def test_analyze_extras_none_when_recognizer_raises(monkeypatch) -> None:
     """recognizer 抛异常 → extras=None,analyze 仍正常返回主结果(错误隔离)。"""
     import sr_od.backend.backend_context as bc
 
-    backend = _precise_analyze_backend(monkeypatch, '货币战争-备战')
+    backend = _precise_analyze_backend(monkeypatch, _RECOGNIZER_ONLY_SCREEN)
 
     fake_recognizer = MagicMock()
     fake_recognizer.recognize.side_effect = RuntimeError('recognizer boom')
@@ -444,7 +449,7 @@ def test_analyze_extras_none_when_recognizer_returns_non_serializable(monkeypatc
     """recognizer 返回非 JSON 可序列化值 → json.dumps 校验拦下 → extras=None(json 守卫)。"""
     import sr_od.backend.backend_context as bc
 
-    backend = _precise_analyze_backend(monkeypatch, '货币战争-备战')
+    backend = _precise_analyze_backend(monkeypatch, _RECOGNIZER_ONLY_SCREEN)
 
     class _NotJson:
         pass
@@ -472,7 +477,7 @@ def _frame_source_probe_backend(monkeypatch, tmp_path):
     fake_recognizer = MagicMock()
     fake_recognizer.recognize.side_effect = probe_recognize
     monkeypatch.setattr(bc, 'get_recognizer', lambda ctx, name: fake_recognizer)
-    backend = _precise_analyze_backend(monkeypatch, '货币战争-备战')
+    backend = _precise_analyze_backend(monkeypatch, _RECOGNIZER_ONLY_SCREEN)
     img_path = tmp_path / 'shot.png'
     cv2.imwrite(str(img_path), np.zeros((4, 4, 3), dtype=np.uint8))
     return backend, img_path

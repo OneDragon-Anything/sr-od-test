@@ -108,18 +108,18 @@ async def test_handle_game_analyze_save_image_param() -> None:
     data = json.loads(resp.body.decode('utf-8'))
     assert data['screenshot_path'] == '/tmp/x.png'
     backend.analyze.assert_called_once_with(
-        screenshot=None, save_image=True, include_ocr=False, write_state=True)
+        screenshot=None, save_image=True, include_ocr=False, move_mouse=True)
 
 
 @pytest.mark.asyncio
 async def test_handle_game_analyze_save_image_default_false() -> None:
-    """无 request 时 save_image 默认 False、write_state 默认 True(与 MCP 入口缺省相同)。"""
+    """无 request 时 save_image 默认 False、move_mouse 默认 True(与 MCP 入口缺省相同)。"""
     backend = MagicMock()
     backend.analyze.return_value = AnalyzeScreenResult(ocr_texts=[])
     resp = await handle_game_analyze(backend)  # request 默认 None
     assert resp.status_code == 200
     backend.analyze.assert_called_once_with(
-        screenshot=None, save_image=False, include_ocr=False, write_state=True)
+        screenshot=None, save_image=False, include_ocr=False, move_mouse=True)
 
 
 @pytest.mark.asyncio
@@ -132,11 +132,11 @@ async def test_handle_game_analyze_state_sync_in_response() -> None:
 
     backend = MagicMock()
     backend.analyze.return_value = AnalyzeScreenResult(
-        ocr_texts=[], state_sync=StateSync(written=False, reason='有运行中的任务'))
+        ocr_texts=[], state_sync=StateSync(written=False, reason='没有对局上下文，先调 CwMatchContextBegin'))
     resp = await handle_game_analyze(backend)
     body = json.loads(resp.body.decode('utf-8'))
     assert body['state_sync'] == {
-        'written': False, 'reason': '有运行中的任务', 'halt_reason': None}
+        'written': False, 'reason': '没有对局上下文，先调 CwMatchContextBegin', 'halt_reason': None}
 
     backend.analyze.return_value = AnalyzeScreenResult(ocr_texts=[])
     resp = await handle_game_analyze(backend)
@@ -145,20 +145,20 @@ async def test_handle_game_analyze_state_sync_in_response() -> None:
 
 
 @pytest.mark.asyncio
-async def test_handle_game_analyze_write_state_false_param() -> None:
-    """query 里 write_state=false → 以只读调后端(analyze 收到 write_state=False)。
+async def test_handle_game_analyze_move_mouse_false_param() -> None:
+    """query 里 move_mouse=false → 不挪鼠标调后端(analyze 收到 move_mouse=False)。
 
-    后端收到 False 以后不移鼠标光标、不调画面观察器,那段行为由 analyze 的测试锁;
-    这里锁的是 HTTP 入口把「这一次只读」读对了。
+    后端收到 False 以后不动鼠标光标,那段行为由 analyze 的测试锁;
+    这里锁的是 HTTP 入口把「这一次不挪鼠标」读对了。
     """
     backend = MagicMock()
     backend.analyze.return_value = AnalyzeScreenResult(ocr_texts=[])
     request = MagicMock()
-    request.query_params = {'write_state': 'false'}
+    request.query_params = {'move_mouse': 'false'}
     resp = await handle_game_analyze(backend, request)
     assert resp.status_code == 200
     backend.analyze.assert_called_once_with(
-        screenshot=None, save_image=False, include_ocr=False, write_state=False)
+        screenshot=None, save_image=False, include_ocr=False, move_mouse=False)
 
 
 def test_register_http_routes_adds_custom_routes() -> None:

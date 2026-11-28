@@ -31,9 +31,10 @@ import numpy as np
 import pytest
 
 from sr_od.application.currency_war.obs import cw_observation as obs
-from sr_od.application.currency_war.obs.recognizers.shop_open_recognizer import (
+from sr_od.application.currency_war.obs.cw_observe_full import (
     _shop_slots_to_json,
 )
+from sr_od.context.frame_source import offline_frame
 
 #: screen_info「货币战争-备战-开商店」商店牌区 rect(建档坐标,fixture 全帧同坐标系)
 _RECTS = {
@@ -296,6 +297,24 @@ def test_read_phase_round_drops_stray_small_token(monkeypatch) -> None:
     try:
         assert obs.read_phase_round(object(), None) == (1, 1)
         assert calls == []
+    finally:
+        obs.reset_phase_round_cache()
+
+
+def test_read_phase_round_keeps_memory_on_historical_image(monkeypatch) -> None:
+    """历史图(调用方传图片路径读的图)只读:给图上自己的值,读几遍都不改「上一次读到的值」;
+    同一张图当实时帧连读两遍,才按回退确认通道把值改过去(对照)。"""
+    obs.reset_phase_round_cache()
+    monkeypatch.setattr(obs, '_ocr', lambda *_a, **_k: [_tok('1-2', 56, 34)])
+    monkeypatch.setattr(obs, '_area_rect', lambda *_a, **_k: None)
+    monkeypatch.setattr(obs, 'obs_conflict', lambda *a, **k: None)
+    monkeypatch.setattr(obs, '_last_phase_round', (2, 3))
+    try:
+        with offline_frame():
+            assert [obs.read_phase_round(object(), None) for _ in range(3)] == [(1, 2)] * 3
+            assert obs._last_phase_round == (2, 3)
+        assert obs.read_phase_round(object(), None) == (2, 3), '实时帧单次倒退:保旧'
+        assert obs.read_phase_round(object(), None) == (1, 2), '连续两次同一个倒退值:采新'
     finally:
         obs.reset_phase_round_cache()
 

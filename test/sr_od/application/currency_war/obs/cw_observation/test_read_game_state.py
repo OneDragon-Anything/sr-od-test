@@ -23,6 +23,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     Unit,
     game_state_of,
 )
+from sr_od.context.frame_source import offline_frame
 
 #: 与 board 无关的读数函数 → 固定返回「读不到」(签名各异,统一吃掉全部入参)。
 _UNRELATED_READERS: tuple[str, ...] = (
@@ -122,3 +123,23 @@ def test_gold_probe_is_handed_to_settle_gate(monkeypatch: pytest.MonkeyPatch) ->
     receipt = mod.read_game_state(_ctx(None), object(), gold_probe=probe)
     assert receipt.gold == 9 and receipt.gold_readable
     assert seen == [{'probe': probe}]
+
+
+def test_historical_image_reads_but_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """历史图(调用方传图片路径读的图)只读:有对局上下文也不写状态容器,读数照样进回执;
+    同一张图当实时帧读就写(对照)。"""
+    _stub_unrelated_readers(monkeypatch)
+    monkeypatch.setattr(mod, 'resolve_paddle_pair', lambda *a, **k: (5, 7))
+    session = SimpleNamespace()
+    ctx = _ctx(SimpleNamespace(session=session))
+    gs = game_state_of(session)
+    before = (gs.gold.value, gs.team_size_used.value, gs.deploy_cap.value)
+
+    with offline_frame():
+        receipt = mod.read_game_state(ctx, object(), screen_name='货币战争-备战')
+
+    assert (receipt.deploy_count, receipt.deploy_cap) == (5, 7), '读数照样给'
+    assert (gs.gold.value, gs.team_size_used.value, gs.deploy_cap.value) == before, '历史图不写'
+
+    mod.read_game_state(ctx, object(), screen_name='货币战争-备战')
+    assert (gs.team_size_used.value, gs.deploy_cap.value) == (5, 7), '实时帧照常写'
