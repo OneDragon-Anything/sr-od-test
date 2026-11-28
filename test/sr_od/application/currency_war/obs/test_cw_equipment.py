@@ -5,19 +5,18 @@
 
 - 干净图标：第一读直接读出名字——前排 1 件与 2 件（``equipped_front_one_and_two_badge`` 的 F1、F4 左件）、
   后排 1 件两个位置（``equipped_back_one``）。
-- 数字旁补读：图标左下角叠着数量数字时，把数字框排除后重比，读出名字（``…two_badge`` 的 F4 右件；
-  ``equipped_front_three`` 的后排 1 号位，两位数字）。
+- 挡法补读（图标被压住一角时，只拿模板上固定的一小块重比）：图标左下角叠着数量数字（``…two_badge`` 的 F4 右件；
+  ``equipped_front_three`` 的后排 1 号位，两位数字）；火光横穿图标上沿（``equipped_flame_read`` 的后排 3 号位，读出 3 件）。
 - 3 件布局：``equipped_front_three`` 的 F3（左件被大号数字「0」压着一角，第一读读出）。
-- 火光下补读：认出火光时把图标顶边以上几行排除后重比——读出 3 件（``equipped_flame_read`` 的后排 3 号位）。
-- 火光不算「有装备」的线索：认出火光、一个图标都没读到、又没有数量数字的格子读空（``test_flame_alone_is_not_evidence``，
-  样本 ``equipped_flame_no_icon`` 的后排 3 号位）——高亮卡片下的角色可能一件装备都没穿。
-- 凑不出完整布局：格子带数量数字却读不出图标，整格报 ``EQUIP_UNKNOWN``（``equipped_flame_badge_unknown`` 的后排 3 号位）；
+- 图标全被盖住、又没有数量数字的格子读空，不报 ``EQUIP_UNKNOWN``（``test_covered_without_digit_reads_empty``，
+  样本 ``equipped_flame_no_icon`` 的后排 3 号位）——这种格子没有线索可报；带火光的卡片下角色可能一件装备都没穿，火光不能当线索。
+- 读不清：格子带数量数字却读不出图标，整格报 ``EQUIP_UNKNOWN``（``equipped_flame_badge_unknown`` 的后排 3 号位）；
   第一读峰分不到可信线的位置也报 ``EQUIP_UNKNOWN``（``equipped_low_score_unknown`` 的 F4，卡片带高亮框）。
 
 真值来源：七个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261118_035035`` / ``20261118_035201`` /
 ``20261123_131741`` / ``20261123_155407`` / ``20261123_190355`` / ``20261125_200121``），逐槽看图核对。
 
-``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——火光下补读按它定排除到哪一行、在哪一带找。
+``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——挡法补读按它定 5 个候选位置在哪一带找。
 
 **装备栏读数**（右侧 owned；流程见 src ``cw_equipment.py``「装备区固定网格」块注释）。锁三件事：
 
@@ -164,9 +163,9 @@ def test_read_equipped_below(name: str, tmpl_grays: dict[str, object]) -> None:
 
 
 def test_read_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, object]) -> None:
-    """调用方按排前缀传图标顶边行号(前排 / 后排各一个值):火光下补读按它定排除到哪一行、在哪一带找。
+    """调用方按排前缀传图标顶边行号(前排 / 后排各一个值):挡法补读按它定 5 个候选位置在哪一带找。
 
-    行号传成别的排的值时,这张样本的火光格子只能读出中间一件——所以整排读出来必须正好是三件那一格。
+    行号传成别的排的值时,这张样本的后排 3 号位会把最左边那件读成别的装备——所以整排读出来必须正好是三件、名字全对。
     """
     img = _load('equipped_flame_read')
     if img is None:
@@ -175,11 +174,11 @@ def test_read_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, ob
     assert equipped == {3: ['生命之花', '星航履', '永动机']}
 
 
-def test_flame_alone_is_not_evidence(tmpl_grays: dict[str, object]) -> None:
-    """认出火光、一个图标都没读到、又没有数量数字的格子读空,不报 ``EQUIP_UNKNOWN``。
+def test_covered_without_digit_reads_empty(tmpl_grays: dict[str, object]) -> None:
+    """图标全被盖住、又没有数量数字的格子读空,不报 ``EQUIP_UNKNOWN``。
 
-    这张样本的图标被很旺的火光盖住,一个都读不出来;认出火光本身证明不了角色穿了装备(高亮卡片下的角色可能
-    一件都没穿)。「认得出火光」由 ``equipped_flame_read`` 那张样本守着——它的 3 件装备就是火光下补读出来的。
+    这张样本的图标被很旺的火光盖住,两读都读不出任何一个,也认不出数量数字——没有线索能证明角色穿了装备(带火光的
+    卡片下,角色可能一件都没穿)。带数量数字的同类格子报 ``EQUIP_UNKNOWN``,由 ``equipped_flame_badge_unknown`` 那张样本守着。
     """
     img = _load('equipped_flame_no_icon')
     if img is None:
