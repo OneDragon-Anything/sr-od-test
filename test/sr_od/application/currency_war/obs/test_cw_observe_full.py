@@ -115,21 +115,27 @@ _LAYOUT = {'n': 7, 'prefix': '后排7槽', 'n_raw': 7, 'cv_n': 7, 'cap': 8, 'lev
            'unknown_streak': 0}
 
 
-def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize('with_session', [True, False], ids=['有对局上下文', '没有对局上下文'])
+def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.MonkeyPatch,
+                                                          with_session: bool) -> None:
     """顺着做（并行关）跑一遍：每个读法只调一次，读数按约定交给后面的步骤——金币探针交给数字类读数、
-    后排格数交给认角色那一段、穿戴装备的日志攒着回主线程写、对局会话原样传给认角色。"""
+    后排格数交给认角色那一段、穿戴装备的日志攒着回主线程写、对局会话原样传给认角色。
+    后排格数用的等级：有对局上下文时不读画面上的（公式取状态里的）；没有时先读画面上的位面、轮次，
+    再读等级（等级读不到时按位面、轮次估），读到的等级交给后排格数和后排穿戴装备两处。"""
     rec = _Recorder()
     probe = object()
     receipt = _receipt()
     layout, back_slots = dict(_LAYOUT), [(1, object()), (7, object())]
-    session = object()
+    session = object() if with_session else None
     monkeypatch.setattr(mod, 'start_gold_probe', rec.stub('probe', probe))
+    monkeypatch.setattr(mod, 'read_phase_round', rec.stub('phase', (2, 5)))
+    monkeypatch.setattr(mod, 'read_level', rec.stub('level', 7))
     monkeypatch.setattr(mod, 'resolve_back_slots', rec.stub('resolve', layout))
     monkeypatch.setattr(mod, 'read_game_state', rec.stub('game_state', receipt))
     monkeypatch.setattr(mod, 'ensure_portrait_templates', rec.stub('portraits', {'t': object()}))
     monkeypatch.setattr(mod, 'ensure_equip_tm_templates', rec.stub('equip_grays', {'g': object()}))
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', rec.stub('equip_sift', {'s': object()}))
-    monkeypatch.setattr(mod, 'select_back_layout', lambda *_a, **_k: (7, '后排7槽'))
+    monkeypatch.setattr(mod, 'select_back_layout', rec.stub('pick_layout', (7, '后排7槽')))
     monkeypatch.setattr(mod, 'identify_bench_row', rec.stub('bench_row', [(1, Unit('爻光', star=1))]))
     monkeypatch.setattr(mod, 'identify_deployed_row', lambda *_a, **_k: ([(1, Unit('绯英', star=1))], [(7, Unit('佩佩', star=1))], back_slots))
     monkeypatch.setattr(mod, 'read_row_equipped', lambda *_a, **_k: _worn_rows(*_a, **_k))
@@ -190,8 +196,19 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     assert reading.substate == {'node_seq': True, 'shop_cards': False}
     assert reading.light.front_occupied == frozenset({1}) and reading.light.back_occupied == frozenset({1})
     assert reading.aura_slot == 3 and reading.synthesis_overlay_state == mod.STATE_ABSENT
-    assert reading.giftbox == (3,)
+    assert reading.giftbox == ((3,) if with_session else ()), '惊喜盒没有对局上下文时不读'
     assert asked == [('货币战争-备战', '告警-备战席已满')], '重段只用 find_area 找备战席已满横幅'
+    level_reads = [c for c in rec.calls if c[0] in ('phase', 'level')]
+    resolve = next(c for c in rec.calls if c[0] == 'resolve')[2]
+    pick = next(c for c in rec.calls if c[0] == 'pick_layout')[2]
+    if with_session:
+        assert level_reads == [], '有对局上下文时不读画面上的等级'
+        assert resolve['level'] is None and pick['level'] is None
+    else:
+        assert [c[0] for c in level_reads] == ['phase', 'level'], '先读位面、轮次，再读等级'
+        assert level_reads[1][1][2:] == (2, 5), '等级读不到时按画面上的位面、轮次估'
+        assert resolve['level'] == 7 and pick['level'] == 7
+        assert resolve['level_trusted'] is None
 
 
 def _worn_rows(_ctx, _frame, _grays, prefix: str, _count, *, deferred_logs: list, **_k) -> dict:
@@ -203,6 +220,8 @@ def _worn_rows(_ctx, _frame, _grays, prefix: str, _count, *, deferred_logs: list
 def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     """后排格数没认出来（两段都没给前缀）：认角色只认前排，后排不采集穿戴装备。"""
     monkeypatch.setattr(mod, 'start_gold_probe', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_phase_round', lambda *_a, **_k: (1, 1))
+    monkeypatch.setattr(mod, 'read_level', lambda *_a, **_k: 3)
     monkeypatch.setattr(mod, 'resolve_back_slots', lambda *_a, **_k: {**_LAYOUT, 'n': None, 'prefix': '', 'unknown': True})
     monkeypatch.setattr(mod, 'read_game_state', lambda *_a, **_k: _receipt())
     monkeypatch.setattr(mod, 'ensure_portrait_templates', lambda _ctx: {'t': object()})
@@ -283,6 +302,39 @@ def test_run_alongside_raises_thread_error_after_main_done() -> None:
         mod._run_alongside(main, (broken,), parallel=True)
 
     assert main_done == [1]
+
+
+def test_run_alongside_waits_for_started_threads_when_start_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    """工作线程启动到一半失败（比如系统开不出新线程）：已经启动的那个也要等它做完，主线程那一路不做，
+    启动的异常照抛。"""
+    finished = threading.Event()
+    real_thread = threading.Thread
+
+    def slow() -> None:
+        time.sleep(0.05)
+        finished.set()
+
+    def fake_thread(*args, **kwargs):
+        t = real_thread(*args, **kwargs)
+
+        def fail() -> None:
+            raise RuntimeError('开不出线程')
+
+        if kwargs.get('name') == 'cw-prep-read-1':
+            t.start = fail
+        return t
+
+    monkeypatch.setattr(mod.threading, 'Thread', fake_thread)
+    main_called: list[int] = []
+
+    def main() -> None:
+        main_called.append(1)
+
+    with pytest.raises(RuntimeError, match='开不出线程'):
+        mod._run_alongside(main, (slow, lambda: None), parallel=True)
+
+    assert finished.is_set(), '已经启动的线程要等它做完'
+    assert main_called == [], '启动就失败了，主线程那一路不做'
 
 
 # ===== 合成确认浮层 =====
