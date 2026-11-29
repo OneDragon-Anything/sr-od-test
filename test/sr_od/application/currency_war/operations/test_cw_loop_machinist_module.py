@@ -1,6 +1,6 @@
 """主循环接入(机心巧匠改装)测试:身份分发分支接线 + 模态优先三段判定 + bail 链。
 
-锁的设计约定(身份判定次序 = 模态 → pending → 全清单,修订稿 R1-2/R1-3):
+锁的设计约定(身份判定次序 = 模态 → pending → 全清单〔模态趟排在 pending 预测之前:pending 预测的底屏与弹窗可能同帧,模态是全屏顶层该胜;三段全走 sim 包装:sim 身份只归状态机〕):
 - 屏名在分发清单里,身份命中 → 派 ``CwScreenMachinistModuleSelect``,journal 名
   「机心巧匠改装」,frame_tag ``overlay_machinist_module``;确认是推进型,不进清理型集;
 - **商店展开弹窗帧**:模态趟先判 → 身份 = 本画面(不是开商店)——两趟扫描的离线核验点;
@@ -8,7 +8,7 @@
   arbitrate 对账行落账(预测落空留证);
 - 开商店无弹窗帧:身份 = 开商店(模态集零命中,其余按 loader 序,零行为变化);
 - **sim 分支不变**:装后端时身份 = ``screen_identity()`` 按清单过滤,三段全走
-  ``sim_or_live_identity`` 包装,sim 帧像素不参与判定(修订稿 R1-3);
+  ``sim_or_live_identity`` 包装,sim 帧像素不参与判定〔sim 身份只归状态机,sim 局跑同一套循环〕;
 - 备战访问中途弹窗弹出:``Obs(in_place)`` 轻段重观察扫 overlay 注册表 decision 条目,
   弹窗帧上读到 bail 标签 ``machinist_module`` → ``CwObsOverlayBail`` 零点击交回。
 """
@@ -131,7 +131,7 @@ def test_modal_first_wins_over_shop_expanded(test_context: SrTestContext,
 
 def test_modal_first_wins_over_pending(test_context: SrTestContext,
                                        monkeypatch: pytest.MonkeyPatch) -> None:
-    """pending 预测开商店 + 弹窗帧在场:模态该胜(排在 pending 之前,修订稿 R1-2),
+    """pending 预测开商店 + 弹窗帧在场:模态该胜〔模态趟排在 pending 预测之前〕,
     arbitrate 对账行落账(预测落空留证)。"""
     frame = _load_frame(test_context, _SCREEN, '三卡-商店展开')
     sink: list = []
@@ -167,7 +167,7 @@ def test_pending_paths_unchanged(test_context: SrTestContext,
 
 def test_sim_branch_unchanged(test_context: SrTestContext,
                               monkeypatch: pytest.MonkeyPatch) -> None:
-    """sim 分支零行为变化(修订稿 R1-3):装后端时三段全走包装,身份 =
+    """sim 分支零行为变化〔三段全走 sim_or_live_identity 包装〕:装后端时三段全走包装,身份 =
     ``screen_identity()`` 按清单过滤,帧像素不参与判定——弹窗帧上后端答什么
     就是什么(含清单外 = None)。"""
     class _FakeBackend:
@@ -222,3 +222,4 @@ def test_light_reobserve_sees_popup_and_bails(test_context: SrTestContext,
     with pytest.raises(CwObsOverlayBail):
         op.run()
     assert ctrl.recorded_clicks == []
+

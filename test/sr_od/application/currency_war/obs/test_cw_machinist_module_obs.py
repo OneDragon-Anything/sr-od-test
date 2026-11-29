@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import types
 from typing import TYPE_CHECKING
 
 import pytest
@@ -128,6 +129,27 @@ def test_four_cards_selected(test_context: SrTestContext) -> None:
     assert r.border_orphan is False
     assert r.detail_count == 4
     assert r.contradiction == ''
+
+
+def test_cost_multiple_rows_take_max_x(monkeypatch: pytest.MonkeyPatch) -> None:
+    """同候选多条价格行取 x 最大者(角标被拆读成两段时以更靠右的为准,非后者覆盖)。"""
+    import one_dragon.base.screen.screen_utils as screen_utils
+    import sr_od.application.currency_war.obs.cw_machinist_module_obs as mod
+    from one_dragon.base.geometry.rectangle import Rect
+
+    rows = [('反击模组', 513, 374), ('0', 800, 374), ('1', 814, 374)]
+    monkeypatch.setattr(screen_utils, 'find_area',
+                        lambda *a, **k: screen_utils.FindAreaResultEnum.FALSE)
+    monkeypatch.setattr(mod, '_area_rect',
+                        lambda ctx, name, screen: Rect(440, 150, 1660, 470))
+    monkeypatch.setattr(mod, '_ocr', lambda ctx, screen, rect, **k: [
+        types.SimpleNamespace(data=t, center=types.SimpleNamespace(x=x, y=y))
+        for t, x, y in rows])
+    import numpy as np
+
+    r = mod.read_machinist_module_frame(object(), np.zeros((1080, 1920, 3), dtype=np.uint8))
+    assert [c.cost for c in r.candidates] == [1], \
+        [c.cost for c in r.candidates]
 
 
 def test_contradiction_codes() -> None:

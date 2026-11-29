@@ -3,7 +3,7 @@
 锁的设计约定(静态表一致性归测试不进 import 期,sr-od-test/README「禁止清单」):
 - 模态集非空、⊆ 分发清单、含全部「已建档且在分发清单」的 decision overlay
   (派生口径 = ``derive_decision()`` ∩ 分发清单,常量 = 派生值防手改绕过);
-- 快照回归(修订稿 R1-7):现役 decision 屏 × 测试仓 CW 兄弟帧集,模态优先
+- 快照回归(设计对抗定的实证要求):现役 decision 屏 × 测试仓 CW 兄弟帧集,模态优先
   三段判定结果 = 单趟全清单结果,零翻转——「decision 全为全屏顶层弹窗、
   先判模态对现役零行为变化」的实证背书;任何翻转 = 该条目出模态集并回设计。
 """
@@ -75,3 +75,4 @@ def test_modal_first_snapshot_no_flip(test_context: SrTestContext) -> None:
             flips.append(f'{screen}/{state}: modal={modal_hit} full={full_hit}')
     assert checked > 100, f'快照回归帧数异常少: {checked}'
     assert not flips, f'模态优先翻转了 {len(flips)} 帧(该条目应出模态集并回设计): {flips[:8]}'
+
