@@ -6,8 +6,8 @@ tasks 3.4,design §2.3 op4):
   槽位 area 现读)→ CwSelectProtagonist 三步链(点卡/拖拽/微距确认)→ 判效
   双锚过(回备战)→ success;拖拽源坐标断言;
 - 剧本 2 = 判效 miss 不重试:三步链只发一次(源恒前排槽 1),miss 即 fail;
-- 剧本 3 = 替换确认弹窗在场:判效 miss 带原因词 STATUS_REPLACE_POPUP,
-  不重试(替换还是取消要决策,交外环)。
+- 剧本 3 = 目标角色带光环:确认后弹替换确认弹窗,底层 op 第四步固定位置普通点击
+  点掉(不识别——弹窗没出来时该位置是备战角色卡,普通点击无害)→ 回备战判效过。
   标准化门纯函数的用例在 obs/test_cw_aura_select_obs.py。
 
 帧资产 = 光环屏归档帧(205441:富翁的梦泡/闪耀蓝星双卡);备战帧 =
@@ -146,13 +146,11 @@ def test_verify_miss_fails_without_retry(
         f'应只拖一次且源 = 前排槽 1,实际 {grabs!r}'
 
 
-def test_verify_replace_popup_fails_with_reason(
+def test_replace_popup_is_clicked_away_then_back_to_prep(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """剧本 3 替换确认弹窗在场(目标角色已带光环):判效 miss 且弹窗锚在场
-    → fail 带原因词 STATUS_REPLACE_POPUP,不重试(替换还是取消要决策,交外环)。"""
-    from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select import (
-        STATUS_REPLACE_POPUP,
-    )
+    """剧本 3 目标角色带光环:确认后弹替换确认弹窗,底层 op 第四步固定位置点掉它
+    (不识别弹窗在不在——弹窗没出来时该位置是备战角色卡,普通点击无害),回备战
+    判效双锚过 → success。全程只拖一次,弹窗确认位被普通点击一次。"""
     f_popup = ('货币战争-主角光环选择-替换确认', 'nakexia_aura_keep')
     _require_frames(test_context)
     if not test_context.has_screen(*f_popup):
@@ -160,17 +158,27 @@ def test_verify_replace_popup_fails_with_reason(
     _attach_gs(test_context, monkeypatch)
     ctrl = CwFixtureController(test_context)
     monkeypatch.setattr(test_context, 'controller', ctrl)
-    # 前几个节点(观察 / 点卡 / 拖角色 / 确认)都喂光环帧,判效那次截图切到弹窗帧
+    # 光环帧(观察 / 点卡 / 拖角色 / 确认)→ 弹窗帧(第四步截图)→ 点弹窗确认位后切备战帧(判效)
     ctrl.set_phases([
         {'frame': _F_AURA, 'exit': ('on_polls', 5)},
-        {'frame': f_popup},
+        {'frame': f_popup, 'exit': ('on_action',)},
+        {'frame': _F_PREP},
     ])
     op = CwScreenAuraSelect(test_context)
     result = _run_op(test_context, op)
 
-    assert not result.success
-    assert result.status == STATUS_REPLACE_POPUP, \
-        f'弹窗在场应带原因词失败,实际 {result.status!r}'
+    assert result.success, f'弹窗被点掉后应回备战成功,实际 {result.status!r}'
     grabs = _char_drags(ctrl)
-    assert len(grabs) == 1, f'弹窗在场不应重试拖拽,实际拖了 {len(grabs)} 次'
+    assert len(grabs) == 1, f'应只拖一次角色,实际 {grabs!r}'
+    popup_confirm = test_context.screen_loader.get_area(
+        '货币战争-主角光环选择-替换确认', '按钮-确认').pc_rect.center
+    clicks = [c for c in ctrl.recorded_clicks
+              if abs(c.x - popup_confirm.x) <= 1 and abs(c.y - popup_confirm.y) <= 1]
+    assert len(clicks) == 1, \
+        f'应点一次弹窗确认位 {popup_confirm},实际 {ctrl.recorded_clicks!r}'
+    # 弹窗确认位是普通点击,不是拖拽(harness 把拖拽终点也记进 clicks,靠 drags 排除)
+    assert not [d for d in ctrl.recorded_drags
+                if d[1][1] <= popup_confirm.y + 1 and d[1][1] >= popup_confirm.y - 1
+                and abs(d[1][0] - popup_confirm.x) <= 6], \
+        '弹窗确认位不该用拖拽(备战态下会拖到角色卡)'
 

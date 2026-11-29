@@ -132,6 +132,43 @@ def test_drag_timing_presses_then_waits_before_moving(
     assert char_timing[0].press_wait == TOOL_DRAG_PRESS_WAIT_S
 
 
+def _popup_confirm(test_context: SrTestContext):
+    return test_context.screen_loader.get_area(
+        '货币战争-主角光环选择-替换确认', '按钮-确认').pc_rect.center
+
+
+def test_confirm_replace_clicks_fixed_position_by_default(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """第四步缺省开:确认后对替换弹窗的确认键位置普通点击一次(不识别弹窗在不在,
+    固定位置;弹窗没出来时该位置是备战角色卡,普通点击无害——不是拖拽)。"""
+    _require_frame(test_context)
+    ctrl = CwFixtureController(test_context)
+    op = CwSelectProtagonist(test_context, 'left', 'front', 1)
+    result = _run(test_context, op, ctrl, monkeypatch, [_F_AURA])
+    assert result.success
+    target = _popup_confirm(test_context)
+    hits = [c for c in ctrl.recorded_clicks
+            if abs(c.x - target.x) <= 1 and abs(c.y - target.y) <= 1]
+    assert len(hits) == 1, f'应普通点击一次弹窗确认位,实际 {ctrl.recorded_clicks!r}'
+    assert not [d for d in ctrl.recorded_drags
+                if abs(d[1][0] - target.x) <= 6 and abs(d[1][1] - target.y) <= 1], \
+        '弹窗确认位不该用拖拽'
+
+
+def test_confirm_replace_false_skips_step_four(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """confirm_replace=False:第四步跳过,弹窗确认位零点击(调用方自己处置弹窗)。"""
+    _require_frame(test_context)
+    ctrl = CwFixtureController(test_context)
+    op = CwSelectProtagonist(test_context, 'left', 'front', 1, confirm_replace=False)
+    result = _run(test_context, op, ctrl, monkeypatch, [_F_AURA])
+    assert result.success
+    target = _popup_confirm(test_context)
+    assert not [c for c in ctrl.recorded_clicks
+                if abs(c.x - target.x) <= 1 and abs(c.y - target.y) <= 1], \
+        '参数关闭时不该点弹窗确认位'
+
+
 def test_invalid_args_rejected_at_construction(test_context: SrTestContext) -> None:
     """非法光环侧 / 非法行 / 下标 < 1 = 构造期 ValueError,不发任何动作。"""
     with pytest.raises(ValueError):
