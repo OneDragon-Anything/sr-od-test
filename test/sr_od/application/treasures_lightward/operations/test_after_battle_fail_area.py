@@ -35,7 +35,7 @@ _FH_AFTER_BATTLE_FAIL = 'FH_AFTER_BATTLE_FAIL'
 _PF_AFTER_BATTLE_FAIL = 'PF_AFTER_BATTLE_FAIL'
 
 # 别的玩法打赢后的结算截图（中央存档 ``screens/<画面名>/<状态>.webp``），画面上都有一行「战斗耗时」：
-# 第 1 张这一行落在 ``FH_AFTER_BATTLE_FAIL`` 的建档框里，其余 4 张落在 ``PF_AFTER_BATTLE_FAIL`` 的建档框里。
+# 第 1 张这一行落在 ``FH_AFTER_BATTLE_FAIL`` 的建档框里，其余 5 张落在 ``PF_AFTER_BATTLE_FAIL`` 的建档框里。
 # 两个判定区在每一张上都要查——版面稍有不同，这一行落进的是哪一个框会变。
 _VICTORY_SETTLEMENTS: tuple[tuple[str, str], ...] = (
     ('侵蚀隧洞', '成功结算'),
@@ -43,6 +43,7 @@ _VICTORY_SETTLEMENTS: tuple[tuple[str, str], ...] = (
     ('拟造花萼-赤', '成功结算-连打前'),
     ('拟造花萼-赤', '成功结算'),
     ('拟造花萼-金', '成功结算'),
+    ('战斗画面', '挑战成功'),
 )
 
 # 大世界战斗失败的截图（别的测试目录自带的真帧），标题一行是「战斗失败」
