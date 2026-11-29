@@ -4,7 +4,7 @@
 - 拖拽源按前后台槽位下标寻址:坐标 = 画面档槽位 area 产点(含右半部抓取偏移),
   后台格数按对局状态 ``back_layout`` 选布局档——备战部署同口径;落点 = 中央主角槽中心;
 - 下标越界 / 槽位档读不出 = 显式失败,禁回退到别的槽(抓错角色);非法行 / 下标构造期拒绝;
-- ``source_dx`` 在产点基础上横移(同卡换点重试用);
+- 拖角色带显式拖拽时序(按下先停再移):不传 timing 时框架按下即移,拖拽会落空;
 - 三步顺序:点光环卡 → 拖角色入槽 → 微距确认。
 """
 
@@ -28,6 +28,9 @@ from sr_od.application.currency_war.operations.actions.cw_select_protagonist imp
 )
 from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     read_preview_slot_points,
+)
+from sr_od.application.currency_war.prep_actions import (
+    TOOL_DRAG_PRESS_WAIT_S,
 )
 
 _AURA: str = '货币战争-主角光环选择'
@@ -67,7 +70,8 @@ def test_drag_source_follows_slot_index_and_lands_on_center_slot(
     pts = read_preview_slot_points(test_context)
     assert pts is not None
     # 记录的拖拽:[0] = 点光环卡前可能无拖;拖角色 = 唯一一条起点非空的 drag_to
-    char_drags = [d for d in ctrl.recorded_drags if d[0] is not None]
+    char_drags = [d for d in ctrl.recorded_drags
+                  if d[0] is not None and d[0][1] < 900]
     assert len(char_drags) >= 1, f'应有拖角色入槽的拖拽,实际 {ctrl.recorded_drags}'
     start, end = char_drags[0]
     assert start == pts['front'][1], f'拖拽源应为前排槽 2 产点 {pts["front"][1]},实际 {start}'
@@ -88,7 +92,8 @@ def test_back_slot_index_uses_layout_from_game_state(
     result = _run(test_context, op, ctrl, monkeypatch, [_F_AURA])
     assert not result.success and '越界' in (result.status or ''), \
         f'6 格基线下槽 7 应越界失败,实际 {result.status!r}'
-    assert not [d for d in ctrl.recorded_drags if d[0] is not None], '越界不该发拖拽'
+    assert not [d for d in ctrl.recorded_drags
+                if d[0] is not None and d[0][1] < 900], '越界不该发拖角色'
 
     session = SimpleNamespace()
     gs = game_state_of(session)
@@ -100,21 +105,31 @@ def test_back_slot_index_uses_layout_from_game_state(
     result2 = _run(test_context, op2, ctrl2, monkeypatch, [_F_AURA])
     assert result2.success, f'9 格档下槽 7 应成功,实际 {result2.status!r}'
     pts9 = read_preview_slot_points(test_context, 9)
-    start, _ = [d for d in ctrl2.recorded_drags if d[0] is not None][0]
+    start, _ = [d for d in ctrl2.recorded_drags
+                if d[0] is not None and d[0][1] < 900][0]
     assert start == pts9['back'][6], f'拖拽源应为 9 格档后排槽 7 产点,实际 {start}'
 
 
-def test_source_dx_shifts_grab_point_horizontally(
+def test_drag_timing_presses_then_waits_before_moving(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """source_dx=15:拖拽源 = 槽产点右移 15(同卡换点),落点不变。"""
+    """拖拽时序:按下先停 TOOL_DRAG_PRESS_WAIT_S 再移(显式 DragTiming)。
+    不传 timing 时框架是按下即移,游戏还没把角色拾起来,拖拽落空——
+    这条锁住 op 必须带显式时序。"""
     _require_frame(test_context)
     ctrl = CwFixtureController(test_context)
-    op = CwSelectProtagonist(test_context, 'left', 'front', 1, source_dx=15)
+    timings: list = []
+    real_drag = ctrl.drag_to
+
+    def _record(end, start=None, duration=0.5, *, timing=None):
+        timings.append(timing)
+        real_drag(end, start, duration, timing=timing)
+    monkeypatch.setattr(ctrl, 'drag_to', _record)
+    op = CwSelectProtagonist(test_context, 'left', 'front', 1)
     result = _run(test_context, op, ctrl, monkeypatch, [_F_AURA])
     assert result.success
-    pts = read_preview_slot_points(test_context)
-    start, _ = [d for d in ctrl.recorded_drags if d[0] is not None][0]
-    assert start == (pts['front'][0][0] + 15, pts['front'][0][1])
+    char_timing = [t for t in timings if t is not None and t.press_wait > 0]
+    assert len(char_timing) == 1, f'拖角色应带显式时序(press_wait>0),实际 {timings!r}'
+    assert char_timing[0].press_wait == TOOL_DRAG_PRESS_WAIT_S
 
 
 def test_invalid_args_rejected_at_construction(test_context: SrTestContext) -> None:

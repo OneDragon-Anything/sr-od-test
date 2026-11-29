@@ -5,9 +5,9 @@ tasks 3.4,design §2.3 op4):
   按前后台下标寻址拖拽源(首发前排槽 1,坐标由 CwSelectProtagonist 从画面档
   槽位 area 现读)→ CwSelectProtagonist 三步链(点卡/拖拽/微距确认)→ 判效
   双锚过(回备战)→ success;拖拽源坐标断言;
-- 剧本 2 = 换抓点重试链:判效恒 miss → 状态词边回动作换抓点(同卡
-  换点 → 跨卡下一候选)→ VERIFY_RETRY_MAX 耗尽 fail;拖拽起点序列
-  断言(换抓点语义,r6 低-3 申报)。
+- 剧本 2 = 判效 miss 不重试:三步链只发一次(源恒前排槽 1),miss 即 fail;
+- 剧本 3 = 替换确认弹窗在场:判效 miss 带原因词 STATUS_REPLACE_POPUP,
+  不重试(替换还是取消要决策,交外环)。
   标准化门纯函数的用例在 obs/test_cw_aura_select_obs.py。
 
 帧资产 = 光环屏归档帧(205441:富翁的梦泡/闪耀蓝星双卡);备战帧 =
@@ -117,11 +117,16 @@ def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
         f'三步链应含微距确认拖拽,实际 {ctrl.recorded_drags}'
 
 
-def test_verify_miss_retries_grab_points_then_fails(
+def _char_drags(ctrl: CwFixtureController) -> list[tuple[int, int] | None]:
+    """只取「拖角色入槽」的拖拽起点(预览区 y<900);确认钮的微距拖拽起点在 y≈955,排除。"""
+    return [d[0] for d in ctrl.recorded_drags if d[0] is not None and d[0][1] < 900]
+
+
+def test_verify_miss_fails_without_retry(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """剧本 2 换抓点重试链:判效恒 miss → 回动作换抓点(首发 idx0 →
-    同卡换点 +ALT_OFFSET → 跨卡 idx 递进)→ 超限 fail;拖拽起点序列
-    断言换抓点语义。"""
+    """剧本 2 判效 miss 不重试:三步链只发一次(拖拽源恒前排槽 1,不换抓点、
+    不换角色),miss 即 fail 交外环;选择记账零写。换抓点重试是给拖拽缺陷打的
+    补丁,缺陷在底层 op 修(拖拽时序按货币战争拖拽统一口径)。"""
     _require_frames(test_context)
     _attach_gs(test_context, monkeypatch)
     ctrl = CwFixtureController(test_context)
@@ -131,26 +136,41 @@ def test_verify_miss_retries_grab_points_then_fails(
     result = _run_op(test_context, op)
 
     assert not result.success, \
-        f'判效恒 miss 应 fail 交外环,实际 {result.status!r}'
+        f'判效 miss 应 fail 交外环,实际 {result.status!r}'
     gs = game_state_of(test_context.cw_match.session)
-    # 判效未过 = 选择未落地 → aura_slot 零写(记账闸在判效成功分支)
-    assert gs.aura_slot.value is None, \
-        f'判效恒 miss fail 路径不应写 aura_slot,实际 {gs.aura_slot.value!r}'
-    assert gs.chosen_aura.value is None, \
-        f'判效恒 miss fail 路径不应写 chosen_aura,实际 {gs.chosen_aura.value!r}'
-    preview = read_preview_slot_points(test_context, 6)
-    front = preview['front']
-    # 每次尝试的首次拖拽起点序列(每次三步链 2 次拖拽,取偶数位)
-    grabs = [d[0] for d in ctrl.recorded_drags[::2]]
-    expected = [
-        (front[0][0], front[0][1]),                          # 首发(前排,槽 1)
-        (front[0][0] + CwScreenAuraSelect.GRAB_ALT_OFFSET,
-         front[0][1]),                                       # 同卡换点
-        (front[1][0], front[1][1]),                          # 跨槽(前排,槽 2)
-        (front[2][0], front[2][1]),                          # 跨槽(前排,槽 3)
-    ]
-    assert len(grabs) == CwScreenAuraSelect.VERIFY_RETRY_MAX + 1, \
-        (f'尝试次数应 = 首发 + 重试上限,实际 {len(grabs)} 次')
-    assert grabs == expected, \
-        f'换抓点序列不符(首发/同卡换点/跨卡递进),实际 {grabs!r}'
+    assert gs.aura_slot.value is None and gs.chosen_aura.value is None, \
+        '判效未过不应写选择记账'
+    grabs = _char_drags(ctrl)
+    front = read_preview_slot_points(test_context, 6)['front']
+    assert grabs == [front[0]], \
+        f'应只拖一次且源 = 前排槽 1,实际 {grabs!r}'
+
+
+def test_verify_replace_popup_fails_with_reason(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """剧本 3 替换确认弹窗在场(目标角色已带光环):判效 miss 且弹窗锚在场
+    → fail 带原因词 STATUS_REPLACE_POPUP,不重试(替换还是取消要决策,交外环)。"""
+    from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select import (
+        STATUS_REPLACE_POPUP,
+    )
+    f_popup = ('货币战争-主角光环选择-替换确认', 'nakexia_aura_keep')
+    _require_frames(test_context)
+    if not test_context.has_screen(*f_popup):
+        pytest.skip(f'存档截图缺失:screens/{f_popup[0]}/{f_popup[1]}.webp')
+    _attach_gs(test_context, monkeypatch)
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    # 前几个节点(观察 / 点卡 / 拖角色 / 确认)都喂光环帧,判效那次截图切到弹窗帧
+    ctrl.set_phases([
+        {'frame': _F_AURA, 'exit': ('on_polls', 5)},
+        {'frame': f_popup},
+    ])
+    op = CwScreenAuraSelect(test_context)
+    result = _run_op(test_context, op)
+
+    assert not result.success
+    assert result.status == STATUS_REPLACE_POPUP, \
+        f'弹窗在场应带原因词失败,实际 {result.status!r}'
+    grabs = _char_drags(ctrl)
+    assert len(grabs) == 1, f'弹窗在场不应重试拖拽,实际拖了 {len(grabs)} 次'
 
