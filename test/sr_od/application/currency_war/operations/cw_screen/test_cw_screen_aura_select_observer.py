@@ -50,7 +50,8 @@ def _reading(**overrides) -> AuraSelectFrameReading:
     """一份光环读数(两卡都在名单里);``overrides`` 换掉其中几项。"""
     values = {'raw_left': _RAW[0], 'raw_right': _RAW[1],
               'aura_left': _CANON[0], 'aura_right': _CANON[1],
-              'aura_centers': list(_CENTERS), 'preview_points': dict(_POINTS)}
+              'aura_centers': list(_CENTERS), 'preview_points': dict(_POINTS),
+              'center_occupied': True, 'center_char': '那刻夏'}
     values.update(overrides)
     return AuraSelectFrameReading(**values)
 
@@ -64,13 +65,13 @@ def _match(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> Simp
 
 
 def _state(gs) -> tuple:
-    """状态容器里这一屏会写的一样(坐标不上报,槽位是固定建档几何)。"""
-    return (gs.aura_select_opts.value,)
+    """状态容器里这一屏会写的两样(光环名 + 中央主角槽角色;坐标不上报,槽位是固定建档几何)。"""
+    return (gs.aura_select_opts.value, gs.aura_protagonist.value)
 
 
 def test_observe_reads_frame_once_and_reports(test_context: SrTestContext,
                                               monkeypatch: pytest.MonkeyPatch) -> None:
-    """有对局上下文:认一遍只做一次;状态容器里的光环名(名单里的写法)、光环卡中心、拖拽源点
+    """有对局上下文:认一遍只做一次;状态容器里的光环名(名单里的写法)、中央主角槽角色
     都是这一次读到的。"""
     match = _match(test_context, monkeypatch)
     reads: list[object] = []
@@ -84,7 +85,29 @@ def test_observe_reads_frame_once_and_reports(test_context: SrTestContext,
     assert obs.centers_missing is False and obs.slots_missing is False
     assert obs.aura_select is not None
     assert obs.aura_select.aura_left == '富翁的梦泡' and obs.aura_select.aura_right == '闪耀蓝星'
-    assert _state(match.gs) == (['富翁的梦泡', '闪耀蓝星'],)
+    assert _state(match.gs) == (['富翁的梦泡', '闪耀蓝星'], '那刻夏')
+
+
+def test_empty_center_slot_clears_protagonist(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """中央槽空:``aura_protagonist`` 明确写 None(不沿用旧值——换下 / 清空后沿用旧值
+    会报一个不在槽里的人);光环名照常写。槽没判(区域没建档)= 不写,旧值保留。"""
+    match = _match(test_context, monkeypatch)
+    # 先有一帧「槽里是那刻夏」
+    monkeypatch.setattr(omod, 'read_aura_select_frame', lambda ctx, screen: _reading())
+    omod.observe_aura_select_screen(test_context, object(), session=match.session)
+    assert match.gs.aura_protagonist.value == '那刻夏'
+    # 下一帧槽空
+    monkeypatch.setattr(omod, 'read_aura_select_frame',
+                        lambda ctx, screen: _reading(center_occupied=False, center_char=None))
+    omod.observe_aura_select_screen(test_context, object(), session=match.session)
+    assert match.gs.aura_protagonist.value is None
+    assert list(match.gs.aura_select_opts.value) == ['富翁的梦泡', '闪耀蓝星']
+    # 槽没判(区域没建档)→ 不写,值保持 None;有卡没认出 → 也不写
+    monkeypatch.setattr(omod, 'read_aura_select_frame',
+                        lambda ctx, screen: _reading(center_occupied=None, center_char=None))
+    omod.observe_aura_select_screen(test_context, object(), session=match.session)
+    assert match.gs.aura_protagonist.value is None
 
 
 def test_unlisted_name_writes_nothing(test_context: SrTestContext,
@@ -103,7 +126,7 @@ def test_unlisted_name_writes_nothing(test_context: SrTestContext,
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == AURA_NAMES_UNLISTED_REASON
     assert receipt['extras'] == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
-                                 'slot_points': _POINTS}
+                                 'protagonist': '那刻夏', 'slot_points': _POINTS}
 
 
 def test_unread_name_writes_nothing(test_context: SrTestContext,
@@ -122,7 +145,7 @@ def test_unread_name_writes_nothing(test_context: SrTestContext,
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == AURA_NAMES_UNREAD_REASON
     assert receipt['extras'] == {'aura_left': None, 'aura_right': '闪耀蓝星',
-                                 'slot_points': _POINTS}
+                                 'protagonist': '那刻夏', 'slot_points': _POINTS}
 
 
 def test_missing_centers_writes_nothing(test_context: SrTestContext,
@@ -140,7 +163,7 @@ def test_missing_centers_writes_nothing(test_context: SrTestContext,
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == AURA_CENTERS_UNARCHIVED_REASON
     assert receipt['extras'] == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
-                                 'slot_points': _POINTS}
+                                 'protagonist': '那刻夏', 'slot_points': _POINTS}
 
 
 def test_missing_slots_writes_nothing(test_context: SrTestContext,
@@ -158,7 +181,7 @@ def test_missing_slots_writes_nothing(test_context: SrTestContext,
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == AURA_SLOTS_UNARCHIVED_REASON
     assert receipt['extras'] == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
-                                 'slot_points': None}
+                                 'protagonist': '那刻夏', 'slot_points': None}
 
 
 def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext,

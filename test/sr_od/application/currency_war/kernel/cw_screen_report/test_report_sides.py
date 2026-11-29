@@ -85,22 +85,39 @@ def test_adventure_dialog_report_skips_absent_fields() -> None:
     assert gs.adventure_partner_name.value == '姬奇貓'
 
 
-def test_aura_select_report_writes_names_only() -> None:
-    """op4 report 真实写:只写标准化名二槽(坐标不上报:槽位是固定建档几何,
-    动作直接读画面档,agent 坐标走 analyze_screen extras)。"""
+def test_aura_select_report_writes_names_and_protagonist() -> None:
+    """op4 report 真实写:光环名(标准化名二槽)+ 中央主角槽角色三态。
+    坐标不上报:槽位是固定建档几何,动作直接读画面档,agent 坐标走 analyze_screen extras。"""
     gs = _gs()
     obs = CwScreenAuraSelectObs(
         on_screen=True, aura_left='富翁的梦泡', aura_right='闪耀蓝星',
-        screen=object())
+        center_occupied=True, protagonist='那刻夏', screen=object())
     report_screen_aura_select_obs(gs, obs, sig=_SIG)
     assert list(gs.aura_select_opts.value) == ['富翁的梦泡', '闪耀蓝星']
+    assert gs.aura_protagonist.value == '那刻夏'
+    # 空槽 = 明确写 None(换下 / 清空后不沿用旧值)
+    report_screen_aura_select_obs(
+        gs, CwScreenAuraSelectObs(on_screen=True, aura_left='富翁的梦泡',
+                                  aura_right='闪耀蓝星', center_occupied=False,
+                                  screen=object()), sig=_SIG)
+    assert gs.aura_protagonist.value is None
+    # 有卡没认出 / 没判 = 不写
+    gs.observe(gs.aura_protagonist, '长夜月',
+               sig=ChannelSig(family='obs', actor='test', mode='read'))
+    report_screen_aura_select_obs(
+        gs, CwScreenAuraSelectObs(on_screen=True, aura_left='富翁的梦泡',
+                                  aura_right='闪耀蓝星', center_occupied=True,
+                                  protagonist=None, screen=object()), sig=_SIG)
+    assert gs.aura_protagonist.value == '长夜月', '没认出来不该覆盖已知值'
     # 转换失败形态(任一槽空)= 不达写端(禁带病上报;op 侧早退语义的
     # report 侧兜底——二槽结构缺一即失败)
     gs2 = _gs()
     report_screen_aura_select_obs(
         gs2, CwScreenAuraSelectObs(on_screen=True, aura_left='富翁的梦泡',
-                                   aura_right='', screen=object()), sig=_SIG)
+                                   aura_right='', center_occupied=True,
+                                   protagonist='那刻夏', screen=object()), sig=_SIG)
     assert gs2.aura_select_opts.value is None
+    assert gs2.aura_protagonist.value is None, '光环名失败时主角也不写(禁带病上报)'
 
 
 def test_tea_break_reward_no_report_form() -> None:

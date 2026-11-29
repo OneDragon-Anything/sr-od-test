@@ -31,13 +31,13 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
 )
 from sr_od.application.currency_war.operations.cw_loop import CwLoop
 
-#: 三新画面观察域 6 字段(与生产字段清单同源;漂移 = 本文件先红。
+#: 三新画面观察域 7 字段(与生产字段清单同源;漂移 = 本文件先红。
 #: 光环两坐标伴随域已退场:槽位是固定建档几何,动作直接读画面档,
-#: agent 坐标走 analyze_screen extras,对局状态只留光环名)。
+#: agent 坐标走 analyze_screen extras,对局状态只留光环名 + 中央槽主角)。
 _NEW_SCREEN_FIELDS: tuple[str, ...] = (
     'tea_break_opts', 'tea_break_opts_xy',
     'adventure_partner_name', 'adventure_card_opts', 'adventure_card_opts_xy',
-    'aura_select_opts',
+    'aura_select_opts', 'aura_protagonist',
 )
 
 #: 测试侧观察签名(通道合法即可;actor 沿 report 函数族命名习惯)。
@@ -92,6 +92,7 @@ def test_route_clear_keeps_own_screen_and_clears_off_screen(
         'adventure_card_opts': ['强化选项', '金卡选项'],
         'adventure_card_opts_xy': [(1300, 600), (1500, 600)],
         'aura_select_opts': ['光环甲', '光环乙'],
+        'aura_protagonist': '那刻夏',
     }
     for name, value in _seeded.items():
         gs.observe(getattr(gs, name), value, sig=_TEST_SIG)
@@ -99,14 +100,14 @@ def test_route_clear_keeps_own_screen_and_clears_off_screen(
     loop.ctx = test_context
     monkeypatch.setattr(test_context, 'cw_match', SimpleNamespace(gs=gs))
 
-    # 属屏 = 幕后茶歇:茶歇双槽保活,奇遇/光环三槽清
+    # 属屏 = 幕后茶歇:茶歇双槽保活,奇遇/光环四槽清
     loop._route_clear_stale_payloads('货币战争-幕后茶歇')
     assert gs.tea_break_opts.value == _seeded['tea_break_opts'], \
         '属屏在屏时名字域应保活(当前画面 payload)'
     assert gs.tea_break_opts_xy.value == _seeded['tea_break_opts_xy'], \
         '属屏在屏时坐标域应与名字域同格保活'
     for name in ('adventure_partner_name', 'adventure_card_opts',
-                 'adventure_card_opts_xy', 'aura_select_opts'):
+                 'adventure_card_opts_xy', 'aura_select_opts', 'aura_protagonist'):
         assert getattr(gs, name).value is None, \
             f'非属屏槽 {name} 应被路由清点(防跨屏携陈值)'
 
