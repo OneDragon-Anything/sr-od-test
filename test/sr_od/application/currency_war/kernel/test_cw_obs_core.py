@@ -290,3 +290,13 @@ def test_lcs_resolve_strict_refuses_reading_longer_than_a_name_with_a_longer_kin
 
     assert lcs_resolve_strict('特战资金口', family, threshold=0.75, ambiguity_margin=0.15) == ''
     assert lcs_resolve_strict('特战资金口', ['特战资金'], threshold=0.75, ambiguity_margin=0.15) == '特战资金'
+
+
+# ===== 画面档区域取矩形 =====
+
+def test_area_rect_missing_screen_or_area_is_none(test_context: SrTestContext) -> None:
+    """画面没建档、画面在但区域没建档:都返回 None(调用方按缺失显式处理),不抛异常。
+    画面加载器对找不到的画面是直接抛异常的,取矩形的函数把它收成 None。"""
+    assert cw_obs_core._area_rect(test_context, '按钮-出战', '货币战争-备战') is not None
+    assert cw_obs_core._area_rect(test_context, '没有这个区域', '货币战争-备战') is None
+    assert cw_obs_core._area_rect(test_context, '按钮-出战', '货币战争-没有这个画面') is None
