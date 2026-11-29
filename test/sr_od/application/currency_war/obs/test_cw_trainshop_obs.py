@@ -51,6 +51,8 @@ def test_normalize_attr_name() -> None:
     assert normalize_attr_name('幸运一击率l') == '幸运一击率Ⅰ'
     assert normalize_attr_name('速度增幅I') == '速度增幅Ⅰ'
     assert normalize_attr_name('速度增幅1') == '速度增幅Ⅰ'
+    # 末尾重复的档位只留一个(整图识别偶尔把末尾的档位字符读重)
+    assert normalize_attr_name('后台强度ⅢⅢ') == '后台强度Ⅲ'
     assert normalize_attr_name('Momojie') == 'Momojie'
     assert normalize_attr_name('三月七') == '三月七'
     assert normalize_attr_name(' 全部刷新 ') == '全部刷新'

@@ -197,3 +197,28 @@ def test_read_settlement_frame_loss_and_defeat_pages(test_context: SrTestContext
     defeat = mod.read_settlement_frame(
         test_context, _settle_frame(test_context, mod.CHALLENGE_FAILED_SCREEN, 'failed'))
     assert (defeat.verdict, defeat.hp_after, defeat.hp_confidence) == ('failed', 0, 1.0)
+
+
+@pytest.mark.parametrize(('texts', 'expected'), [
+    # 轮次和类型词粘成一条(「1-8奖励」)也认
+    (['挑战成功', '1-8奖励', 'Lv.5'], '奖励'),
+    (['挑战结束', '2-1战斗', '挑战进度'], '普通战斗'),
+    # 带修饰词的类型词不算:前缀不是轮次、也不在白名单里
+    (['挑战成功', '基础奖励'], None),
+    # 只认头部后面 5 条以内的类型词,再往后的不算
+    (['挑战成功', 'a', 'b', 'c', 'd', 'e', '奖励'], None),
+], ids=['轮次粘着', '轮次粘着-战斗', '修饰词前缀不算', '窗口外不算'])
+def test_node_type_glued_round_prefix(texts: list[str], expected: str | None) -> None:
+    """结算屏节点类型:类型词前面粘着「位面-轮次」时也认;修饰词前缀(「基础」「火热」)照旧不算。"""
+    assert mod.parse_settlement_node_type(texts) == expected
+
+
+@pytest.mark.parametrize(('texts', 'expected'), [
+    (['挑战进度', '-22①'], -22),      # 数字后粘着带圈数字
+    (['-22①', '挑战进度'], -22),      # 前置形态同理
+    (['挑战进度+2'], 2),
+    (['挑战进度', '46'], None),       # 裸数字是累计值,不取
+], ids=['后随带圈数字', '前置带圈数字', '同条粘连', '裸数字不取'])
+def test_progress_signed_number_with_circled_digit(texts: list[str], expected: int | None) -> None:
+    """结算屏挑战进度:带符号数后面粘着一个带圈数字(读到「-22①」)时,圈号不算进数值。"""
+    assert mod.parse_settlement_progress(texts) == expected
