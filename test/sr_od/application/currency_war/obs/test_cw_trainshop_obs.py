@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from test.conftest import SrTestContext
 
+from one_dragon.utils import str_utils
 from sr_od.application.currency_war.kernel.cw_obs_core import _area_rect
 from sr_od.application.currency_war.obs.cw_trainshop_obs import (
     _refresh_cost_from_entries,
@@ -265,12 +266,11 @@ def test_trainmod_slots_frames_truth(test_context: SrTestContext) -> None:
         },
         'panel_slots_g_trainmod': {
             'balance': 48,
-            # 槽 4 档位后缀已知的 OCR 盲区:卡面真值「后台强度Ⅱ」被读成尾字
-            # 「I」→ 读音修复规则(单尾字符映射)归一为「Ⅰ」——Ⅰ/Ⅱ 误读同形
-            # 不可分辨,读层如实产出;真值可由价档表(Ⅰ 档恒 15,本槽 30)
-            # 反推,属决策层交叉核对,不进读层。
+            # 槽 4 的档位后缀是文字识别的盲区:卡面上的「Ⅱ」会被读成「Ⅰ」(一个字符之差)。
+            # 真值写卡面上的字,名字按相似度判(见下面的断言);真值还可以由价档表反推
+            # (Ⅰ 档恒 15,本槽 30),属决策层交叉核对,不进读层。
             'slots': [None, ('超载能源模块', 160, 'train_mod'),
-                      ('后台强度Ⅲ', 50, 'other'), ('后台强度Ⅰ', 30, 'other')],
+                      ('后台强度Ⅲ', 50, 'other'), ('后台强度Ⅱ', 30, 'other')],
         },
     }
     for frame_name, want in expected.items():
@@ -297,8 +297,11 @@ def test_trainmod_slots_frames_truth(test_context: SrTestContext) -> None:
                 continue
             name, cost, item_type = want_slot
             assert entry['kind'] == 'content', (frame_name, i)
-            assert (card['name'], card['cost'], card['item_type']) == \
-                (name, cost, item_type), (frame_name, i)
+            # 价钱和类型逐字比;名字按和卡面真值的相似度判——档位后缀「Ⅱ」「Ⅰ」
+            # 是识别盲区,读差一个字符不算读错。
+            assert (card['cost'], card['item_type']) == (cost, item_type), (frame_name, i)
+            assert str_utils.find_by_lcs(name, card['name'], percent=0.75), \
+                (frame_name, i, card['name'])
             assert card['faction'] == '?', (frame_name, i)
 
 

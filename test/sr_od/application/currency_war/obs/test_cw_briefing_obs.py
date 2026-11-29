@@ -123,12 +123,16 @@ def test_clean_affix_names_rejects_unlisted_and_ambiguous() -> None:
 
 
 def test_disabled_affix_box_overlap_semantics() -> None:
-    """禁用判定的框相交语义:token 框与任一禁止符 x 区间相交即禁用,不相交放行。
+    """禁用判定的框相交语义:token 框与任一禁止符 x 区间相交、或贴着区间(6 像素内)即禁用,离得远放行。
 
-    区间端点为排他端(token 左缘 == 区间右端 = 不相交);空区间恒放行。"""
+    禁止符盖住字时,文字识别会把同一枚词缀章的字拆成左右两块,贴着符的沿(实测左块的右缘
+    正好是区间的左端),所以贴着也算;相邻两枚词缀章之间隔着几十像素,不会被放宽误并。
+    空区间恒放行。"""
     assert is_disabled_affix_box(390, 410, [(387, 413)])
     assert is_disabled_affix_box(405, 450, [(387, 413)])     # 部分相交也算
-    assert not is_disabled_affix_box(413, 430, [(387, 413)])  # 左缘贴右端 = 不相交
+    assert is_disabled_affix_box(344, 387, [(387, 413)])     # 右缘贴左端 = 被拆出的左块
+    assert is_disabled_affix_box(413, 430, [(387, 413)])     # 左缘贴右端同理
+    assert not is_disabled_affix_box(425, 470, [(387, 413)])  # 离符 12 像素 = 另一枚词缀章
     assert not is_disabled_affix_box(390, 410, [])
 
 
