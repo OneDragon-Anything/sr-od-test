@@ -1466,11 +1466,11 @@ def build_t(rows: list[dict[str, Any]], recs: list[dict[str, Any]],
     return report, mod.render_markdown(report)
 
 
-def test_entry_screen_map_closed_set_17_rows():
+def test_entry_screen_map_closed_set_18_rows():
     """章级挂载表 = render-assembly §2 的闭集直译(entry → 渲染章键,
     禁漂移;prep/shop/supply/合成确认浮层处置动作级 join、其余选择族
     章级挂载)。合成确认浮层是备战画面的子态,处置入口记在备战章下。
-    梦境交织共舞 = 分画面决策口随 op 线新增一行。"""
+    梦境交织共舞 / 机心巧匠改装 = 分画面决策口随 op 线各新增一行。"""
     assert mod.ENTRY_SCREEN_MAP == {
         'decide_prep_screen': '画面-备战',
         'decide_synthesis_overlay': '画面-备战',
@@ -1482,6 +1482,7 @@ def test_entry_screen_map_closed_set_17_rows():
         'decide_megastar': '画面-巨星',
         'decide_chimera_select': '画面-奇兽花园选择',
         'decide_dream_dance': '画面-梦境交织共舞',
+        'decide_machinist_module': '画面-机心巧匠改装',
         'decide_partner': '画面-伙伴',
         'decide_planner': '画面-银狼策划',
         'decide_fortune': '画面-命运卜者',
@@ -1770,3 +1771,4 @@ def test_cli_strategy_telemetry_end_to_end(tmp_path: Path, capsys: Any):
     assert '    - k_members: ["爻光"]' in md
     assert mod.main(argv + ['--strategy-telemetry',
                             str(tmp_path / 'nope')]) == 2   # 显式缺路径 = 用法错
+
