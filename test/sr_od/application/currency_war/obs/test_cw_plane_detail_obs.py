@@ -4,8 +4,8 @@
 - 节点条按官方图标模板匹配:七节点(位面 2/3,间距 181)和九节点(位面 1,间距 136)两种网格都读对;
   末位一格按位置恒为首领(首领节点在画面上是头像加星芒框,图标模板对不上;被贴纸遮住也一样);
   每格的点击坐标是 1080p 上的绝对坐标;
-- 认一遍在存档帧上读出:正在看的位面(查看态白环优先于当前位面金环)、详情条类型名、首领大图标、
-  词缀横条、敌人难度;
+- 认一遍在存档帧上读出:正在看的位面(查看态白环优先于当前位面金环)、详情条节点编号里的位面号
+  (只认落在位面数字位置的那一段,轮次数字不算)、详情条类型名、首领大图标、词缀横条、敌人难度;
 - 首领大图标只在类型名读到「首领」时才认:选中的不是首领节点时,大图标位置上的图案能低分撞上
   某个首领,也不报首领名;
 - 词缀横条最左边的模式名「标准博弈」不算词缀;职级和敌人难度带数字,也不算。
@@ -43,17 +43,20 @@ _SEVEN_REWARD: list[tuple[int, str]] = [
     (1, 'battle'), (2, 'diamond'), (3, 'supply'), (4, 'battle'),
     (5, 'encounter'), (6, 'reward'), (7, 'boss')]
 
-#: 认一遍在存档帧上的真值:(帧, 正在看第几个位面, 详情条类型名, 首领大图标认出的首领名, 敌人难度,
-#: 词缀名;词缀名 None = 这张帧的文字识别读错了字,不断言)。
-_FRAME_TRUTH: tuple[tuple[str, int, str, str | None, int, list[str] | None], ...] = (
-    ('位面1查看态-开场', 1, '首领节点', '深渊育种科技', 35, ['随从强化', '霸凌弱者']),
-    ('位面1选中-棋盘格纹理', 1, '奖励节点', None, 35, ['随从强化', '霸凌弱者']),
-    ('位面1选中-深渊育种科技', 1, '首领节点', '深渊育种科技', 35, ['随从强化', '霸凌弱者']),
+#: 认一遍在存档帧上的真值:(帧, 正在看第几个位面, 详情条节点编号里的位面号, 详情条类型名, 首领大图标认出的
+#: 首领名, 敌人难度, 词缀名)。编号里的位面号 None = 这张帧的文字识别没读出位面数字(「位面2查看态-白环」
+#: 只读出了轮次数字「1」,它落在位面数字位置的右边,不能当位面号);词缀名 None = 这张帧的文字识别读错了字,
+#: 不断言。
+_FRAME_TRUTH: tuple[tuple[str, int | None, int | None, str, str | None, int, list[str] | None], ...] = (
+    ('位面1查看态-开场', 1, 1, '首领节点', '深渊育种科技', 35, ['随从强化', '霸凌弱者']),
+    ('位面1选中-棋盘格纹理', 1, 1, '奖励节点', None, 35, ['随从强化', '霸凌弱者']),
+    ('位面1选中-深渊育种科技', 1, 1, '首领节点', '深渊育种科技', 35, ['随从强化', '霸凌弱者']),
     # 敌人难度画面上写的是「45+4」,读法只取加号前面的数
-    ('位面2-七节点-幕后茶歇', 2, '战斗节点', None, 45, None),
-    ('位面2查看态-白环', 2, '战斗节点', None, 35, ['随从强化', '霸凌弱者']),
-    ('位面2选中-不死者联盟', 2, '首领节点', '不死者联盟', 35, ['侵蚀·随从强化', '供不应求']),
-    ('位面详情全屏', 1, '奖励节点', None, 108, None),
+    ('位面2-七节点-幕后茶歇', 2, 2, '战斗节点', None, 45, None),
+    ('位面2查看态-白环', 2, None, '战斗节点', None, 35, ['随从强化', '霸凌弱者']),
+    # 这张帧整行节点编号都没读出来,位面号是空
+    ('位面2选中-不死者联盟', 2, None, '首领节点', '不死者联盟', 35, ['侵蚀·随从强化', '供不应求']),
+    ('位面详情全屏', 1, 1, '奖励节点', None, 108, None),
 )
 
 
@@ -104,19 +107,20 @@ def test_node_bar_on_seven_node_reward_variant(test_context: SrTestContext) -> N
     _assert_grid(nodes, _SEVEN_REWARD, 181)
 
 
-@pytest.mark.parametrize(('state', 'plane', 'label', 'boss', 'difficulty', 'affixes'), _FRAME_TRUTH)
+@pytest.mark.parametrize(('state', 'plane', 'number_plane', 'label', 'boss', 'difficulty', 'affixes'),
+                         _FRAME_TRUTH)
 def test_read_plane_detail_frame_on_corpus_frames(
-        test_context: SrTestContext, state: str, plane: int, label: str, boss: str | None,
-        difficulty: int, affixes: list[str] | None) -> None:
-    """认一遍:正在看的位面、详情条类型名、首领大图标、敌人难度、词缀;末位一格恒为首领。
+        test_context: SrTestContext, state: str, plane: int, number_plane: int | None, label: str,
+        boss: str | None, difficulty: int, affixes: list[str] | None) -> None:
+    """认一遍:正在看的位面、节点编号里的位面号、详情条类型名、首领大图标、敌人难度、词缀;末位一格恒为首领。
 
     「位面2查看态-白环」那张同时带位面 2 的白环和位面 1 的金环,读的是 2(白环优先);它选中的是战斗节点,
     大图标位置上的图案能低分撞上别的首领,类型名不是「首领」就不认,首领名是空。
     """
     reading = mod.read_plane_detail_frame(test_context, _frame(test_context, state))
 
-    assert (reading.viewing_plane, reading.node_type_label, reading.boss_icon_name,
-            reading.difficulty_ref) == (plane, label, boss, difficulty)
+    assert (reading.viewing_plane, reading.detail_plane, reading.node_type_label,
+            reading.boss_icon_name, reading.difficulty_ref) == (plane, number_plane, label, boss, difficulty)
     assert reading.nodes is not None and reading.nodes[-1]['type'] == 'boss'
     if affixes is not None:
         assert reading.affixes == affixes
@@ -134,3 +138,19 @@ def test_read_plane_detail_frame_on_corpus_frames(
 def test_affix_names_filter_and_order(hits, expected) -> None:
     results = [SimpleNamespace(data=t, center=SimpleNamespace(x=x)) for t, x in hits]
     assert mod._affix_names_in(results) == expected
+
+
+@pytest.mark.parametrize(('number', 'expected'), [
+    # 编号「1-9」被拆成两段:位面数字在左,轮次数字在右,取左边那段
+    ([('1', 157), ('9', 177)], 1),
+    # 只认出轮次数字(落在位面数字位置的右边),不当位面号
+    ([('1', 178)], None),
+    # 整段读出来「1-1」;带着个点的「1.」也算;给的先后乱,按横坐标取最左的
+    ([('1-1', 152)], 1),
+    ([('9', 181), ('1.', 155)], 1),
+    ([], None),
+])
+def test_plane_of_node_number(number, expected) -> None:
+    """详情条节点编号 → 位面号:只认落在位面数字位置、以数字开头的那一段。"""
+    results = [SimpleNamespace(data=t, x=x) for t, x in number]
+    assert mod._plane_of_node_number(results) == expected

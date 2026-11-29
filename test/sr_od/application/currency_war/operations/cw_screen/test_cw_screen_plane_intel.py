@@ -116,11 +116,12 @@ def _plane_recognition_op(
     return CwScreenPlaneIntel(test_context)
 
 
-#: 点首领节点前那一帧(位面 2,选中的是第 1 格战斗节点)。
+#: 点首领节点前那一帧(位面 2,选中的是第 1 格战斗节点)。手造的读数形状,不是从存档帧读出来的
+#: (认一遍的真帧用例在 ``obs/test_cw_plane_detail_obs.py``)。
 _BEFORE = PlaneDetailFrameReading(
     viewing_plane=2, nodes=_NODES_2, node_type_label='战斗节点',
     affixes=['供不应求'], difficulty_ref=35)
-#: 点首领节点后那一帧(详情条选中首领节点)。
+#: 点首领节点后那一帧(详情条选中首领节点;手造)。
 _AFTER_BOSS = PlaneDetailFrameReading(
     viewing_plane=2, nodes=_NODES_2, node_type_label='首领节点', boss_icon_name='不死者联盟')
 
