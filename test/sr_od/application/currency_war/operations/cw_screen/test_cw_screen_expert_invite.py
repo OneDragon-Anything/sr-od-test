@@ -6,8 +6,8 @@
 选卡结果 = 策略入口 ``decide_expert_invite`` 读上报进状态容器的载荷、交给
 判据函数,三级判据照常成立。
 
-演法 = 直调 observe 节点:画面门、卡区羁绊解析、坐标解算全部打桩,只留
-board 的取值与上报走真实代码;选卡用真实策略对象在同一个状态容器上调入口。
+演法 = 直调 observe 节点:画面门、读法(卡区羁绊 + 坐标)打桩,只留 board 的取值与上报
+走真实代码(底层函数 ``observe_expert_invite_screen``);选卡用真实策略对象在同一个状态容器上调入口。
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ import pytest
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import FixtureController, fast_sleep
 
-import sr_od.application.currency_war.kernel.cw_obs_core as obs_core
 from sr_od.application.currency_war.kernel.cw_decision_ctx import (
     reset_decision_tag,
 )
@@ -28,11 +27,14 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     Unit,
     game_state_of,
 )
+from sr_od.application.currency_war.obs.cw_expert_invite_obs import (
+    CARD_AREAS,
+    ExpertInviteFrameReading,
+)
 from sr_od.application.currency_war.operations.cw_screen import (
-    cw_screen_expert_invite as invite_mod,
+    cw_screen_expert_invite_observer as obs_mod,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_expert_invite import (
-    CARD_AREAS,
     CwScreenExpertInvite,
 )
 from sr_od.application.currency_war.strategies.impl.mandate_v1.bridge import (
@@ -40,6 +42,16 @@ from sr_od.application.currency_war.strategies.impl.mandate_v1.bridge import (
 )
 
 _OBS_SIG = ChannelSig(family='obs', actor='test', mode='read')
+
+
+def _stub_reading(monkeypatch: pytest.MonkeyPatch, cards: list | None = None) -> None:
+    """读法打桩:四卡羁绊按 ``cards`` 给(缺省全 None),坐标用固定占位值(与真建档无关)。"""
+    pts = [(100 * (i + 1), 200) for i in range(len(CARD_AREAS))]
+    reading = ExpertInviteFrameReading(
+        card_bonds=list(cards) if cards is not None else [None] * len(CARD_AREAS),
+        card_points=pts, cash_point=(999, 200))
+    monkeypatch.setattr(obs_mod, 'read_expert_invite_frame',
+                        lambda ctx, screen: reading)
 
 
 @pytest.mark.parametrize('with_match', [True, False], ids=['有对局', '没有对局'])
@@ -50,10 +62,7 @@ def test_observe_board_comes_from_state_container(
     monkeypatch.setattr(test_context, 'controller', FixtureController(test_context))
     monkeypatch.setattr(CwScreenExpertInvite, 'round_by_find_area',
                         lambda self, *a, **k: SimpleNamespace(is_success=True))
-    monkeypatch.setattr(invite_mod, '_resolve_card_bonds',
-                        lambda ctx, screen, card_area: None)
-    monkeypatch.setattr(obs_core, 'area_center',
-                        lambda ctx, name, screen_name=None: SimpleNamespace(x=1, y=2))
+    _stub_reading(monkeypatch)
 
     expected: dict[str, int] = {}
     if with_match:
@@ -100,10 +109,7 @@ def test_pick_result_follows_three_level_criterion(
     monkeypatch.setattr(test_context, 'controller', FixtureController(test_context))
     monkeypatch.setattr(CwScreenExpertInvite, 'round_by_find_area',
                         lambda self, *a, **k: SimpleNamespace(is_success=True))
-    monkeypatch.setattr(invite_mod, '_resolve_card_bonds',
-                        lambda ctx, screen, card_area: cards[CARD_AREAS.index(card_area)])
-    monkeypatch.setattr(obs_core, 'area_center',
-                        lambda ctx, name, screen_name=None: SimpleNamespace(x=1, y=2))
+    _stub_reading(monkeypatch, cards)
     session = SimpleNamespace()
     gs = game_state_of(session)
     gs.observe(gs.deployed,
