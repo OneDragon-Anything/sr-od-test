@@ -153,3 +153,53 @@ def test_valid_pick_dispatches_with_branch_and_logs_card_text(
               if '[cw][planner]' in r.getMessage()]
     assert any(_UPGRADE_TEXT[:24] in m and '右' in m for m in logged), \
         f'决策日志行应含所选卡文案与左右卡位,实际 {logged}'
+
+
+#: 策划事件归档帧(左卡「扑满病毒」,右卡升费卡)。
+_FRAME: tuple[str, str] = ('货币战争-银狼升星', '骇入二选一')
+
+
+def test_observe_reads_real_frame_then_dispatches_pick(
+    test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """观察 node 真读归档帧(真画面档 + 真文字识别)→ 两卡文字写进状态容器 → 决策 node 按右卡区域
+    推出点卡身的点、判出升费分支、派发一次(派发打桩)。"""
+    if not test_context.has_screen(*_FRAME):
+        pytest.skip(f'存档截图缺失:screens/{_FRAME[0]}/{_FRAME[1]}.webp')
+    from test.harness.cw_fixture_controller import CwFixtureController
+    from test.harness.fixture_controller import (
+        enter_running_state,
+        fast_sleep,
+        reset_running_state,
+    )
+
+    from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+
+    session = SimpleNamespace()
+    match = SimpleNamespace(
+        session=session, gs=game_state_of(session),
+        strategy=SimpleNamespace(decide_planner=lambda: CwActionPickPlannerParam(idx=1)))
+    monkeypatch.setattr(test_context, 'cw_match', match, raising=False)
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    ctrl.set_phases([{'frame': _FRAME}])
+    dispatched: list[tuple[object, object]] = []
+    stub = SimpleNamespace(execute=lambda: None)
+    monkeypatch.setattr(
+        f'{_REGISTRY}.action_op_for',
+        lambda param, ctx, env: (dispatched.append((param, env)), stub)[1])
+    op = CwScreenYinLang(test_context)
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    assert result.success, f'全链路应 success,实际 {result.status!r}'
+    texts = [o.text for o in match.gs.planner_opts.value]
+    assert len(texts) == 2 and '扑满病毒' in texts[0] and '提升费用至4费' in texts[1], texts
+    assert len(dispatched) == 1, f'应恰派发一次,实际 {dispatched}'
+    param, env = dispatched[0]
+    assert param.idx == 1 and env.branch_type == PLANNER_LEG_UPGRADE
+    assert (env.target.x, env.target.y) == (1305, 375), \
+        f'派发点应 = 右卡区域推出的点,实际 {env.target}'
