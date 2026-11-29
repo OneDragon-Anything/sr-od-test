@@ -1,0 +1,77 @@
+"""gen_equip_registry:BWIKI 页面 → 装备表条目的解析和归并(不联网、不读 .debug 缓存,页面源码内联)。
+
+出处 = gen_equip_registry.py 里 parse_equip_templates / current_blocks / bwiki_entries 的注释(单一源)。
+
+锁三件出过的事故形态:
+1. 一页里有几个赛季的模板块(欢愉卡带页有「入画奇航」和「零和博弈」两块),只取当前版本那块——
+   取错块就把上赛季的效果写进装备表。
+2. 值为空的参数(「|获取方式=」)后面紧跟下一行,不能把下一行并进这个空值里——并了下一行的字段就丢了。
+3. 按档分页的装备并成一条:一档一行,档位顺序 基础版 → LV.1、LV.2… → +;来处写 bwiki:<名字>;单页的基础属性拆进 props。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+
+def _load_gen_module():
+    """从仓库根定位 skills 脚本并加载(sr-od-test 独立仓,无包路径可达)。"""
+    for anc in Path(__file__).resolve().parents:
+        path = anc / 'skills' / 'sr-od-dev-currency-war' / 'scripts' / 'gen_equip_registry.py'
+        if path.is_file():
+            spec = importlib.util.spec_from_file_location('_gen_equip_registry_under_test', path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+    raise AssertionError('自 __file__ 向上找不到 gen_equip_registry.py(仓库根?)')
+
+
+#_: 两季各一块的页面,形状照真实的欢愉卡带页(数值是编的,只看结构)
+_TWO_SEASON_PAGE = (
+    '{{面包屑|货币战争|装备一览}}\n'
+    '==入画奇航==\n'
+    '{{装备图鉴\n|名称={{PAGENAME}}\n|类型=骇客改件\n|标签=改件、输出\n|追加羁绊=\n'
+    '|基础属性=速度增幅20%\n|赛季=入画奇航<!--零和博弈、入画奇航-->\n'
+    '|描述=欢愉度提高40%。\n|介绍=\n|获取方式=\n|获取途径=上场银狼LV.999后随机出现的妙妙小工具\n'
+    '|实装版本=4.7\n|适配角色=银狼LV.999\n}}\n'
+    '==零和博弈==\n'
+    '{{装备图鉴\n|名称={{PAGENAME}}\n|类型=骇客改件\n|基础属性=前台强度40%\n'
+    '|描述=装备者加入「欢愉」羁绊。\n|实装版本=4.2\n|适配角色=银狼LV.999、银狼\n}}\n'
+)
+_PLUS_PAGE = (
+    '{{装备图鉴\n|名称={{PAGENAME}}\n|类型=骇客改件\n|基础属性=速度增幅40%\n'
+    '|描述=欢愉羁绊+1。\n|实装版本=4.7\n}}\n'
+)
+
+
+def test_multi_season_page_takes_current_block_only() -> None:
+    gen = _load_gen_module()
+    blocks = gen.parse_equip_templates(_TWO_SEASON_PAGE)
+    assert [b['实装版本'] for b in blocks] == ['4.7', '4.2']
+    # 嵌在模板里的 {{PAGENAME}} 不能把模板块截断;空值参数后面的「获取途径」要还在
+    assert blocks[0]['名称'] == '{{PAGENAME}}' and blocks[0]['获取途径'] == '上场银狼LV.999后随机出现的妙妙小工具'
+    assert gen.current_blocks(_TWO_SEASON_PAGE, '4.7', ('骇客改件',)) == [blocks[0]]
+    assert gen.current_blocks(_TWO_SEASON_PAGE, '4.3', ('骇客改件',)) == []
+
+
+def test_level_pages_merge_into_one_entry_with_one_line_each() -> None:
+    gen = _load_gen_module()
+    pages = {
+        '欢愉卡带': _TWO_SEASON_PAGE,
+        '欢愉卡带+': _PLUS_PAGE,
+        '管理员手⬛？！': (
+            '{{装备图鉴\n|名称={{PAGENAME}}\n|类型=骇客改件\n|介绍=<span style="color: #b4b4b4;">响指</span>\n'
+            '|获取方式=\n|获取途径=银狼LV.999升至3费后随机出现\n'
+            '|基础属性=前台强度99%、速度增幅99%\n|描述=\n|实装版本=4.7\n}}\n'
+        ),
+    }
+    by_name = {e['name']: e for e in gen.bwiki_entries(pages, '4.7', ('骇客改件',), {'管理员手⬛？！': '管理员手'})}
+    assert set(by_name) == {'欢愉卡带', '管理员手'}
+    tape = by_name['欢愉卡带']
+    assert tape['category'] == '骇客改件' and tape['source'] == 'bwiki:欢愉卡带'
+    assert tape['effect'] == ('欢愉卡带：欢愉度提高40%。（基础属性 速度增幅20%）\\n'
+                              '欢愉卡带+：欢愉羁绊+1。（基础属性 速度增幅40%）')
+    hand = by_name['管理员手']
+    assert hand['source'] == 'bwiki:管理员手⬛？！' and hand['effect'] == ''
+    assert hand['props'] == (('前台强度', '99%'), ('速度增幅', '99%'))
