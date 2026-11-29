@@ -159,11 +159,15 @@ def test_equip_exact_and_recipes() -> None:
     e = sail.matches[0]
     assert e.effect != ''
     assert e.category == '进阶装备'
+    assert (e.wear_only_by, e.wearable) == ([], None), '没登记限制:名单空、能不能穿是 null(没查到)'
 
     badge = lookup_cw_equip('开拓银轨星徽')
     assert badge.status == 'success'
     assert '开拓银轨' in badge.matches[0].effect
     assert badge.matches[0].category == '星徽'
+
+    flag = lookup_cw_equip('领航旗帜').matches[0]
+    assert (flag.wear_only_by, flag.wearable) == (['开拓银轨'], True)
 
 
 def test_equip_fuzzy_ambiguous_and_list_all() -> None:
@@ -376,6 +380,7 @@ def test_equip_alias_resolves_to_the_equipment() -> None:
     hand = lookup_cw_equip('管理员手套')
     assert hand.status == 'success' and hand.matches[0].name == '管理员手⬛？！'
     assert hand.matches[0].aliases == ['管理员手套']
+    assert (hand.matches[0].wear_only_by, hand.matches[0].wearable) == (['银狼LV.999'], True)
 
     fuzzy = lookup_cw_equip('手套')
     assert fuzzy.status == 'success' and fuzzy.matches[0].name == '管理员手⬛？！'

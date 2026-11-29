@@ -410,7 +410,7 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
     assert full['back_line'][6]['unit']['char_id'] == '佩佩' and full['back_line'][0]['unit']['equips'] == ['掩体生成枪']
     assert full['owned_equips'] == [{'name': '和平手枪', 'category': full['owned_equips'][0]['category'],
                                      'cx': 1740, 'cy': 210, 'inliers': 50, 'advanced': False, 'badge': '',
-                                     'basic_names': ['简易装备'], 'wear_only_by': []}]
+                                     'basic_names': ['简易装备'], 'wear_only_by': [], 'wearable': None}]
     assert full['armory_boxes'] == [{'slot': 8, 'name': '特权武装箱', 'cx': 1312, 'cy': 912}]
     assert full['reward_ores'] == [{'color': 'gray', 'cx': 1316, 'cy': 284, 'r': 18}]
     assert full['bench']['slots'][1] == {'kind': 'supply_box', 'unit': None, 'item': '特权武装箱'}
@@ -420,18 +420,22 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
         ('随便骰子·特权', (1760, 400), 47, ''), ('领航旗帜', (1845, 555), 86, '三瓣形'),
         ('翻飞之币', (1845, 631), 90, ''), ('数据拷贝仪', (1845, 707), 72, '月牙'),
         (cw_equipment.EQUIP_UNKNOWN, (1843, 783), 37, '月牙')]), full_read=True)['owned_equips']
-    assert [(e['name'], e['category'], e['advanced'], e['badge'], e['basic_names'], e['wear_only_by']) for e in marked] == [
-        ('和平手枪', '简易装备', False, '', ['简易装备'], []), ('随便骰子', '进阶装备', True, '欢愉', ['进阶装备', '阿哈装备'], []),
-        ('随便骰子·特权', '特权装备', True, '', ['特权装备'], []),
-        ('领航旗帜', '列车改件', False, '三瓣形', ['列车改件'], ['开拓银轨']),
-        ('翻飞之币', '固有装备', False, '', ['固有装备'], ['赛飞儿']),
-        ('数据拷贝仪', '骇客改件', False, '月牙', ['骇客改件'], ['银狼LV.999']),
-        (cw_equipment.EQUIP_UNKNOWN, '', False, '月牙', ['骇客改件'], [])], (
+    assert [(e['name'], e['category'], e['advanced'], e['badge'], e['basic_names'], e['wear_only_by'], e['wearable'])
+            for e in marked] == [
+        ('和平手枪', '简易装备', False, '', ['简易装备'], [], None),
+        ('随便骰子', '进阶装备', True, '欢愉', ['进阶装备', '阿哈装备'], [], False),
+        ('随便骰子·特权', '特权装备', True, '', ['特权装备'], [], None),
+        ('领航旗帜', '列车改件', False, '三瓣形', ['列车改件'], ['开拓银轨'], True),
+        ('翻飞之币', '固有装备', False, '', ['固有装备'], ['赛飞儿'], True),
+        ('数据拷贝仪', '骇客改件', False, '月牙', ['骇客改件'], ['银狼LV.999'], True),
+        (cw_equipment.EQUIP_UNKNOWN, '', False, '月牙', ['骇客改件'], ['银狼LV.999'], True)], (
         'advanced 按类别算（进阶装备、特权装备）；badge 是识别认出的角标；'
         'basic_names = 装备定义里的基础名称（这件装备的类别），认出角标时再加上角标标出的基础名称'
         '（欢愉 → 阿哈装备、三瓣形 → 列车改件、月牙 → 骇客改件；重复的只留一个），认不出名字的只有角标给的；'
-        'wear_only_by 按装备名字查（按类别：列车改件只给开拓银轨、骇客改件只给银狼LV.999；按单件：翻飞之币只给赛飞儿），'
-        '查不到限制给空列表；认不出名字的装备 category 空、照样列出来')
+        'wear_only_by / wearable 按这件装备叫得出的每个名字查穿戴规则表（装备名、类别、认出角标时的形态），'
+        '登记了的限制每条都要满足：带面具的随便骰子多一条「阿哈装备 → 谁都不能穿」→ wearable False；'
+        '认不出名字、只认出月牙的也按骇客改件查到限制；没登记限制的 wearable 是 None（没查到，不是谁都能穿）；'
+        '认不出名字的装备 category 空、照样列出来')
     assert (full['gold'], full['phase'], full['hp'], full['streak'], full['deploy_count'], full['deploy_cap']) \
         == (73, (2, 5), 96, 4, 8, 8)
     assert full['team_size_over_cap'] is False and full['xp_progress'] == (0, 52)
