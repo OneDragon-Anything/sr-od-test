@@ -18,7 +18,6 @@ from test.conftest import SrTestContext
 from sr_od.application.currency_war.obs.cw_box_pick_obs import (
     BOX_PICK_SCREEN,
     BoxPickFrameReading,
-    CARD_NAME_LEN_MAX,
     CARD_Y,
     EQUIP_ROSTER_LIST,
     read_box_pick_frame,
@@ -58,17 +57,22 @@ def test_archive_frames_read_four_cards_and_points(
 
 def test_nine_char_privileged_name_survives_read_gate(
         test_context: SrTestContext) -> None:
-    """读数闸上限由注册表最长名派生:9 字特权名「痛觉阻断芯片·特权」能读到、不被静默丢弃
+    """读数闸上限由注册表最长名派生:9 字特权名「痛觉阻断芯片·特权」真读得到、没被静默丢弃
     (手抄上限会把四选一缩成三选一,策略在残缺候选集上照常选卡)。"""
     priv = _reading(test_context, 'priv_choice')
     assert '痛觉阻断芯片·特权' in [c[0] for c in priv.cards]
-    assert len('痛觉阻断芯片·特权') <= CARD_NAME_LEN_MAX
+    assert len(priv.cards) == 4, '四张卡都要读到,不能被读数闸丢掉'
 
 
-def test_standardize_two_stage_conversion() -> None:
-    """归一两段转换:注册表里的名字原样通过;读错一个字走相似门(命中或拒判,禁野值);
-    名单外的名字、空读都是失败 '',不猜。"""
+def test_standardize_two_stages_as_they_really_behave() -> None:
+    """归一两段的真实分工(锁现状,不是锁理想):
+    第一段(注册表分层归一)自己就能吃掉多数误读——错一字 / 缺尾字都归回原名,到不了第二段;
+    第二段(LCS 相似,阈值 0.75)只兜第一段归不回的:三字名错一字 2/3 = 0.67 不过阈 → 失败 ''
+    (不猜);名单外、空读同样 ''。"""
     assert standardize_equip_name('电磁弹射器') == '电磁弹射器'
+    assert standardize_equip_name('电滋弹射器') == '电磁弹射器'      # 第一段吃掉错字
+    assert standardize_equip_name('行星钻地但') == '行星钻地弹'      # 第一段吃掉错字
+    assert standardize_equip_name('永动几') == ''                  # 第二段:三字名错一字不过阈
     assert standardize_equip_name('完全不存在的装备') == ''
     assert standardize_equip_name('') == ''
     assert '电磁弹射器' in EQUIP_ROSTER_LIST
