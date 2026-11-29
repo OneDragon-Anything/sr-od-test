@@ -24,7 +24,6 @@ _TEMPLATE = 'assets/template'
 _ICON_DIRS: dict[str, str] = {
     'cw_equip_plaza': '',
     'cw_official_icons/train_mod': '列车专件',
-    'cw_official_icons/hacker_mod': '骇客改件',
 }
 
 
