@@ -158,6 +158,9 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     monkeypatch.setattr(mod, 'read_rail_shop', rec.stub('rail', {'present': False}))
     monkeypatch.setattr(mod, 'read_moon_game', rec.stub('moon', None))
     monkeypatch.setattr(mod, 'read_elation_banner', rec.stub('elation', {'present': True}))
+    monkeypatch.setattr(mod, 'read_chimera_banner_cv', rec.stub(
+        'chimera_cv', {'board_ok': True, 'slot_evidence_n': 4, 'slots': None, 'bar': None}))
+    monkeypatch.setattr(mod, 'read_chimera_energy_text', rec.stub('chimera_text', {'n': 1, 'm': 4}))
     ctx = SimpleNamespace(template_loader=SimpleNamespace(
         get_template=lambda *_a, **_k: object()))
     frame = object()
@@ -174,7 +177,8 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     names = [c[0] for c in rec.calls]
     for once in ('probe', 'resolve', 'game_state', 'portraits', 'equip_grays', 'equip_sift',
                  'bench_row', 'ores', 'boxes', 'after_bench', 'after_deployed', 'aura',
-                 'synthesis', 'node', 'owned', 'rail', 'moon', 'elation'):
+                 'synthesis', 'node', 'owned', 'rail', 'moon', 'elation',
+                 'chimera_cv', 'chimera_text'):
         assert names.count(once) == 1, once
     assert names.count('occupied') == 2, '前后排占用各读一次（轻段没读）'
     game_state = next(c for c in rec.calls if c[0] == 'game_state')
@@ -248,6 +252,8 @@ def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.
     monkeypatch.setattr(mod, 'read_rail_shop', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_moon_game', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_elation_banner', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_chimera_banner_cv', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_chimera_energy_text', lambda *_a: None)
     ctx = SimpleNamespace()
 
     reading = mod.read_prep_frame(ctx, object(), session=None, find_area=lambda *_a: False,
@@ -431,9 +437,7 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
     assert full['team_size_over_cap'] is False and full['xp_progress'] == (0, 52)
 
     shop = mod.prep_extras_of(_reading(), full_read=False)
-    assert set(shop) == set(mod.PREP_EXTRAS_DOC) - {
-        'front_line', 'back_line', 'board', 'deploy_count', 'deploy_cap', 'team_size_over_cap',
-        'hp', 'reward_ores', 'owned_equips', 'aura_slot', 'synthesis_overlay'}
+    assert set(shop) == set(mod.PREP_EXTRAS_DOC) - mod._SHOP_OPEN_OMIT_KEYS
     assert shop['rail_shop'] == full['rail_shop'] and shop['moon_game'] == full['moon_game']
     assert shop['elation_banner'] == full['elation_banner']
 

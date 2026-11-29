@@ -445,10 +445,8 @@ def test_shop_open_observer_gives_shop_keys(monkeypatch: pytest.MonkeyPatch) -> 
     assert (receipt['written'], receipt['reason']) == (True, None)
     extras = receipt['extras']
     assert set(extras) == set(observer.extras_doc)
-    assert set(extras) == (set(full_mod.PREP_EXTRAS_DOC) - {
-        'front_line', 'back_line', 'board', 'deploy_count', 'deploy_cap', 'team_size_over_cap',
-        'hp', 'reward_ores', 'owned_equips', 'aura_slot', 'synthesis_overlay'}
-        | {'shop_cards', 'refresh_probs', 'refresh_free_count'})
+    assert set(extras) == (set(full_mod.PREP_EXTRAS_DOC) - full_mod._SHOP_OPEN_OMIT_KEYS
+                           | {'shop_cards', 'refresh_probs', 'refresh_free_count'})
     assert len(extras['shop_cards']) == 5 and extras['refresh_probs'] == {'1': 30.0}
     assert extras['refresh_free_count'] == 2
 
