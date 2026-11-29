@@ -36,11 +36,13 @@
   漏掉末行（每格的裁片只有 56 像素半宽，够不着错位的那一格）。
 - 同一张图、同一份模板只识别一次；换了图、或者换了模板的内容，要重新识别。
 - 图标右下角带白色角标的格子：先盖掉角标再认名字，名字的分数不被角标压低；认出的是哪个角标逐格报出来（``_BAR_BADGE_EXPECT``）。
-  角标按样子记名：阿哈装备的白色笑脸面具报「欢愉」，白色方块报「星核猎手」，领航旗帜上的报「三瓣形」。
-- 模板库里没有的装备认不出名字，但认出角标的格子照样报出来（``owned_bar_unnamed_badge`` 最下面那件，名字是 ``EQUIP_UNKNOWN``、
-  格心是网格给的格心）——不报的话这一格当成空的，它后面的格子都读不到。
-- 靠角标才知道有东西的格子，盖掉角标后碰上的名字要领先第二名才算认出来（``owned_bar_unnamed_shield`` 最下面那件：
-  领先不到 0.07 的「光能盾牌」不认，报 ``EQUIP_UNKNOWN``）。
+  角标按角标名报：阿哈装备的白色笑脸面具报「欢愉」，白色方块报「星核猎手」，列车专件的报「三瓣形」，骇客改件的报「月牙」。
+- 模板库里有、原先认不出的骇客改件三件认得出名字（``owned_bar_hacker_cassette`` / ``_shield`` / ``_chip``：
+  数据拷贝仪、病毒防火墙、破解芯片，都带月牙角标）。
+- 模板库里没有的装备认不出名字，但认出角标的格子照样报出来（把表外装备的模板拿掉再读上面两张，``_BAR_UNNAMED_EXPECT``）：
+  名字是 ``EQUIP_UNKNOWN``、位置是网格给的格心——不报的话这一格当成空的，它后面的格子都读不到。
+- 靠角标才知道有东西的格子，盖掉角标后碰上的名字要领先第二名才算认出来（盾牌那格拿掉模板后碰上「光能盾牌」：
+  领先不到 0.07，不认，报 ``EQUIP_UNKNOWN``）。
 
 模板从主仓 ``assets/template/cw_equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
@@ -81,7 +83,16 @@ _TRACKED_TMPL: tuple[str, ...] = (
     '红钻', '绝对热量', '群攻星徽', '翻飞之币', '胜利之旗', '能量星徽', '蓄能帆', '蓝钻', '虫洞掘进钻头', '蝶豆糕',
     '行星钻地弹', '财富宝钻', '轮滑鞋', '连击星徽', '迷境烤红薯', '追击星徽', '追逐星辰', '量产型装甲', '闪光手榴弹',
     '随便骰子', '领航旗帜', '高周波电锯', '黄金大饭店星徽',
+    # 骇客改件 9 件 + 列车改件里只给帕姆王穿的 2 件
+    '数据拷贝仪', '病毒防火墙', '破解芯片', '炫酷墨镜', '扑满病毒', '欢愉卡带', '星核猎手卡带',
+    '幻月游戏卡带', '管理员手', '超载能源模块', '进化改装模块',
 )
+
+#: 表外装备的模板（登记在 ``cw_equipment_extra_data`` 的那 11 件）。
+_EXTRA_TMPL: frozenset[str] = frozenset((
+    '数据拷贝仪', '病毒防火墙', '破解芯片', '炫酷墨镜', '扑满病毒', '欢愉卡带', '星核猎手卡带',
+    '幻月游戏卡带', '管理员手', '超载能源模块', '进化改装模块',
+))
 
 #: 样本 → (后排槽数, 期望读数, 是否把整帧全部槽位都读一遍)。槽位键:``F2`` = 前排 2 号位,``B3`` = 后排 3 号位。
 #: 整帧全读的样本同时断言「没列出的槽位都不在返回里」(读空);其余样本只读断言到的槽位——整帧模板匹配贵,
@@ -300,23 +311,40 @@ _BAR_EXPECT: dict[str, tuple[object, tuple[tuple[str, int, int], ...]]] = {
     'owned_bar_rail_badge': (ce._EQUIP_GRID_NORMAL, (
         ('和平手枪', 1845, 248), ('光能电池', 1845, 325), ('生命之花', 1845, 402), ('折叠小刀', 1845, 478),
         ('领航旗帜', 1845, 555))),
-    # 最下面那件模板库里没有（亮青色框，右下角白色月牙加三个小方块的角标）：只报得出「有东西」和角标，格心是网格给的。
-    'owned_bar_unnamed_badge': (ce._EQUIP_GRID_NORMAL, (
+    # 最下面那件是数据拷贝仪（骇客改件，紫色卡带图案，带月牙角标）：先盖掉角标再认出名字。
+    'owned_bar_hacker_cassette': (ce._EQUIP_GRID_NORMAL, (
         ('生命之花', 1845, 248), ('量产型装甲', 1845, 325), ('轮滑鞋', 1845, 402), ('斩首行动', 1845, 478),
-        (ce.EQUIP_UNKNOWN, 1843, 547))),
-    # 最下面那件也模板库里没有（画着蓝色小鸟的盾牌，带月牙角标）：盖掉角标以后它会碰上「光能盾牌」、分数 0.65 刚过占用线，
-    # 但只比第二名高 0.06——名字要领先第二名才认，所以报 EQUIP_UNKNOWN，不报光能盾牌。上一格虫洞掘进钻头带星核猎手角标。
-    'owned_bar_unnamed_shield': (ce._EQUIP_GRID_NORMAL, (
+        ('数据拷贝仪', 1845, 555))),
+    # 最下面那件是病毒防火墙（骇客改件，画着蓝色小鸟的盾牌，带月牙角标）。上一格虫洞掘进钻头带星核猎手角标。
+    'owned_bar_hacker_shield': (ce._EQUIP_GRID_NORMAL, (
         ('生命之花', 1845, 248), ('轮滑鞋', 1845, 325), ('光能电池', 1846, 401), ('虫洞掘进钻头', 1845, 478),
-        (ce.EQUIP_UNKNOWN, 1843, 547))),
+        ('病毒防火墙', 1845, 555))),
+    # 最下面那件是破解芯片（骇客改件，粉色卡片图案，带月牙角标）。它上面一格虫洞掘进钻头没带角标，再上面天基轨道炮带星核猎手角标。
+    'owned_bar_hacker_chip': (ce._EQUIP_GRID_NORMAL, (
+        ('生命之花', 1845, 248), ('以太钻头', 1846, 325), ('量产型装甲', 1845, 401), ('天基轨道炮', 1845, 478),
+        ('虫洞掘进钻头', 1845, 555), ('破解芯片', 1845, 632))),
 }
 
-#: 样本 → {装备名: 图标右下角认出的角标}；没列出的样本里所有格子都没认出角标。键是装备名，认不出名字的是 ``EQUIP_UNKNOWN``。
+#: 样本 → {装备名: 图标右下角认出的角标}；没列出的样本里所有格子都没认出角标。
 _BAR_BADGE_EXPECT: dict[str, dict[str, str]] = {
     'owned_bar_aha_bond': {'以太钻头': '欢愉'},
     'owned_bar_rail_badge': {'领航旗帜': '三瓣形'},
-    'owned_bar_unnamed_badge': {'斩首行动': '星核猎手', ce.EQUIP_UNKNOWN: '月牙'},
-    'owned_bar_unnamed_shield': {'虫洞掘进钻头': '星核猎手', ce.EQUIP_UNKNOWN: '月牙'},
+    'owned_bar_hacker_cassette': {'斩首行动': '星核猎手', '数据拷贝仪': '月牙'},
+    'owned_bar_hacker_shield': {'虫洞掘进钻头': '星核猎手', '病毒防火墙': '月牙'},
+    'owned_bar_hacker_chip': {'天基轨道炮': '星核猎手', '破解芯片': '月牙'},
+}
+
+#: 模板库里没有表外装备时（把它们的模板拿掉），两张骇客改件样本的期望读数：带月牙角标的那格照样报出来，
+#: 名字是 ``EQUIP_UNKNOWN``、位置是网格给的格心。
+_BAR_UNNAMED_EXPECT: dict[str, tuple[tuple[str, int, int], ...]] = {
+    'owned_bar_hacker_cassette': (
+        ('生命之花', 1845, 248), ('量产型装甲', 1845, 325), ('轮滑鞋', 1845, 402), ('斩首行动', 1845, 478),
+        (ce.EQUIP_UNKNOWN, 1843, 547)),
+    # 盖掉角标以后这一格会碰上「光能盾牌」、分数 0.65 刚过占用线，但只比第二名高 0.06——名字要领先第二名才认，
+    # 所以报 EQUIP_UNKNOWN，不报光能盾牌。
+    'owned_bar_hacker_shield': (
+        ('生命之花', 1845, 248), ('轮滑鞋', 1845, 325), ('光能电池', 1846, 401), ('虫洞掘进钻头', 1845, 478),
+        (ce.EQUIP_UNKNOWN, 1843, 547)),
 }
 
 
@@ -346,6 +374,20 @@ def test_owned_bar_follows_tracking_label(test_context: SrTestContext, equip_tem
     if name == 'owned_bar_aha_bond':
         # 角标盖掉以后名字的分数不被压低:带着角标认只有 66,贴着占用线 62。
         assert {h[0]: h[2] for h in hits}['以太钻头'] >= 85
+
+
+@pytest.mark.parametrize('name', sorted(_BAR_UNNAMED_EXPECT), ids=sorted(_BAR_UNNAMED_EXPECT))
+def test_owned_bar_reports_badged_cell_without_name(test_context: SrTestContext, equip_templates: dict[str, object],
+                                                    name: str) -> None:
+    """模板库里没有那件装备的时候,带角标的格子照样报出来:名字是 ``EQUIP_UNKNOWN``、位置是网格给的格心、角标照报——
+    不报的话这一格当成空的,它后面的格子都读不到。靠角标才知道有东西的格子,盖掉角标后碰上的名字要领先第二名才算认出来。"""
+    img = _load(name)
+    if img is None:
+        pytest.skip(f'样本缺失 {name}')
+    without = {n: t for n, t in equip_templates.items() if n not in _EXTRA_TMPL}
+    hits = ce.read_equips_cached(test_context, img, without)
+    assert _same_items(_items_of(hits), _BAR_UNNAMED_EXPECT[name]), name
+    assert [(h[0], h[3]) for h in hits if h[0] == ce.EQUIP_UNKNOWN] == [(ce.EQUIP_UNKNOWN, '月牙')], name
 
 
 def test_fixed_grids() -> None:
