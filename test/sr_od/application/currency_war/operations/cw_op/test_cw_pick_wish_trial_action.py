@@ -5,7 +5,7 @@ docs/develop/sr_od/application/currency_war/screens/wish_trial.md §4 动作面,
 锁的故障形态(机械链 = 点卡选中 → 「按钮-确认选择」确认 → 自上报):
 - 落点错位:点击点必须 = 状态容器坐标域 ``wish_trial_opts_xy[param.idx]``
   (观察上报)。现组装坐标 / 回退 env.target / idx 偏移 = 点到别的卡——
-  坐标域经真实 report 函数种入非默认点(≠ ``CwScreenWishTrial.CARD_XS`` ×
+  坐标域经真实 report 函数种入非默认点(≠ ``cw_wish_trial_obs.CARD_XS`` ×
   ``CARD_Y``)且取 idx=2,三种错法都可分辨。
 - 写槽未消费仍盲点:坐标域缺席(观察上报欠供)/ 下标越界 → 守卫断言,
   mouse_move / click / 确认点击 / 声明喂入全零。
@@ -49,7 +49,7 @@ from sr_od.application.currency_war.sim import cw_sim_ports
 
 _SCREEN: str = '货币战争-祈愿试炼'
 _CONFIRM_AREA: str = '按钮-确认选择'
-#: 测试坐标点(刻意 ≠ ``CwScreenWishTrial.CARD_XS`` × ``CARD_Y``:动作 op
+#: 测试坐标点(刻意 ≠ ``cw_wish_trial_obs.CARD_XS`` × ``CARD_Y``:动作 op
 #: 若现组装坐标即可分辨)。
 _PTS: list[tuple[int, int]] = [(111, 222), (333, 444), (555, 666)]
 _OPTS: list[str] = ['累计刷新10次', '获得20金币', '进行一场难度3+遭遇节点战斗']

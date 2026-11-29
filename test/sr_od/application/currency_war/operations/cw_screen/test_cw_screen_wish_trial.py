@@ -46,6 +46,10 @@ from sr_od.application.currency_war.kernel.cw_screen_report.wish_trial import (
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionPickWishTrialParam,
 )
+from sr_od.application.currency_war.obs.cw_wish_trial_obs import (
+    CARD_XS,
+    CARD_Y,
+)
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_wish_trial import (
     CwScreenWishTrial,
 )
@@ -255,5 +259,5 @@ def test_observe_real_frame_reports_buckets_to_state_container(
     gs = test_context.cw_match.gs
     assert gs.wish_trial_opts.value == _FRAME_TRUTH
     assert gs.wish_trial_opts_xy.value == [
-        (x, CwScreenWishTrial.CARD_Y) for x in CwScreenWishTrial.CARD_XS], \
+        (x, CARD_Y) for x in CARD_XS], \
         f'槽位坐标应 = 桶标志 x × 卡身 y,实际 {gs.wish_trial_opts_xy.value!r}'
