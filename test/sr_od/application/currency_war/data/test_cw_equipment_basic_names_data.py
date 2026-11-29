@@ -17,7 +17,11 @@ from sr_od.application.currency_war.data.cw_equipment_basic_names_data import (
     EQUIP_BASIC_NAMES,
     basic_names_of,
 )
-from sr_od.application.currency_war.data.cw_equipment_data import EQUIPMENTS
+from sr_od.application.currency_war.data.cw_equipment_data import (
+    EQUIP_ALIASES,
+    EQUIPMENTS,
+    get_equip,
+)
 from sr_od.application.currency_war.obs import cw_equipment as ce
 
 _TEMPLATE = 'assets/template'
@@ -34,10 +38,12 @@ def _names(sub: str) -> list[str]:
 
 
 def test_icon_dirs_match_registry() -> None:
+    """图标库里的每个文件名都是装备名或它的别名；是别名的（装备名带符号时按别名命名），认装备的代码要能换成装备名。"""
     for sub in _ICON_DIRS:
         names = _names(sub)
         assert names, f'{sub} 没有图标'
-        assert [n for n in names if n not in EQUIPMENTS] == [], f'{sub} 里有图标不在注册表里'
+        assert [n for n in names if n not in EQUIPMENTS and n not in EQUIP_ALIASES] == [], f'{sub} 里有图标不在装备表里'
+        assert all(get_equip(n) is not None for n in names), f'{sub} 里有图标对不上装备'
 
 
 def test_train_shop_dir_carry_train_mod() -> None:
@@ -52,6 +58,9 @@ def test_basic_names_consistent_with_registry_and_badges() -> None:
     basic_names = {t for e in EQUIPMENTS.values() for t in e.basic_names}
     assert basic_names <= set(EQUIP_BASIC_NAMES)
     assert {e.category for e in EQUIPMENTS.values()} <= set(CATEGORY_BASIC_NAMES)
+    # 别名和装备名撞了,按这个名字查就会查到别的装备
+    assert not (set(EQUIP_ALIASES) & set(EQUIPMENTS))
+    assert get_equip('管理员手套').name == '管理员手⬛？！'
     corner = get_project_root() / _TEMPLATE / 'cw_equip_corner'
     for basic_name in EQUIP_BASIC_NAMES.values():
         if basic_name.badge:

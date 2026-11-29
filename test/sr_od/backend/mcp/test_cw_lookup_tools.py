@@ -369,3 +369,16 @@ def test_char_matches_via_async_call() -> None:
     assert result.status == 'success'
     assert result.matches[0].name == '砂金·戏浪'
     assert '千星商会' in result.matches[0].factions
+
+
+def test_equip_alias_resolves_to_the_equipment() -> None:
+    """装备名照游戏里的叫法(带符号),用别名查到同一件:精确、模糊都认别名,结果带装备名和别名。"""
+    hand = lookup_cw_equip('管理员手套')
+    assert hand.status == 'success' and hand.matches[0].name == '管理员手⬛？！'
+    assert hand.matches[0].aliases == ['管理员手套']
+
+    fuzzy = lookup_cw_equip('手套')
+    assert fuzzy.status == 'success' and fuzzy.matches[0].name == '管理员手⬛？！'
+
+    by_name = lookup_cw_equip('管理员手⬛？！')
+    assert by_name.status == 'success' and by_name.matches[0].aliases == ['管理员手套']

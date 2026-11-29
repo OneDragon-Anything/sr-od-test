@@ -66,12 +66,21 @@ def test_level_pages_merge_into_one_entry_with_one_line_each() -> None:
             '|基础属性=前台强度99%、速度增幅99%\n|描述=\n|实装版本=4.7\n}}\n'
         ),
     }
-    by_name = {e['name']: e for e in gen.bwiki_entries(pages, '4.7', ('骇客改件',), {'管理员手⬛？！': '管理员手'})}
-    assert set(by_name) == {'欢愉卡带', '管理员手'}
+    by_name = {e['name']: e for e in gen.bwiki_entries(pages, '4.7', ('骇客改件',))}
+    # 装备名照页面名(= 游戏里的叫法)原样落,带符号也不改;别名另走 with_aliases
+    assert set(by_name) == {'欢愉卡带', '管理员手⬛？！'}
     tape = by_name['欢愉卡带']
     assert tape['category'] == '骇客改件' and tape['source'] == 'bwiki:欢愉卡带'
     assert tape['effect'] == ('欢愉卡带：欢愉度提高40%。（基础属性 速度增幅20%）\\n'
                               '欢愉卡带+：欢愉羁绊+1。（基础属性 速度增幅40%）')
-    hand = by_name['管理员手']
+    hand = by_name['管理员手⬛？！']
     assert hand['source'] == 'bwiki:管理员手⬛？！' and hand['effect'] == ''
     assert hand['props'] == (('前台强度', '99%'), ('速度增幅', '99%'))
+
+
+def test_aliases_come_from_the_alias_table_by_equipment_name() -> None:
+    """别名按装备名查 EQUIP_ALIASES 填;没登记别名的条目别名是空的。"""
+    gen = _load_gen_module()
+    filled = {e['name']: e['aliases'] for e in gen.with_aliases(
+        [{'name': '管理员手⬛？！'}, {'name': '欢愉卡带'}])}
+    assert filled == {'管理员手⬛？！': ('管理员手套',), '欢愉卡带': ()}
