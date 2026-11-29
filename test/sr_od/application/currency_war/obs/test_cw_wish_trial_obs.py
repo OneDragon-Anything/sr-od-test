@@ -24,18 +24,19 @@ from sr_od.application.currency_war.obs.cw_wish_trial_obs import (
     CARD_Y,
     WISH_TRIAL_SCREEN,
     WishTrialFrameReading,
+    read_objectives,
     read_wish_trial_frame,
 )
 from sr_od.application.currency_war.operations.cw_screen import (
     cw_screen_wish_trial_observer as omod,
 )
-from sr_od.application.currency_war.operations.cw_screen.cw_screen_wish_trial_observer import (
-    WishTrialObserver,
-    wish_trial_extras_of,
-)
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer import (
     NO_MANUAL_MATCH_REASON,
     OFFLINE_FRAME_REASON,
+)
+from sr_od.application.currency_war.operations.cw_screen.cw_screen_wish_trial_observer import (
+    WishTrialObserver,
+    wish_trial_extras_of,
 )
 from sr_od.context.frame_source import offline_frame
 
@@ -57,7 +58,7 @@ def _require_reading(test_context: SrTestContext) -> WishTrialFrameReading:
     return _READING
 
 
-def _fake_ctx(monkeypatch: pytest.MonkeyPatch, items: list) -> SimpleNamespace:
+def _fake_ctx(items: list) -> SimpleNamespace:
     """一个只带 OCR 服务的假上下文:``items`` = [(文字, cx, cy)] 直接当 OCR 结果。"""
     ctx = SimpleNamespace()
     ctx.ocr_service = SimpleNamespace(
@@ -73,12 +74,10 @@ def test_archive_frame_reads_three_buckets(test_context: SrTestContext) -> None:
     assert r.points == _POINTS
 
 
-def test_bucket_filters_by_y_range_and_x_distance(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bucket_filters_by_y_range_and_x_distance() -> None:
     """分桶只收纵向在 [300, 400] 内的文字(数量角标 y≈280 不收);离最近卡 ≥ 160 的文字不收;
     同桶多条按读出顺序空格拼接。"""
-    from sr_od.application.currency_war.obs.cw_wish_trial_obs import read_objectives
-    ctx = _fake_ctx(monkeypatch, [
+    ctx = _fake_ctx([
         ('×4', 660, 280),                 # 数量角标:y 不在范围,不收
         ('累计刷新', 650, 325),           # 左卡名称行
         ('10次', 670, 397),               # 左卡说明行 → 同桶拼接
