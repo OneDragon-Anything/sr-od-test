@@ -86,16 +86,18 @@ def test_adventure_dialog_report_skips_absent_fields() -> None:
 
 
 def test_aura_select_report_writes_names_centers_preview() -> None:
-    """op4 report 真实写:标准化名二槽 + 中心同序等长 + 预览产点。"""
+    """op4 report 真实写:标准化名二槽 + 中心同序等长 + 预览产点排表。"""
     gs = _gs()
     obs = CwScreenAuraSelectObs(
         on_screen=True, aura_left='富翁的梦泡', aura_right='闪耀蓝星',
         aura_centers=[(420, 485), (1500, 492)],
-        preview_points=[(815, 620), (915, 620)], screen=object())
+        preview_points={'front': [(810, 621)], 'back': [(715, 760)]},
+        screen=object())
     report_screen_aura_select_obs(gs, obs, sig=_SIG)
     assert list(gs.aura_select_opts.value) == ['富翁的梦泡', '闪耀蓝星']
     assert list(gs.aura_select_opts_xy.value) == [(420, 485), (1500, 492)]
-    assert list(gs.aura_select_preview_xy.value) == [(815, 620), (915, 620)]
+    assert dict(gs.aura_select_preview_xy.value) == {
+        'front': [(810, 621)], 'back': [(715, 760)]}
     # 转换失败形态(任一槽空)= 不达写端(禁带病上报;op 侧早退语义的
     # report 侧兜底——二槽结构缺一即失败)
     gs2 = _gs()

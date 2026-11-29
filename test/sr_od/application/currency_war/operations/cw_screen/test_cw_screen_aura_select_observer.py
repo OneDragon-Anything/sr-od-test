@@ -29,6 +29,7 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select_o
     AURA_CENTERS_UNARCHIVED_REASON,
     AURA_NAMES_UNLISTED_REASON,
     AURA_NAMES_UNREAD_REASON,
+    AURA_SLOTS_UNARCHIVED_REASON,
     AuraSelectObserver,
     aura_select_extras_of,
 )
@@ -38,18 +39,18 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
 )
 from sr_od.context.frame_source import offline_frame
 
-#: 归档帧的读数(两卡在名单里,读得一字不差;中心 = 档 area 中心;拖拽源点取头一个代表)。
+#: 归档帧的读数(两卡在名单里,读得一字不差;中心 = 档 area 中心;拖拽源点排表取头一个代表)。
 _RAW = ('富翁的梦泡', '闪耀蓝星')
 _CANON = ('富翁的梦泡', '闪耀蓝星')
 _CENTERS = [(420, 485), (1500, 492)]
-_POINTS = [(815, 620)]
+_POINTS = {'front': [(810, 621)], 'back': [(715, 760)]}
 
 
 def _reading(**overrides) -> AuraSelectFrameReading:
     """一份光环读数(两卡都在名单里);``overrides`` 换掉其中几项。"""
     values = {'raw_left': _RAW[0], 'raw_right': _RAW[1],
               'aura_left': _CANON[0], 'aura_right': _CANON[1],
-              'aura_centers': list(_CENTERS), 'preview_points': list(_POINTS)}
+              'aura_centers': list(_CENTERS), 'preview_points': dict(_POINTS)}
     values.update(overrides)
     return AuraSelectFrameReading(**values)
 
@@ -137,6 +138,23 @@ def test_missing_centers_writes_nothing(test_context: SrTestContext,
     assert obs.centers_missing is True and obs.aura_select is None
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == AURA_CENTERS_UNARCHIVED_REASON
+    assert receipt['extras'] == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星'}
+
+
+def test_missing_slots_writes_nothing(test_context: SrTestContext,
+                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    """预览槽的区域没建档(拖拽源点产不出):名字照读、读数照样给 agent,但状态容器一步不动。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_aura_select_frame',
+                        lambda ctx, screen: _reading(preview_points=None))
+    before = _state(match.gs)
+
+    obs = omod.observe_aura_select_screen(test_context, object(), session=match.session)
+    receipt = AuraSelectObserver().observe(test_context, object(), None)
+
+    assert obs.slots_missing is True and obs.aura_select is None
+    assert _state(match.gs) == before
+    assert receipt['written'] is False and receipt['reason'] == AURA_SLOTS_UNARCHIVED_REASON
     assert receipt['extras'] == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星'}
 
 

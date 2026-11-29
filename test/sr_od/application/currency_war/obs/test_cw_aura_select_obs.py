@@ -6,8 +6,8 @@
   归档帧上两卡读得一字不差,归一走①段精确命中(归一结果和读数一致);
 - 名字对不上名单、读空 = 该槽归一失败(''),调用方据此判整帧观察失败;
 - 光环卡中心 = 档 area 中心(画面物理序:左, 右);
-- 预览卡拖拽源点 = 几何公式产点,行主序(前排从左到右,随后后排),前排 4 + 后排 6,
-  产点含右半部抓取偏移;
+- 预览槽拖拽源点 = 槽位档 area 中心排表(键 'front'/'back',排内从左到右),
+  产点含右半部抓取偏移;当前基线布局 = 前排 4 + 后排 6(其他后台布局档等素材建档);
 - 给 agent 的结果由同一份读数拼出(纠不回的槽给画面上的原样名)。
 
 真帧上的文字识别只跑一次(模块级缓存),几条断言共用。
@@ -21,8 +21,8 @@ import pytest
 from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     AURA_SELECT_SCREEN,
     AuraSelectFrameReading,
-    preview_drag_points,
     read_aura_select_frame,
+    read_preview_slot_points,
     standardize_aura_name,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select_observer import (
@@ -50,13 +50,13 @@ def _require_reading(test_context: SrTestContext) -> AuraSelectFrameReading:
 def test_archive_frame_reads_names_centers_and_points_from_one_reading(
         test_context: SrTestContext) -> None:
     """归档帧(富翁的梦泡/闪耀蓝星双卡):两卡名读出来且归一就是原样(读得一字不差,精确命中);
-    光环卡中心 = 档 area 中心(左, 右);拖拽源点 10 槽行主序。给 agent 的结果由同一份读数拼出。"""
+    光环卡中心 = 档 area 中心(左, 右);拖拽源点 = 槽位档排表。给 agent 的结果由同一份读数拼出。"""
     reading = _require_reading(test_context)
 
     assert reading.raw_left == '富翁的梦泡' and reading.aura_left == '富翁的梦泡'
     assert reading.raw_right == '闪耀蓝星' and reading.aura_right == '闪耀蓝星'
     assert reading.aura_centers == [(420, 485), (1500, 492)]
-    assert reading.preview_points == preview_drag_points()
+    assert reading.preview_points == read_preview_slot_points(test_context)
     extras = aura_select_extras_of(reading)
     assert extras == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星'}
 
@@ -73,10 +73,12 @@ def test_standardize_two_stage_conversion() -> None:
     assert standardize_aura_name('') == ''
 
 
-def test_preview_drag_points_row_major_with_grab_offset() -> None:
-    """拖拽源点公式:前排 4 点在 y=620、后排 6 点在 y=762,相邻距 100,每点含右半部抓取偏移 +20;
-    行主序 = 前排从左到右,随后后排。"""
-    assert preview_drag_points() == [
-        (815, 620), (915, 620), (1015, 620), (1115, 620),
-        (715, 762), (815, 762), (915, 762), (1015, 762), (1115, 762), (1215, 762),
-    ]
+def test_preview_slot_points_rows_with_grab_offset(
+        test_context: SrTestContext) -> None:
+    """拖拽源点排表:前排 4 点、后排 6 点(当前基线布局,槽位档 area 中心),
+    每点含右半部抓取偏移 +20;排内从左到右。"""
+    assert read_preview_slot_points(test_context) == {
+        'front': [(810, 621), (910, 621), (1010, 621), (1110, 621)],
+        'back': [(715, 760), (815, 760), (915, 760), (1015, 760), (1115, 760),
+                 (1215, 760)],
+    }

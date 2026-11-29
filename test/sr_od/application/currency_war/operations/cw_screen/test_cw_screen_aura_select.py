@@ -2,8 +2,8 @@
 tasks 3.4,design §2.3 op4):
 
 - 剧本 1 = 三步链成功:观察走底层函数(report 落 aura_select_opts 标准名)→
-  preview_xy 零参读拖拽源(idx 0)→ CwSelectProtagonist 三步链(点卡/
-  拖拽/微距确认)→ 判效双锚过(回备战)→ success;拖拽源坐标断言;
+  preview_xy 排表零参读拖拽源(前排下标 0)→ CwSelectProtagonist 三步链
+  (点卡/拖拽/微距确认)→ 判效双锚过(回备战)→ success;拖拽源坐标断言;
 - 剧本 2 = 换抓点重试链:判效恒 miss → 状态词边回动作换抓点(同卡
   换点 → 跨卡下一候选)→ VERIFY_RETRY_MAX 耗尽 fail;拖拽起点序列
   断言(换抓点语义,r6 低-3 申报)。
@@ -29,10 +29,6 @@ from test.harness.fixture_controller import (
 
 from sr_od.application.currency_war.kernel.cw_game_state import (
     game_state_of,
-)
-from sr_od.application.currency_war.obs.cw_aura_select_obs import (
-    BACK_SLOTS,
-    FRONT_SLOTS,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select import (
     CwScreenAuraSelect,
@@ -92,9 +88,9 @@ def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
          f'{gs.aura_select_opts.value!r}')
     centers = list(gs.aura_select_opts_xy.value or [])
     assert len(centers) == 2, f'光环卡中心应固定二槽,实际 {centers!r}'
-    preview = list(gs.aura_select_preview_xy.value or [])
-    assert len(preview) == (FRONT_SLOTS + BACK_SLOTS), \
-        f'预览产点应 10 槽行主序,实际 {preview!r}'
+    preview = dict(gs.aura_select_preview_xy.value or {})
+    assert len(preview.get('front') or []) == 4 and len(preview.get('back') or []) == 6, \
+        f'预览产点应前排 4 + 后排 6 排表,实际 {preview!r}'
     # —— 选择落地记账:判效双锚过后按末次抓点槽写 aura_slot(首发
     #    idx 0 = 前排槽 1;与备战帧光标观察同字段同语义)
     assert gs.aura_slot.value == 1, \
@@ -106,12 +102,12 @@ def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
     assert gs.chosen_aura.value == '富翁的梦泡', \
         f'选中光环应记左卡标准名,实际 {gs.chosen_aura.value!r}'
     assert gs.chosen_aura.source == 'logic'
-    # —— 拖拽源 = preview_xy[0] 零参读(v1 固定前排第一)
+    # —— 拖拽源 = preview_xy 排表前排下标 0 零参读(v1 固定前排第一)
     assert len(ctrl.recorded_drags) >= 1, \
         f'三步链应含拖拽,实际 {ctrl.recorded_drags}'
     grab = ctrl.recorded_drags[0][0]
-    assert grab == (preview[0][0], preview[0][1]), \
-        (f'拖拽源应 = aura_select_preview_xy[0]({preview[0]}),'
+    assert grab == (preview['front'][0][0], preview['front'][0][1]), \
+        (f'拖拽源应 = aura_select_preview_xy 前排槽 1({preview["front"][0]}),'
          f'实际 {grab}')
     # 微距确认拖拽存在(胶囊按钮,静态点击免疫)
     assert len(ctrl.recorded_drags) >= 2, \
@@ -139,15 +135,16 @@ def test_verify_miss_retries_grab_points_then_fails(
         f'判效恒 miss fail 路径不应写 aura_slot,实际 {gs.aura_slot.value!r}'
     assert gs.chosen_aura.value is None, \
         f'判效恒 miss fail 路径不应写 chosen_aura,实际 {gs.chosen_aura.value!r}'
-    preview = list(gs.aura_select_preview_xy.value or [])
+    preview = dict(gs.aura_select_preview_xy.value or {})
+    front = preview['front']
     # 每次尝试的首次拖拽起点序列(每次三步链 2 次拖拽,取偶数位)
     grabs = [d[0] for d in ctrl.recorded_drags[::2]]
     expected = [
-        (preview[0][0], preview[0][1]),                      # 首发 idx 0
-        (preview[0][0] + CwScreenAuraSelect.GRAB_ALT_OFFSET,
-         preview[0][1]),                                     # 同卡换点
-        (preview[1][0], preview[1][1]),                      # 跨卡 idx 1
-        (preview[2][0], preview[2][1]),                      # 跨卡 idx 2
+        (front[0][0], front[0][1]),                          # 首发(前排,槽 1)
+        (front[0][0] + CwScreenAuraSelect.GRAB_ALT_OFFSET,
+         front[0][1]),                                       # 同卡换点
+        (front[1][0], front[1][1]),                          # 跨槽(前排,槽 2)
+        (front[2][0], front[2][1]),                          # 跨槽(前排,槽 3)
     ]
     assert len(grabs) == CwScreenAuraSelect.VERIFY_RETRY_MAX + 1, \
         (f'尝试次数应 = 首发 + 重试上限,实际 {len(grabs)} 次')
