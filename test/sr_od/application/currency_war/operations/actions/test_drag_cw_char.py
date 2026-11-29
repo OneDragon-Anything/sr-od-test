@@ -92,6 +92,9 @@ def test_guard_rejects_zero_declaration(drag_ctx) -> None:
     assert '零声明' in msg
     assert 'back_slot_count' in msg
     assert 'back_centers' in msg
+    # 指引文案的口径 = 画面后排物理格数(基线恒 6),不是「部署上限 −4」。
+    assert '基线恒 6' in msg
+    assert '部署上限' not in msg
 
 
 def test_guard_rejects_slot_count_out_of_domain(drag_ctx) -> None:
