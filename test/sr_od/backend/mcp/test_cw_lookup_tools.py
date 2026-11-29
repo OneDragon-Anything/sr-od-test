@@ -1,4 +1,4 @@
-"""cw_lookup 三工具(货币战争静态查询)单测。
+"""cw_lookup 七工具(货币战争静态查询)单测。
 
 锁的内容(模块 docstring 匹配策略 + 字段合并语义):
 
@@ -7,8 +7,18 @@
   技能原文(双技能一 front 一 back、各星级只给一份;系统单位空;list_all 同带);
 - 羁绊域:精确(欢愉逐档效果)、计数方式特例(千星商会 STAR3)、阵营过滤 list_all;
 - 装备域:精确(配方拼接)、星徽类效果文本、分类过滤 list_all、多命中 ambiguous;
+- 道具域:精确命中透传注册表条目(效果原文与注册表一致)、别名与圆点写法归一
+  (「千星·特权赋予卡」认到「千星特权卡」;·/• 同键)、「投影仪」多命中 ambiguous、
+  分类过滤 list_all 与注册表该类条数一致、not_found;
+- 投资域:精确命中带种类与稀有度(策略有/环境无)、同名重条(群攻概念股
+  1015/2208)全部返回靠 id 区分、「爆晶矿」多命中 ambiguous(银/金/彩)、
+  not_found、按种类 list_all 条数=注册表、缺过滤与非法种类拒绝;
+- 主角光环节:精确命中透传注册表原文(特殊羁绊授予型 desc 带冒号后的正文:
+  从师)、「收藏家」多命中 ambiguous、not_found、无过滤 list_all 条数=注册表;
+- 词缀域:精确命中透传注册表原文(皮糙肉厚)、「熄火」多命中 ambiguous、
+  not_found、无过滤 list_all 键集=注册表;
 - 参数校验:list_all 缺过滤拒绝(带下一步提示文案);
-- 注册冒烟:三工具注册、readOnlyHint、docstring 首句「观察类」、
+- 注册冒烟:七工具注册、readOnlyHint、docstring 首句「观察类」、
   outputSchema 存在且运行时返回过 schema 校验(序列化层冒烟)。
 """
 
@@ -17,9 +27,20 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel
 
+from sr_od.application.currency_war.data.affix_effects_data import AFFIX_EFFECTS
+from sr_od.application.currency_war.data.cw_invest_data import (
+    PLAZA_AUGMENTS,
+    PLAZA_PORTALS,
+)
+from sr_od.application.currency_war.data.cw_item_data import ITEMS
+from sr_od.application.currency_war.data.cw_spot_lights import SPOT_LIGHTS
 from sr_od.backend.mcp.cw_lookup_tools import (
+    lookup_cw_affix,
     lookup_cw_char,
     lookup_cw_equip,
+    lookup_cw_invest,
+    lookup_cw_item,
+    lookup_cw_spot_light,
     lookup_cw_trait,
     register_cw_lookup_tools,
 )
@@ -157,15 +178,170 @@ def test_equip_fuzzy_ambiguous_and_list_all() -> None:
     assert all(m.category == '星徽' for m in all_badges.matches)
 
 
+def test_item_exact_passes_registry_through() -> None:
+    """道具精确命中透传注册表条目(效果原文与注册表一致);查无与空 query 均 not_found。"""
+    registry_effect = next(it.effect for it in ITEMS if it.name == '冶金炉')
+    result = lookup_cw_item('冶金炉')
+    assert result.status == 'success'
+    assert result.matches[0].effect == registry_effect
+
+    assert lookup_cw_item('不存在的道具').status == 'not_found'
+    assert lookup_cw_item('').status == 'not_found'
+
+
+def test_item_alias_and_dot_normalized() -> None:
+    """别名(千星·特权赋予卡)命中规范名条目(千星特权卡);圆点写法差异(·/•)不挡命中。"""
+    card = lookup_cw_item('千星·特权赋予卡')
+    assert card.status == 'success'
+    assert card.matches[0].name == '千星特权卡'
+
+    projector = lookup_cw_item('开拓·员工投影仪')
+    assert projector.status == 'success'
+    assert projector.matches[0].name == '开拓•员工投影仪'
+    assert projector.matches[0].scope == '仅【开拓银轨】角色'
+
+
+def test_item_fuzzy_ambiguous_and_list_all() -> None:
+    """「投影仪」子串多命中 ambiguous;list_all 按分类过滤且条数=注册表该类条数;缺过滤拒绝。"""
+    fuzzy = lookup_cw_item('投影仪')
+    assert fuzzy.status == 'ambiguous'
+    assert len(fuzzy.matches) >= 7  # 员工/完美/实习生/奇美拉 + 开拓系 3 件,子串全命中
+    assert all(m.name.replace('•', '').endswith('投影仪') for m in fuzzy.matches)
+
+    consumables = lookup_cw_item(category='消耗品', list_all=True)
+    assert consumables.status == 'success'
+    expected = [it for it in ITEMS if it.category == '消耗品']
+    assert len(consumables.matches) == len(expected)
+    assert {m.name for m in consumables.matches} == {it.name for it in expected}
+
+    try:
+        lookup_cw_item(list_all=True)
+    except ValueError as e:
+        assert 'category' in str(e)
+    else:
+        raise AssertionError('list_all 缺过滤应 ValueError')
+
+
+def test_invest_exact_and_rarity() -> None:
+    """精确命中带种类与稀有度(策略有/环境无);同名重条(群攻概念股 1015/2208)全返。"""
+    fund = lookup_cw_invest('特战资金')
+    assert fund.status == 'success'
+    assert len(fund.matches) == 1
+    assert fund.matches[0].kind == '投资策略'
+    assert fund.matches[0].rarity == '银'
+    assert fund.matches[0].effect != ''
+
+    portal = lookup_cw_invest('火药味')
+    assert portal.status == 'success'
+    assert portal.matches[0].kind == '投资环境'
+    assert portal.matches[0].rarity == ''
+
+    dup = lookup_cw_invest('群攻概念股')
+    assert dup.status == 'success'
+    assert {m.id for m in dup.matches} == {'1015', '2208'}
+    assert all(m.kind == '投资环境' for m in dup.matches)
+
+
+def test_invest_fuzzy_not_found_and_list_all() -> None:
+    """「爆晶矿」多命中(银/金/彩)ambiguous;查无与空 query not_found;按种类 list_all
+    条数=注册表;缺过滤与非法种类拒绝。"""
+    fuzzy = lookup_cw_invest('爆晶矿')
+    assert fuzzy.status == 'ambiguous'
+    assert {m.rarity for m in fuzzy.matches} == {'银', '金', '棱彩'}
+
+    assert lookup_cw_invest('不存在的投资').status == 'not_found'
+    assert lookup_cw_invest('').status == 'not_found'
+
+    portals = lookup_cw_invest(kind_cn='投资环境', list_all=True)
+    assert portals.status == 'success'
+    assert len(portals.matches) == len(PLAZA_PORTALS)
+    assert all(m.kind == '投资环境' and m.rarity == '' for m in portals.matches)
+
+    augments = lookup_cw_invest(kind_cn='投资策略', list_all=True)
+    assert augments.status == 'success'
+    assert len(augments.matches) == len(PLAZA_AUGMENTS)
+    assert all(m.kind == '投资策略' and m.rarity for m in augments.matches)
+
+    try:
+        lookup_cw_invest(list_all=True)
+    except ValueError as e:
+        assert 'kind_cn' in str(e)
+    else:
+        raise AssertionError('list_all 缺过滤应 ValueError')
+
+    try:
+        lookup_cw_invest(kind_cn='不存在', list_all=True)
+    except ValueError as e:
+        assert '投资策略' in str(e) and '投资环境' in str(e)
+    else:
+        raise AssertionError('非法 kind_cn 应 ValueError 带可用值')
+
+
+def test_spot_light_exact_passes_registry_through() -> None:
+    """精确命中透传注册表原文;特殊羁绊授予型 desc = 官方半句 + 冒号后的正文(从师);
+    查无与空 query not_found。"""
+    registry = next(s for s in SPOT_LIGHTS if s.name == '从师')
+    result = lookup_cw_spot_light('从师')
+    assert result.status == 'success'
+    entry = result.matches[0]
+    assert entry.desc == registry.desc == '获得羁绊【从师】：①受益于师父的非独立羁绊效果。'
+    assert entry.tags == list(registry.tags)
+    assert entry.suitable_roles == list(registry.suitable_roles) == []
+
+    assert lookup_cw_spot_light('不存在的光环').status == 'not_found'
+    assert lookup_cw_spot_light('').status == 'not_found'
+
+
+def test_spot_light_fuzzy_and_list_all() -> None:
+    """「收藏家」子串多命中 ambiguous(刀具/枪炮/靴履);无过滤 list_all 条数=注册表。"""
+    fuzzy = lookup_cw_spot_light('收藏家')
+    assert fuzzy.status == 'ambiguous'
+    assert {m.name for m in fuzzy.matches} == {'刀具收藏家', '枪炮收藏家', '靴履收藏家'}
+
+    everything = lookup_cw_spot_light(list_all=True)
+    assert everything.status == 'success'
+    assert len(everything.matches) == len(SPOT_LIGHTS)
+    assert all(m.desc for m in everything.matches)
+
+
+def test_affix_exact_passes_registry_through() -> None:
+    """精确命中透传注册表原文(皮糙肉厚);查无与空 query not_found。"""
+    result = lookup_cw_affix('皮糙肉厚')
+    assert result.status == 'success'
+    assert result.matches[0].effect == AFFIX_EFFECTS['皮糙肉厚']
+
+    assert lookup_cw_affix('不存在的词缀').status == 'not_found'
+    assert lookup_cw_affix('').status == 'not_found'
+
+
+def test_affix_fuzzy_and_list_all() -> None:
+    """「熄火」子串多命中 ambiguous(全族属性熄火);无过滤 list_all 键集=注册表。"""
+    fuzzy = lookup_cw_affix('熄火')
+    assert fuzzy.status == 'ambiguous'
+    assert {m.name for m in fuzzy.matches} == {k for k in AFFIX_EFFECTS if '熄火' in k}
+
+    everything = lookup_cw_affix(list_all=True)
+    assert everything.status == 'success'
+    assert {m.name for m in everything.matches} == set(AFFIX_EFFECTS)
+    assert all(m.effect == AFFIX_EFFECTS[m.name] for m in everything.matches)
+
+
 def test_register_smoke_and_output_schema() -> None:
-    """三工具注册 + readOnlyHint + docstring 首句;outputSchema 校验运行时返回(序列化层冒烟)。"""
+    """七工具注册 + readOnlyHint + docstring 首句;outputSchema 校验运行时返回(序列化层冒烟)。"""
     tools = _registered_tools()
-    assert set(tools) == {'cw_char_lookup', 'cw_trait_lookup', 'cw_equip_lookup'}
+    assert set(tools) == {
+        'cw_char_lookup', 'cw_trait_lookup', 'cw_equip_lookup', 'cw_item_lookup',
+        'cw_invest_lookup', 'cw_spot_light_lookup', 'cw_affix_lookup',
+    }
 
     samples: dict[str, BaseModel] = {
         'cw_char_lookup': lookup_cw_char('瓦尔特'),
         'cw_trait_lookup': lookup_cw_trait('欢愉'),
         'cw_equip_lookup': lookup_cw_equip('蓄能帆'),
+        'cw_item_lookup': lookup_cw_item('冶金炉'),
+        'cw_invest_lookup': lookup_cw_invest('特战资金'),
+        'cw_spot_light_lookup': lookup_cw_spot_light('从师'),
+        'cw_affix_lookup': lookup_cw_affix('皮糙肉厚'),
     }
     for name, tool in tools.items():
         annotations: ToolAnnotations = tool.annotations
