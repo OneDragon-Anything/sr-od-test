@@ -1,6 +1,6 @@
 """货币战争 机心巧匠改装弹窗的读法测试(文件镜像 src cw_machinist_module_obs.py)。
 
-锁的设计约定(标定 = 探索报告 explore.md §1,证据帧已进 ``screens/`` fixture):
+锁的设计约定(标定 = 证据帧实测,证据帧已进 ``screens/`` fixture):
 
 - 候选卡位随候选数重排(三卡间距 397 / 四卡 298)→ 候选定位 = 「候选卡带」内子带文字
   并簇:三卡 3 个 / 四卡 4 个;单字符价格角标与「Q」类噪声不成簇;
@@ -170,3 +170,4 @@ def test_contradiction_codes() -> None:
         candidates=[MachinistModuleCandidate(name='反击模组', cx=1, cy=1)],
         ready=False, detail_count=3)
     assert r.contradiction == 'detail-count-exceeds-candidates'
+
