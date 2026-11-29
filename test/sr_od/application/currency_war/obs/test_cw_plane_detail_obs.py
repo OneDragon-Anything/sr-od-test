@@ -44,19 +44,33 @@ _SEVEN_REWARD: list[tuple[int, str]] = [
     (5, 'encounter'), (6, 'reward'), (7, 'boss')]
 
 #: 认一遍在存档帧上的真值:(帧, 正在看第几个位面, 详情条节点编号里的位面号, 详情条类型名, 首领大图标认出的
-#: 首领名, 敌人难度, 词缀名)。编号里的位面号 None = 这张帧的文字识别没读出位面数字(「位面2查看态-白环」
+#: 首领名, 敌人难度, 词缀名, 纠名)。编号里的位面号 None = 这张帧的文字识别没读出位面数字(「位面2查看态-白环」
 #: 只读出了轮次数字「1」,它落在位面数字位置的右边,不能当位面号);词缀名 None = 这张帧的文字识别读错了字,
-#: 不断言。
-_FRAME_TRUTH: tuple[tuple[str, int | None, int | None, str, str | None, int, list[str] | None], ...] = (
-    ('位面1查看态-开场', 1, 1, '首领节点', '深渊育种科技', 35, ['随从强化', '霸凌弱者']),
-    ('位面1选中-棋盘格纹理', 1, 1, '奖励节点', None, 35, ['随从强化', '霸凌弱者']),
-    ('位面1选中-深渊育种科技', 1, 1, '首领节点', '深渊育种科技', 35, ['随从强化', '霸凌弱者']),
+#: 不断言;纠名 None = 词缀读得一字不差,纠名应和读数一致,给出列表 = 读错了字,断言纠名归回的规范名。
+_FRAME_TRUTH: tuple[tuple[str, int | None, int | None, str, str | None, int, list[str] | None, list[str] | None], ...] = (
+    ('位面1查看态-开场', 1, 1, '首领节点', '深渊育种科技', 35, ['随从强化', '霸凌弱者'], None),
+    ('位面1选中-棋盘格纹理', 1, 1, '奖励节点', None, 35, ['随从强化', '霸凌弱者'], None),
+    ('位面1选中-深渊育种科技', 1, 1, '首领节点', '深渊育种科技', 35, ['随从强化', '霸凌弱者'], None),
     # 敌人难度画面上写的是「45+4」,读法只取加号前面的数
-    ('位面2-七节点-幕后茶歇', 2, 2, '战斗节点', None, 45, None),
-    ('位面2查看态-白环', 2, None, '战斗节点', None, 35, ['随从强化', '霸凌弱者']),
+    ('位面2-七节点-幕后茶歇', 2, 2, '战斗节点', None, 45, None, None),
+    ('位面2查看态-白环', 2, None, '战斗节点', None, 35, ['随从强化', '霸凌弱者'], None),
     # 这张帧整行节点编号都没读出来,位面号是空
-    ('位面2选中-不死者联盟', 2, None, '首领节点', '不死者联盟', 35, ['侵蚀·随从强化', '供不应求']),
-    ('位面详情全屏', 1, 1, '奖励节点', None, 108, None),
+    ('位面2选中-不死者联盟', 2, None, '首领节点', '不死者联盟', 35, ['侵蚀·随从强化', '供不应求'], None),
+    ('位面详情全屏', 1, 1, '奖励节点', None, 108, None, None),
+    # 入画奇航赛季实机帧(难度 51):三个位面的查看态与首领选中态各一张;
+    # 「強」是文字识别的繁体形变,纠名应归回「随从强化」
+    ('位面1查看态-补给阶段', 1, 1, '补给阶段', None, 51, ['随从強化', '软弱无力', '同步行动'],
+     ['随从强化', '软弱无力', '同步行动']),
+    ('位面1选中-绘师家族产业', 1, 1, '首领节点', '绘师家族产业', 51,
+     ['随从强化', '软弱无力', '同步行动'], None),
+    ('位面2查看态-战斗节点', 2, 2, '战斗节点', None, 51,
+     ['随从强化', '软弱无力', '同步行动'], None),
+    ('位面2选中-金血记忆体联盟', 2, 2, '首领节点', '金血记忆体联盟', 51,
+     ['随从强化', '软弱无力', '同步行动'], None),
+    ('位面3查看态-战斗节点', 3, 3, '战斗节点', None, 51, ['随从強化', '软弱无力', '同步行动'],
+     ['随从强化', '软弱无力', '同步行动']),
+    ('位面3选中-凛冬经贸联合体', 3, 3, '首领节点', '凛冬经贸联合体', 51,
+     ['随从強化', '软弱无力', '同步行动'], ['随从强化', '软弱无力', '同步行动']),
 )
 
 
@@ -107,11 +121,12 @@ def test_node_bar_on_seven_node_reward_variant(test_context: SrTestContext) -> N
     _assert_grid(nodes, _SEVEN_REWARD, 181)
 
 
-@pytest.mark.parametrize(('state', 'plane', 'number_plane', 'label', 'boss', 'difficulty', 'affixes'),
-                         _FRAME_TRUTH)
+@pytest.mark.parametrize(('state', 'plane', 'number_plane', 'label', 'boss', 'difficulty',
+                          'affixes', 'canon'), _FRAME_TRUTH)
 def test_read_plane_detail_frame_on_corpus_frames(
         test_context: SrTestContext, state: str, plane: int, number_plane: int | None, label: str,
-        boss: str | None, difficulty: int, affixes: list[str] | None) -> None:
+        boss: str | None, difficulty: int, affixes: list[str] | None,
+        canon: list[str] | None) -> None:
     """认一遍:正在看的位面、节点编号里的位面号、详情条类型名、首领大图标、敌人难度、词缀;末位一格恒为首领。
 
     「位面2查看态-白环」那张同时带位面 2 的白环和位面 1 的金环,读的是 2(白环优先);它选中的是战斗节点,
@@ -124,8 +139,8 @@ def test_read_plane_detail_frame_on_corpus_frames(
     assert reading.nodes is not None and reading.nodes[-1]['type'] == 'boss'
     if affixes is not None:
         assert reading.affixes == affixes
-        # 读得一字不差的帧:纠名走①段精确命中,规范名和原样名一致
-        assert reading.affixes_canonical == affixes
+        # 读得一字不差的帧纠名走①段精确命中(和读数一致);读错字的帧断言纠名归回的规范名
+        assert reading.affixes_canonical == (canon if canon is not None else affixes)
     else:
         assert '标准博弈' not in reading.affixes
 
