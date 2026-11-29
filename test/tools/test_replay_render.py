@@ -1466,10 +1466,11 @@ def build_t(rows: list[dict[str, Any]], recs: list[dict[str, Any]],
     return report, mod.render_markdown(report)
 
 
-def test_entry_screen_map_closed_set_16_rows():
-    """章级挂载表 = render-assembly §2 的 16 行闭集直译(entry → 渲染章键,
-    禁漂移;prep/shop/supply/合成确认浮层处置动作级 join、其余 12 选择族
-    章级挂载)。合成确认浮层是备战画面的子态,处置入口记在备战章下。"""
+def test_entry_screen_map_closed_set_17_rows():
+    """章级挂载表 = render-assembly §2 的闭集直译(entry → 渲染章键,
+    禁漂移;prep/shop/supply/合成确认浮层处置动作级 join、其余选择族
+    章级挂载)。合成确认浮层是备战画面的子态,处置入口记在备战章下。
+    梦境交织共舞 = 分画面决策口随 op 线新增一行。"""
     assert mod.ENTRY_SCREEN_MAP == {
         'decide_prep_screen': '画面-备战',
         'decide_synthesis_overlay': '画面-备战',
@@ -1480,6 +1481,7 @@ def test_entry_screen_map_closed_set_16_rows():
         'decide_encounter': '画面-遭遇',
         'decide_megastar': '画面-巨星',
         'decide_chimera_select': '画面-奇兽花园选择',
+        'decide_dream_dance': '画面-梦境交织共舞',
         'decide_partner': '画面-伙伴',
         'decide_planner': '画面-银狼策划',
         'decide_fortune': '画面-命运卜者',
