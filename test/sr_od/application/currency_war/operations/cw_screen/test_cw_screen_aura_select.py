@@ -1,13 +1,13 @@
 """主角光环选择 op 剧本集(CwScreenAuraSelect;迭代 2026-11-20-cw-p0-chain
 tasks 3.4,design §2.3 op4):
 
-- 剧本 1 = 三步链成功:标准化门(report 落 aura_select_opts 标准名)→
+- 剧本 1 = 三步链成功:观察走底层函数(report 落 aura_select_opts 标准名)→
   preview_xy 零参读拖拽源(idx 0)→ CwSelectProtagonist 三步链(点卡/
   拖拽/微距确认)→ 判效双锚过(回备战)→ success;拖拽源坐标断言;
 - 剧本 2 = 换抓点重试链:判效恒 miss → 状态词边回动作换抓点(同卡
   换点 → 跨卡下一候选)→ VERIFY_RETRY_MAX 耗尽 fail;拖拽起点序列
-  断言(换抓点语义,r6 低-3 申报);
-- 纯函数 = 标准化门两段转换(注册表精确 / lcs 相似 / 转换失败 '')。
+  断言(换抓点语义,r6 低-3 申报)。
+  标准化门纯函数的用例在 obs/test_cw_aura_select_obs.py。
 
 帧资产 = 光环屏归档帧(205441:富翁的梦泡/闪耀蓝星双卡);备战帧 =
 现役存档。CwSelectProtagonist 原样消费(点卡点击推进帧序列,拖拽/
@@ -29,6 +29,10 @@ from test.harness.fixture_controller import (
 
 from sr_od.application.currency_war.kernel.cw_game_state import (
     game_state_of,
+)
+from sr_od.application.currency_war.obs.cw_aura_select_obs import (
+    BACK_SLOTS,
+    FRONT_SLOTS,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select import (
     CwScreenAuraSelect,
@@ -89,8 +93,7 @@ def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
     centers = list(gs.aura_select_opts_xy.value or [])
     assert len(centers) == 2, f'光环卡中心应固定二槽,实际 {centers!r}'
     preview = list(gs.aura_select_preview_xy.value or [])
-    assert len(preview) == (CwScreenAuraSelect.FRONT_SLOTS
-                            + CwScreenAuraSelect.BACK_SLOTS), \
+    assert len(preview) == (FRONT_SLOTS + BACK_SLOTS), \
         f'预览产点应 10 槽行主序,实际 {preview!r}'
     # —— 选择落地记账:判效双锚过后按末次抓点槽写 aura_slot(首发
     #    idx 0 = 前排槽 1;与备战帧光标观察同字段同语义)
@@ -151,20 +154,3 @@ def test_verify_miss_retries_grab_points_then_fails(
     assert grabs == expected, \
         f'换抓点序列不符(首发/同卡换点/跨卡递进),实际 {grabs!r}'
 
-
-def test_normalize_gate_two_stage_conversion() -> None:
-    """纯函数:标准化门两段转换——精确命中 / 形变 lcs 相似命中 /
-    注册表外转换失败 ''(禁带病上报);两槽独立解析重复名不判失败
-    (r6 低-4 边界)。"""
-    op = CwScreenAuraSelect.__new__(CwScreenAuraSelect)
-    # 精确命中(注册表在册名)
-    assert op._normalize_aura_name('富翁的梦泡') == '富翁的梦泡'
-    assert op._normalize_aura_name('闪耀蓝星') == '闪耀蓝星'
-    # 形变归一(空白剥离)后精确命中
-    assert op._normalize_aura_name(' 富翁的梦泡 ') == '富翁的梦泡'
-    # 形变 lcs 相似(单字误读,4 字名 3/4 = 0.75 过阈)
-    assert op._normalize_aura_name('富翁的梦' ) in ('富翁的梦泡', ''), \
-        '单字缺损应走 lcs 门(命中或拒判,禁野值)'
-    # 注册表外 = 转换失败(观察失败早退语义)
-    assert op._normalize_aura_name('完全不存在的光环名') == ''
-    assert op._normalize_aura_name('') == ''

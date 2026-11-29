@@ -1,0 +1,174 @@
+"""主角光环选择画面的观察函数与画面观察器测试(镜像 cw_screen_aura_select_observer.py)。
+
+锁的设计约定:
+
+- ``observe_aura_select_screen``:认一遍只做一次;写进状态容器的光环名(名单里的规范名)、
+  光环卡中心、预览卡拖拽源点都取自这一次的读数;
+- 名字对不上名单、没读到名字、光环卡区域没建档:状态容器一步不写,交回失败;
+- 观察器调它一次,给 agent 的结果取自同一份读数(规范名,纠不回的槽给原样名);没写状态的那一帧
+  回执带原因,读数照样给;
+- 没有对局上下文、传图片路径读的历史图:都不写,回执原因写明,读数照样有。
+
+读法全部打桩(读法自己的用例在 ``obs/test_cw_aura_select_obs.py``),这里只锁编排和写入。
+"""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+from test.conftest import SrTestContext
+
+from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+from sr_od.application.currency_war.obs.cw_aura_select_obs import (
+    AuraSelectFrameReading,
+)
+from sr_od.application.currency_war.operations.cw_screen import (
+    cw_screen_aura_select_observer as omod,
+)
+from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select_observer import (
+    AURA_CENTERS_UNARCHIVED_REASON,
+    AURA_NAMES_UNLISTED_REASON,
+    AURA_NAMES_UNREAD_REASON,
+    AuraSelectObserver,
+    aura_select_extras_of,
+)
+from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer import (
+    NO_MANUAL_MATCH_REASON,
+    OFFLINE_FRAME_REASON,
+)
+from sr_od.context.frame_source import offline_frame
+
+#: 归档帧的读数(两卡在名单里,读得一字不差;中心 = 档 area 中心;拖拽源点取头一个代表)。
+_RAW = ('富翁的梦泡', '闪耀蓝星')
+_CANON = ('富翁的梦泡', '闪耀蓝星')
+_CENTERS = [(420, 485), (1500, 492)]
+_POINTS = [(815, 620)]
+
+
+def _reading(**overrides) -> AuraSelectFrameReading:
+    """一份光环读数(两卡都在名单里);``overrides`` 换掉其中几项。"""
+    values = {'raw_left': _RAW[0], 'raw_right': _RAW[1],
+              'aura_left': _CANON[0], 'aura_right': _CANON[1],
+              'aura_centers': list(_CENTERS), 'preview_points': list(_POINTS)}
+    values.update(overrides)
+    return AuraSelectFrameReading(**values)
+
+
+def _match(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """上下文挂一个对局容器(会话是任意对象:状态容器按会话新建一支)。"""
+    session = SimpleNamespace()
+    match = SimpleNamespace(session=session, gs=game_state_of(session))
+    monkeypatch.setattr(test_context, 'cw_match', match, raising=False)
+    return match
+
+
+def _state(gs) -> tuple:
+    """状态容器里这一屏会写的三样。"""
+    return (gs.aura_select_opts.value, gs.aura_select_opts_xy.value,
+            gs.aura_select_preview_xy.value)
+
+
+def test_observe_reads_frame_once_and_reports(test_context: SrTestContext,
+                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """有对局上下文:认一遍只做一次;状态容器里的光环名(名单里的写法)、光环卡中心、拖拽源点
+    都是这一次读到的。"""
+    match = _match(test_context, monkeypatch)
+    reads: list[object] = []
+    monkeypatch.setattr(omod, 'read_aura_select_frame',
+                        lambda ctx, screen: reads.append(screen) or _reading())
+
+    obs = omod.observe_aura_select_screen(test_context, object(), session=match.session)
+
+    assert len(reads) == 1
+    assert obs.names_unread is False and obs.names_unlisted is False
+    assert obs.centers_missing is False
+    assert obs.aura_select is not None
+    assert obs.aura_select.aura_left == '富翁的梦泡' and obs.aura_select.aura_right == '闪耀蓝星'
+    assert _state(match.gs) == (['富翁的梦泡', '闪耀蓝星'], _CENTERS, _POINTS)
+
+
+def test_unlisted_name_writes_nothing(test_context: SrTestContext,
+                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    """读到了名字、但对不上名单:状态容器里这一屏会写的三样都不动,交回的载荷是空;
+    观察器的回执「没写」并带原因,读到的名字(画面上的写法)照样给 agent。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_aura_select_frame',
+                        lambda ctx, screen: _reading(aura_right=''))
+    before = _state(match.gs)
+
+    obs = omod.observe_aura_select_screen(test_context, object(), session=match.session)
+    receipt = AuraSelectObserver().observe(test_context, object(), None)
+
+    assert obs.names_unlisted is True and obs.aura_select is None
+    assert _state(match.gs) == before
+    assert receipt['written'] is False and receipt['reason'] == AURA_NAMES_UNLISTED_REASON
+    assert receipt['extras'] == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星'}
+
+
+def test_unread_name_writes_nothing(test_context: SrTestContext,
+                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """任一卡的名字都没读到:状态容器一步不动;观察器的回执带「没读到名字」的原因,
+    读到的结果照样给(读不到的槽是 null)。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_aura_select_frame',
+                        lambda ctx, screen: _reading(raw_left='', aura_left=''))
+    before = _state(match.gs)
+
+    obs = omod.observe_aura_select_screen(test_context, object(), session=match.session)
+    receipt = AuraSelectObserver().observe(test_context, object(), None)
+
+    assert obs.names_unread is True and obs.aura_select is None
+    assert _state(match.gs) == before
+    assert receipt['written'] is False and receipt['reason'] == AURA_NAMES_UNREAD_REASON
+    assert receipt['extras'] == {'aura_left': None, 'aura_right': '闪耀蓝星'}
+
+
+def test_missing_centers_writes_nothing(test_context: SrTestContext,
+                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    """光环卡的区域没建档(中心取不出):名字照读、读数照样给 agent,但状态容器一步不动。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_aura_select_frame',
+                        lambda ctx, screen: _reading(aura_centers=None))
+    before = _state(match.gs)
+
+    obs = omod.observe_aura_select_screen(test_context, object(), session=match.session)
+    receipt = AuraSelectObserver().observe(test_context, object(), None)
+
+    assert obs.centers_missing is True and obs.aura_select is None
+    assert _state(match.gs) == before
+    assert receipt['written'] is False and receipt['reason'] == AURA_CENTERS_UNARCHIVED_REASON
+    assert receipt['extras'] == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星'}
+
+
+def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext,
+                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    """传图片路径读的历史图:挂着对局上下文也不写(一张旧图的读数不属于正在跑的那一局),
+    回执原因写明,读数照样给 agent。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_aura_select_frame', lambda ctx, screen: _reading())
+    monkeypatch.setattr(omod, 'report_screen_aura_select_obs',
+                        lambda gs, obs: pytest.fail('历史图不该写状态'))
+    before = _state(match.gs)
+
+    with offline_frame():
+        receipt = AuraSelectObserver().observe(test_context, object(), None)
+
+    assert receipt['written'] is False and receipt['reason'] == OFFLINE_FRAME_REASON
+    assert receipt['extras'] == aura_select_extras_of(_reading())
+    assert _state(match.gs) == before
+
+
+def test_observer_without_match_writes_nothing_and_gives_extras(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """没有对局上下文(agent 还没建立对局):不写状态;回执原因写明;给 agent 的结果取自这一帧的读数,
+    键集和字段说明一致。"""
+    monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
+    monkeypatch.setattr(omod, 'read_aura_select_frame', lambda ctx, screen: _reading())
+    monkeypatch.setattr(omod, 'report_screen_aura_select_obs',
+                        lambda gs, obs: pytest.fail('没有对局上下文不该写状态'))
+
+    receipt = AuraSelectObserver().observe(test_context, object(), None)
+
+    assert receipt['written'] is False and receipt['reason'] == NO_MANUAL_MATCH_REASON
+    assert receipt['extras'] == aura_select_extras_of(_reading())
+    assert set(receipt['extras']) == set(AuraSelectObserver.extras_doc)

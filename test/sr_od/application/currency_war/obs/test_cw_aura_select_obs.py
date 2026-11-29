@@ -1,0 +1,82 @@
+"""货币战争 主角光环选择画面的读法测试(文件镜像 src cw_aura_select_obs.py)。
+
+锁的设计约定:
+
+- 左右两卡名从「卡-左光环」「卡-右光环」读,各自归一成名单(SPOT_LIGHTS)里的规范名;
+  归档帧上两卡读得一字不差,归一走①段精确命中(归一结果和读数一致);
+- 名字对不上名单、读空 = 该槽归一失败(''),调用方据此判整帧观察失败;
+- 光环卡中心 = 档 area 中心(画面物理序:左, 右);
+- 预览卡拖拽源点 = 几何公式产点,行主序(前排从左到右,随后后排),前排 4 + 后排 6,
+  产点含右半部抓取偏移;
+- 给 agent 的结果由同一份读数拼出(纠不回的槽给画面上的原样名)。
+
+真帧上的文字识别只跑一次(模块级缓存),几条断言共用。
+"""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from sr_od.application.currency_war.obs.cw_aura_select_obs import (
+    AURA_SELECT_SCREEN,
+    AuraSelectFrameReading,
+    preview_drag_points,
+    read_aura_select_frame,
+    standardize_aura_name,
+)
+from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select_observer import (
+    aura_select_extras_of,
+)
+
+if TYPE_CHECKING:
+    from test.conftest import SrTestContext
+
+_READING: AuraSelectFrameReading | None = None
+
+
+def _require_reading(test_context: SrTestContext) -> AuraSelectFrameReading:
+    """加载光环屏存档图、认一遍;读数模块级缓存共用;缺图 skip。"""
+    global _READING
+    if _READING is not None:
+        return _READING
+    if not test_context.has_screen(AURA_SELECT_SCREEN, 'default'):
+        pytest.skip(f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/default.webp')
+    _READING = read_aura_select_frame(
+        test_context, test_context.load_screen(AURA_SELECT_SCREEN, 'default'))
+    return _READING
+
+
+def test_archive_frame_reads_names_centers_and_points_from_one_reading(
+        test_context: SrTestContext) -> None:
+    """归档帧(富翁的梦泡/闪耀蓝星双卡):两卡名读出来且归一就是原样(读得一字不差,精确命中);
+    光环卡中心 = 档 area 中心(左, 右);拖拽源点 10 槽行主序。给 agent 的结果由同一份读数拼出。"""
+    reading = _require_reading(test_context)
+
+    assert reading.raw_left == '富翁的梦泡' and reading.aura_left == '富翁的梦泡'
+    assert reading.raw_right == '闪耀蓝星' and reading.aura_right == '闪耀蓝星'
+    assert reading.aura_centers == [(420, 485), (1500, 492)]
+    assert reading.preview_points == preview_drag_points()
+    extras = aura_select_extras_of(reading)
+    assert extras == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星'}
+
+
+def test_standardize_two_stage_conversion() -> None:
+    """归一两段转换:名单里的名字原样通过;形变归一(空白剥离)后精确命中;读错一个字走相似门
+    (命中或拒判,禁野值);名单外的名字、空读都是失败 '',不猜。"""
+    assert standardize_aura_name('富翁的梦泡') == '富翁的梦泡'
+    assert standardize_aura_name('闪耀蓝星') == '闪耀蓝星'
+    assert standardize_aura_name(' 富翁的梦泡 ') == '富翁的梦泡'
+    # 单字缺损,4 字名 3/4 = 0.75 过阈
+    assert standardize_aura_name('富翁的梦') in ('富翁的梦泡', '')
+    assert standardize_aura_name('完全不存在的光环名') == ''
+    assert standardize_aura_name('') == ''
+
+
+def test_preview_drag_points_row_major_with_grab_offset() -> None:
+    """拖拽源点公式:前排 4 点在 y=620、后排 6 点在 y=762,相邻距 100,每点含右半部抓取偏移 +20;
+    行主序 = 前排从左到右,随后后排。"""
+    assert preview_drag_points() == [
+        (815, 620), (915, 620), (1015, 620), (1115, 620),
+        (715, 762), (815, 762), (915, 762), (1015, 762), (1115, 762), (1215, 762),
+    ]
