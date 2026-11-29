@@ -10,6 +10,8 @@
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CW_ACTION_TYPES,
     PICK_ACTION_TYPES,
+    CwActionPickChimeraParam,
+    CwActionRefreshChimeraParam,
     CwActionRefreshInvestCardsParam,
     CwActionRefreshNodeOptionsParam,
     CwActionRefreshSupplyParam,
@@ -18,12 +20,13 @@ from sr_od.application.currency_war.operations.cw_op.cw_action_registry import (
     action_op_class_for_type,
 )
 
-#: 三刷新建议动作不经注册表(分屏形态各异,刷新链由画面 op 内置动作
+#: 四刷新建议动作不经注册表(分屏形态各异,刷新链由画面 op 内置动作
 #: 承载,action-op.md §2;词表在场但注册表解析不辖)。
 _NOT_IN_REGISTRY: tuple[type, ...] = (
     CwActionRefreshNodeOptionsParam,
     CwActionRefreshSupplyParam,
     CwActionRefreshInvestCardsParam,
+    CwActionRefreshChimeraParam,
 )
 
 
