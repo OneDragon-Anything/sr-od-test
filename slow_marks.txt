@@ -129,3 +129,5 @@ test/sr_od/application/currency_war/operations/cw_screen/test_cw_screen_prep_obs
 # (佩佩帧全槽行、特权箱帧武装箱分型)。
 test/sr_od/application/currency_war/obs/test_cw_observe_full.py::test_read_prep_frame_parallel_equals_serial[pepe]
 test/sr_od/application/currency_war/obs/test_cw_observe_full.py::test_read_prep_frame_parallel_equals_serial[priv_box]
+
+test/sr_od/application/currency_war/kernel/test_cw_modal_first_screens.py::test_modal_first_snapshot_no_flip
