@@ -1,4 +1,4 @@
-"""补给节点读链(``cw_node_obs`` 卡名行三分类 + 归并纯函数)回归
+"""补给节点读链(``cw_node_obs`` 卡名行三分类 + 归并纯函数)回归 + 遭遇节点一帧读数
 (文件镜像 src cw_node_obs.py)。
 
 锁的设计约定:
@@ -12,6 +12,9 @@
 3. **既有角色布局不回归**:常规帧几何(char 卡/char-only)在扩字段后
    输出 char/equip/has_diamond 与旧契约逐值一致,新增 kind/anchor_text
    additive。
+4. **遭遇节点一帧读数**(``read_encounter_frame``):难度档从卡标题「遭遇其X」读
+   (「一」常被漏读,没数字 = 难度 1),按标题从左到右排;奖励 = 「奖励预览」带里
+   离该卡最近的文字;「剩余次数:N」读出次数和文字中心,刷新圆钮 = 文字中心左移固定偏移。
 """
 from __future__ import annotations
 
@@ -22,11 +25,14 @@ import pytest
 from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
 from sr_od.application.currency_war.data.cw_chars import CHARACTERS
 from sr_od.application.currency_war.obs.cw_node_obs import (
+    ENCOUNTER_REFRESH_BTN_DX,
     SUPPLY_ANCHOR_KIND_BOX,
     SUPPLY_ANCHOR_KIND_CHAR,
     SUPPLY_ANCHOR_KIND_UNKNOWN,
+    EncounterFrameReading,
     _classify_anchor_text,
     _group_supply_columns,
+    read_encounter_frame,
     read_invest_refresh_counts,
     read_supply_options,
 )
@@ -186,3 +192,29 @@ def test_read_invest_refresh_counts_rereads_cropped_when_digit_missed(
 
     assert [c for c, _x, _y in read_invest_refresh_counts(test_context, object(), 'env')] == [2]
     assert calls == [False]
+
+
+_ENCOUNTER_READING: EncounterFrameReading | None = None
+
+
+def test_read_encounter_frame_two_cards_and_refresh_count(
+    test_context: SrTestContext) -> None:
+    """遭遇节点归档帧(screens/货币战争-遭遇节点/default.webp,真值 = 亲自看图核对):
+    左卡「遭遇其一」奖励「金币」、右卡「遭遇其二」奖励「员工投影仪」;底行「剩余次数:1」。
+    文字中心落在那一行文字上,刷新点落在它左边的圆钮上。真帧文字识别只跑一次(模块级缓存)。"""
+    global _ENCOUNTER_READING
+    if _ENCOUNTER_READING is None:
+        if not test_context.has_screen('货币战争-遭遇节点', 'default'):
+            pytest.skip('存档截图缺失:screens/货币战争-遭遇节点/default.webp')
+        _ENCOUNTER_READING = read_encounter_frame(
+            test_context, test_context.load_screen('货币战争-遭遇节点', 'default'))
+    r = _ENCOUNTER_READING
+    assert [(o.idx, o.difficulty, o.rewards) for o in r.options] == [
+        (0, 1, ['金币']), (1, 2, ['员工投影仪'])]
+    assert r.refresh_left == 1
+    assert r.refresh_point is not None
+    rx, ry = r.refresh_point
+    assert 730 <= rx <= 845 and 880 <= ry <= 915, \
+        f'文字中心应落在「剩余次数」那一行,实际 {r.refresh_point}'
+    assert 655 <= rx + ENCOUNTER_REFRESH_BTN_DX <= 690, \
+        f'刷新点应落在圆钮上,实际 x={rx + ENCOUNTER_REFRESH_BTN_DX}'
