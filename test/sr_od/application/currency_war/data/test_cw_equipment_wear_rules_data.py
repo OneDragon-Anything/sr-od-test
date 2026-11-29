@@ -66,6 +66,8 @@ def test_coverage_check_flags_unknown_key_and_name(monkeypatch: pytest.MonkeyPat
     assert check_equipment_wear_rule_coverage() == []
     monkeypatch.setitem(WEAR_ONLY_BY, '列车专件', frozenset({'开拓银轨'}))
     monkeypatch.setitem(WEAR_ONLY_BY, '领航旗帜', frozenset({'帕姆王子'}))
+    monkeypatch.setitem(WEAR_ONLY_BY, '管理员手套', frozenset({'银狼LV.999'}))
     warnings = check_equipment_wear_rule_coverage()
     assert any('列车专件' in w and '不是装备名' in w for w in warnings), warnings
     assert any('帕姆王子' in w and '不是角色名' in w for w in warnings), warnings
+    assert any('管理员手套' in w and '是别名' in w for w in warnings), '别名当键查表永远对不上,要点名'
