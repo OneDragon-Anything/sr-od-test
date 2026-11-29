@@ -53,27 +53,52 @@ def test_archive_frame_reads_four_cards_and_points(
 
 def test_standardize_two_stage_conversion() -> None:
     """归一两段转换:名单里的名字原样通过;空白剥离后精确命中;读错一个字走相似门
-    (命中或拒判,禁野值);名单外的名字、空读都是失败 '',不猜。"""
+    (四字名缺一字 3/4 = 0.75 恰过阈 → 归回原名,禁野值);名单外的名字、空读都是失败 '',不猜。"""
     assert standardize_faction('仙舟舰队') == '仙舟舰队'
     assert standardize_faction(' 仙舟舰队 ') == '仙舟舰队'
+    assert standardize_faction('仙舟舰') == '仙舟舰队'
     assert standardize_faction('完全不存在的阵营') == ''
     assert standardize_faction('') == ''
 
 
+def test_standardize_lcs_gate_hits_and_rejects() -> None:
+    """相似门(第二段)在真实注册表上的两头:四字名缺一字 3/4 = 0.75 恰过阈 → 归回原名;
+    「X击」对「连击」「追击」各 1/2 同分且不过阈 → 失败 ''(禁野值、禁取最高分)。
+    歧义拒判(过阈但同分)的语义本身由 lcs_resolve_strict 自己的测试锁(test_cw_obs_core)。"""
+    assert standardize_faction('仙舟舰') == '仙舟舰队'
+    assert standardize_faction('梦境交') == '梦境交织'
+    assert standardize_faction('X击') == ''
+
+
 def test_unresolvable_card_fails_whole_frame(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """一张卡纠不回名单 / 两张卡归到同一个名字 = 整帧标准化失败(cards 空、points None),
-    不带病产出——四选一互斥屏,点卡即选不可逆。"""
+    """一张卡纠不回名单 / 两张卡归到同一个名字 = 整帧标准化失败(cards 空、points 空表——
+    不与缺档混淆,cards_missing 为假),不带病产出——四选一互斥屏,点卡即选不可逆。"""
     import sr_od.application.currency_war.obs.cw_bookcard_obs as mod
     monkeypatch.setattr(mod, 'read_card_factions',
                         lambda ctx, screen: [('仙舟舰队', 593), ('不存在的', 882)])
     r = mod.read_bookcard_frame(test_context, object())
-    assert r.standardize_failed is True and r.cards == [] and r.points is None
+    assert r.standardize_failed is True and r.cards == [] and r.points == []
+    assert r.cards_missing is False
 
     monkeypatch.setattr(mod, 'read_card_factions',
                         lambda ctx, screen: [('仙舟舰队', 593), ('仙舟舰队', 882)])
     r2 = mod.read_bookcard_frame(test_context, object())
     assert r2.standardize_failed is True
+
+
+def test_no_cards_read_yields_empty_points_unless_cards_unarchived(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """一张卡都没读到:星徽卡建档齐全 → points 空表(不是缺档失败);星徽卡缺档 → points None
+    (cards_missing 为真,缺档诊断不因这一帧恰好没读到卡而丢失——缺档是持久配置态)。"""
+    import sr_od.application.currency_war.obs.cw_bookcard_obs as mod
+    monkeypatch.setattr(mod, 'read_card_factions', lambda ctx, screen: [])
+    r = mod.read_bookcard_frame(test_context, object())
+    assert r.raw_cards == [] and r.cards_missing is False and r.points == []
+
+    monkeypatch.setattr(mod, '_area_rect', lambda ctx, name, screen_name=None: None)
+    r2 = mod.read_bookcard_frame(test_context, object())
+    assert r2.raw_cards == [] and r2.cards_missing is True and r2.points is None
 
 
 def test_points_follow_nearest_archived_card(

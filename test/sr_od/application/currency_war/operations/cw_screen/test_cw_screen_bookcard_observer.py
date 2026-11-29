@@ -83,10 +83,10 @@ def test_observe_reads_frame_once_and_reports(
 def test_unlisted_faction_writes_nothing(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """读到了卡、但有一张纠不回名单:状态容器一步不动;观察器的回执「没写」并带原因,
-    读数照样给 agent(阵营名空表、点击点 None)。"""
+    读数照样给 agent(阵营名空表、点击点空表——标准化失败不与缺档混淆)。"""
     match = _match(test_context, monkeypatch)
     monkeypatch.setattr(omod, 'read_bookcard_frame',
-                        lambda ctx, screen: _reading(cards=[], points=None))
+                        lambda ctx, screen: _reading(cards=[], points=[]))
     before = _state(match.gs)
 
     obs = omod.observe_bookcard_screen(test_context, object(), session=match.session)
@@ -95,7 +95,7 @@ def test_unlisted_faction_writes_nothing(
     assert obs.factions_unlisted is True and obs.bookcard is None
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == FACTIONS_UNLISTED_REASON
-    assert receipt['extras'] == {'options': [], 'option_points': None}
+    assert receipt['extras'] == {'options': [], 'option_points': []}
 
 
 def test_missing_card_areas_writes_nothing(
@@ -131,6 +131,21 @@ def test_no_cards_read_is_not_a_failure_for_the_op(
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == CARDS_UNREAD_REASON
     assert receipt['extras'] == {'options': [], 'option_points': []}
+
+
+def test_unarchived_cards_outrank_unread_in_receipt_reason(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """空读 + 星徽卡缺档:回执报「缺档」不报「没读到」——缺档是持久配置态(每帧都缺),
+    比这一帧恰好没读到卡更该先暴露;画面 op 侧同样走缺档失败(与迁移前分类一致)。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_bookcard_frame',
+                        lambda ctx, screen: _reading(raw_cards=[], cards=[], points=None))
+
+    obs = omod.observe_bookcard_screen(test_context, object(), session=match.session)
+    receipt = BookcardObserver().observe(test_context, object(), None)
+
+    assert obs.cards_unread is True and obs.cards_missing is True
+    assert receipt['reason'] == CARDS_UNARCHIVED_REASON
 
 
 def test_observer_on_historical_image_writes_nothing(
