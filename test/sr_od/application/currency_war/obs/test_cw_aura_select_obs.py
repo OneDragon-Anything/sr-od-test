@@ -7,7 +7,7 @@
 - 名字对不上名单、读空 = 该槽归一失败(''),调用方据此判整帧观察失败;
 - 光环卡中心 = 档 area 中心(画面物理序:左, 右);
 - 预览槽拖拽源点 = 槽位档 area 中心排表(键 'front'/'back',排内从左到右),
-  产点含右半部抓取偏移;当前基线布局 = 前排 4 + 后排 6(其他后台布局档等素材建档);
+  产点含右半部抓取偏移;布局按后台格数选档(基线 6 / 9 档已建档;7、8 档等素材);
 - 给 agent 的结果由同一份读数拼出(纠不回的槽给画面上的原样名)。
 
 真帧上的文字识别只跑一次(模块级缓存),几条断言共用。
@@ -93,3 +93,16 @@ def test_slot_points_follow_back_layout_and_unarchived_fails(
     None,不回退 6 格基线(错档坐标骑真实槽边界,备战基线骑界事故同款)。"""
     assert back_slot_count(test_context) == 6
     assert read_preview_slot_points(test_context, 7) is None
+
+
+def test_nine_slot_layout_points_land_in_cards(
+        test_context: SrTestContext) -> None:
+    """后台 9 格档(满员帧 back9_full):选「后排9槽-」前缀出 9 点,每点落在对应卡的
+    右半部(抓取偏移);前排仍是 4 点且与 6 档同位(前排布局不随后台格数变)。"""
+    if not test_context.has_screen(AURA_SELECT_SCREEN, 'back9_full'):
+        pytest.skip(f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/back9_full.webp')
+    pts = read_preview_slot_points(test_context, 9)
+    assert pts is not None
+    assert pts['front'] == [(810, 621), (910, 621), (1010, 621), (1110, 621)]
+    assert pts['back'] == [(569, 760), (667, 760), (764, 760), (862, 760), (960, 760),
+                           (1057, 760), (1155, 760), (1252, 760), (1350, 760)]
