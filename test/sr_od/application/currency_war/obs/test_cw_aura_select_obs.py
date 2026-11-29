@@ -21,6 +21,7 @@ import pytest
 from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     AURA_SELECT_SCREEN,
     AuraSelectFrameReading,
+    back_slot_count,
     read_aura_select_frame,
     read_preview_slot_points,
     standardize_aura_name,
@@ -58,7 +59,8 @@ def test_archive_frame_reads_names_centers_and_points_from_one_reading(
     assert reading.aura_centers == [(420, 485), (1500, 492)]
     assert reading.preview_points == read_preview_slot_points(test_context)
     extras = aura_select_extras_of(reading)
-    assert extras == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星'}
+    assert extras == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
+                      'slot_points': reading.preview_points}
 
 
 def test_standardize_two_stage_conversion() -> None:
@@ -82,3 +84,12 @@ def test_preview_slot_points_rows_with_grab_offset(
         'back': [(715, 760), (815, 760), (915, 760), (1015, 760), (1115, 760),
                  (1215, 760)],
     }
+
+
+def test_slot_points_follow_back_layout_and_unarchived_fails(
+        test_context: SrTestContext) -> None:
+    """后台格数选布局档:无对局上下文 = 6 基线(game state back_layout 开局
+    种子同值),读「后排-N」;格数 7 选「后排7槽-」前缀,该档没建档 = 读出
+    None,不回退 6 格基线(错档坐标骑真实槽边界,备战基线骑界事故同款)。"""
+    assert back_slot_count(test_context) == 6
+    assert read_preview_slot_points(test_context, 7) is None

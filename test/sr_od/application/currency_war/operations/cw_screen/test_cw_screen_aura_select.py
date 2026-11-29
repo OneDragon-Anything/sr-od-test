@@ -30,6 +30,9 @@ from test.harness.fixture_controller import (
 from sr_od.application.currency_war.kernel.cw_game_state import (
     game_state_of,
 )
+from sr_od.application.currency_war.obs.cw_aura_select_obs import (
+    read_preview_slot_points,
+)
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select import (
     CwScreenAuraSelect,
 )
@@ -86,11 +89,10 @@ def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
     assert list(gs.aura_select_opts.value or []) == ['富翁的梦泡', '闪耀蓝星'], \
         (f'光环名应标准化后写入,实际 '
          f'{gs.aura_select_opts.value!r}')
-    centers = list(gs.aura_select_opts_xy.value or [])
-    assert len(centers) == 2, f'光环卡中心应固定二槽,实际 {centers!r}'
-    preview = dict(gs.aura_select_preview_xy.value or {})
-    assert len(preview.get('front') or []) == 4 and len(preview.get('back') or []) == 6, \
-        f'预览产点应前排 4 + 后排 6 排表,实际 {preview!r}'
+    preview = read_preview_slot_points(test_context, 6)
+    assert preview is not None \
+        and len(preview['front']) == 4 and len(preview['back']) == 6, \
+        f'预览产点应前排 4 + 后排 6 排表(建档直读),实际 {preview!r}'
     # —— 选择落地记账:判效双锚过后按末次抓点槽写 aura_slot(首发
     #    idx 0 = 前排槽 1;与备战帧光标观察同字段同语义)
     assert gs.aura_slot.value == 1, \
@@ -135,7 +137,7 @@ def test_verify_miss_retries_grab_points_then_fails(
         f'判效恒 miss fail 路径不应写 aura_slot,实际 {gs.aura_slot.value!r}'
     assert gs.chosen_aura.value is None, \
         f'判效恒 miss fail 路径不应写 chosen_aura,实际 {gs.chosen_aura.value!r}'
-    preview = dict(gs.aura_select_preview_xy.value or {})
+    preview = read_preview_slot_points(test_context, 6)
     front = preview['front']
     # 每次尝试的首次拖拽起点序列(每次三步链 2 次拖拽,取偶数位)
     grabs = [d[0] for d in ctrl.recorded_drags[::2]]
