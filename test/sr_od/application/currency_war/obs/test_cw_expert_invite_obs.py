@@ -67,5 +67,6 @@ def test_missing_card_area_blanks_whole_points_domain(
                         lambda ctx, name, screen_name=None: None if name == '卡-3' else real(ctx, name, screen_name))
     r = mod.read_expert_invite_frame(test_context, test_context.load_screen(EXPERT_INVITE_SCREEN, '弹窗'))
     assert r.card_points is None and r.areas_missing is True
-    assert len(r.card_bonds) == 4 and r.card_bonds[2] is None
+    assert r.card_bonds == [None, '星核猎手', None, '能量'], \
+        '缺档只影响该卡(羁绊 None、坐标整域 None),其余卡的羁绊解析不被跳过'
     assert r.cash_point == (1563, 272)
