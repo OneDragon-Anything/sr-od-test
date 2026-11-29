@@ -26,9 +26,13 @@ _HAS_GARDEN_FIELD: bool = hasattr(GameState(schema_version=GAME_STATE_SCHEMA_VER
 
 def _set_garden(gs: GameState, garden: dict | None) -> None:
     """写已招名单:横幅线字段 ``gs.chimera_garden`` 已入主干时走它的观察写口;否则用同形替身
-    (判据只读 ``.value``,值形状 = 横幅线 design §2.3)。"""
+    (判据只读 ``.value``,值形状 = 横幅线 design §2.3)。
+
+    ``garden`` 为 None 表示「字段从未写过」(横幅线写端对 None 不写、保持未观察态),
+    这里同样不调 observe——观察写口拒收 None。"""
     if _HAS_GARDEN_FIELD:
-        gs.observe(gs.chimera_garden, garden, sig=_SIG)
+        if garden is not None:
+            gs.observe(gs.chimera_garden, garden, sig=_SIG)
     else:
         gs.chimera_garden = SimpleNamespace(value=garden)  # type: ignore[attr-defined]
 
