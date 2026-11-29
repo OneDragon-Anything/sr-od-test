@@ -2,8 +2,9 @@
 tasks 3.4,design §2.3 op4):
 
 - 剧本 1 = 三步链成功:观察走底层函数(report 落 aura_select_opts 标准名)→
-  preview_xy 排表零参读拖拽源(前排下标 0)→ CwSelectProtagonist 三步链
-  (点卡/拖拽/微距确认)→ 判效双锚过(回备战)→ success;拖拽源坐标断言;
+  按前后台下标寻址拖拽源(首发前排槽 1,坐标由 CwSelectProtagonist 从画面档
+  槽位 area 现读)→ CwSelectProtagonist 三步链(点卡/拖拽/微距确认)→ 判效
+  双锚过(回备战)→ success;拖拽源坐标断言;
 - 剧本 2 = 换抓点重试链:判效恒 miss → 状态词边回动作换抓点(同卡
   换点 → 跨卡下一候选)→ VERIFY_RETRY_MAX 耗尽 fail;拖拽起点序列
   断言(换抓点语义,r6 低-3 申报)。
@@ -104,12 +105,12 @@ def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
     assert gs.chosen_aura.value == '富翁的梦泡', \
         f'选中光环应记左卡标准名,实际 {gs.chosen_aura.value!r}'
     assert gs.chosen_aura.source == 'logic'
-    # —— 拖拽源 = preview_xy 排表前排下标 0 零参读(v1 固定前排第一)
+    # —— 拖拽源 = 画面档前排槽 1 产点(前后台下标寻址,v1 固定前排第一)
     assert len(ctrl.recorded_drags) >= 1, \
         f'三步链应含拖拽,实际 {ctrl.recorded_drags}'
     grab = ctrl.recorded_drags[0][0]
     assert grab == (preview['front'][0][0], preview['front'][0][1]), \
-        (f'拖拽源应 = aura_select_preview_xy 前排槽 1({preview["front"][0]}),'
+        (f'拖拽源应 = 画面档前排槽 1 产点({preview["front"][0]}),'
          f'实际 {grab}')
     # 微距确认拖拽存在(胶囊按钮,静态点击免疫)
     assert len(ctrl.recorded_drags) >= 2, \
