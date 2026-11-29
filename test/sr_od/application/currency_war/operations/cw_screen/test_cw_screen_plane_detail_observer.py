@@ -3,8 +3,9 @@
 锁的设计约定:
 - 认一遍只做一次;给 agent 的结果五个键(节点条、正在看的位面、详情条类型名、首领名、词缀),
   键集和字段说明一致;
-- 敌人词缀走原有的写门:对局状态里还没有词缀时写进去;读到了词缀就登记词缀效果;
-  这一帧一个词缀名都没读出来时不报(不拿空名单去抹掉随机猜出来的那份);
+- 敌人词缀走原有的写门:对局状态里还没有词缀时写进去(纠名后的规范名);读到了词缀就登记词缀效果;
+  这一帧一个词缀名都没读出来时不报(不拿空名单去抹掉随机猜出来的那份),读到了但有纠不回名单的
+  也不报(半截名单会把猜出来的那份顶掉),首领名照常填;
 - 首领名只填对局状态里空着的那一格,那格已经有名字就不动;「正在看第几个位面」要位面卡上的环和
   详情条节点编号两样读出同一个位面才填,只认出一样(或者两样对不上)就不填,回执说明原因;
 - 这一帧没往对局状态里写进东西时,回执说「没写」并带这个画面的原因;
@@ -34,6 +35,7 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
     OFFLINE_FRAME_REASON,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_plane_detail_observer import (
+    AFFIX_NAME_UNLISTED_REASON,
     BOSS_SINGLE_EVIDENCE_REASON,
     NOTHING_NEW_REASON,
     PlaneDetailObserver,
@@ -53,7 +55,8 @@ _NODES_2 = [
 #: 位面 2 上选中首领节点那一帧的读数(手造的读数形状;位面卡上的环和详情条节点编号都读出位面 2)。
 _BOSS_FRAME_2 = PlaneDetailFrameReading(
     viewing_plane=2, detail_plane=2, nodes=_NODES_2, node_type_label='首领节点',
-    boss_icon_name='不死者联盟', affixes=['侵蚀·随从强化', '供不应求'], difficulty_ref=35)
+    boss_icon_name='不死者联盟', affixes=['侵蚀·随从强化', '供不应求'],
+    affixes_canonical=['侵蚀·随从强化', '供不应求'], difficulty_ref=35)
 
 
 def _install(monkeypatch: pytest.MonkeyPatch, test_context: SrTestContext,
@@ -139,10 +142,43 @@ def test_empty_affix_reading_keeps_guessed_list(
 
     assert gs.enemy_affixes.value == ['随机猜的词缀']
     monkeypatch.setattr(omod, 'read_plane_detail_frame',
-                        lambda ctx, screen: PlaneDetailFrameReading(affixes=['供不应求']))
+                        lambda ctx, screen: PlaneDetailFrameReading(
+                            affixes=['供不应求'], affixes_canonical=['供不应求']))
     PlaneDetailObserver().observe(test_context, object(), None)
 
     assert gs.enemy_affixes.value == ['供不应求']
+
+
+def test_unlisted_affix_name_skips_affix_write_but_still_fills_boss(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """词缀读到了名字、但有纠不回名单的:词缀名单和效果账本都不动(半截名单会把猜出来的
+    那份顶掉),首领名照常填;回执按写没写过东西定,给 agent 的词缀是原样名字;
+    什么都没写成的那一帧回执说「没写」并带词缀的原因。"""
+    reading = PlaneDetailFrameReading(
+        viewing_plane=2, detail_plane=2, nodes=_NODES_2, node_type_label='首领节点',
+        boss_icon_name='不死者联盟', affixes=['供不应求', '根本没这个词缀'],
+        affixes_canonical=None, difficulty_ref=35)
+    match, _, registered = _install(monkeypatch, test_context, reading)
+    gs = match.gs
+    gs.write_logic_rand(gs.enemy_affixes, ['随机猜的词缀'], produced_by='test',
+                        evidence='test_guess', sig=ChannelSig(family='logic_action', actor='test'))
+
+    receipt = PlaneDetailObserver().observe(test_context, object(), None)
+
+    assert receipt['written'] is True and receipt['reason'] is None
+    assert gs.enemy_affixes.value == ['随机猜的词缀']
+    assert gs.plane_bosses.value == [None, '不死者联盟', None]
+    assert registered == []
+    assert receipt['extras']['affixes'] == ['供不应求', '根本没这个词缀']
+
+    # 换成首领名也没得填的一帧:什么都没写,回执带词缀纠名失败的原因。
+    monkeypatch.setattr(omod, 'read_plane_detail_frame',
+                        lambda ctx, screen: PlaneDetailFrameReading(
+                            affixes=['根本没这个词缀'], affixes_canonical=None))
+    nothing = PlaneDetailObserver().observe(test_context, object(), None)
+
+    assert nothing['written'] is False
+    assert nothing['reason'] == AFFIX_NAME_UNLISTED_REASON
 
 
 def test_observer_without_match_or_on_historical_image_gives_extras(

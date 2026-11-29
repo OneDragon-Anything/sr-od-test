@@ -46,3 +46,5 @@ def test_plane_intel_view_follows_clicks_and_state_copy() -> None:
     assert [n['type'] for n in reading.nodes] == list(seq)
     assert (reading.node_type_label, reading.boss_icon_name) == ('首领节点', bosses[1] or None)
     assert reading.affixes == list(gs.enemy_affixes.value)
+    # 模拟里状态容器那份就是真值,原样当规范名(op 侧随采吃规范名字段)
+    assert reading.affixes_canonical == list(gs.enemy_affixes.value)

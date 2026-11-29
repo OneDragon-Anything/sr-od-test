@@ -1,7 +1,9 @@
 """简报画面 op 的观察节点测试(镜像 cw_screen_briefing.py)。
 
 锁的设计约定:观察节点调底层函数一次,读数和写状态都在它里面;点词缀采效果排在读数之后,
-点哪里取自读数里的位置;首领名对不上名单时这一轮失败,一下都不点、一个字不写。
+点哪里取自读数里的位置、采集名用纠名后的规范名;首领名对不上名单时这一轮失败,一下都不点、
+一个字不写;词缀名有纠不回名单的时,效果点采先照跑(采集名用原样名字,新词缀靠它进名单)、
+然后这一轮失败交回重读。
 
 演法 = 直调 observe 节点:画面门打桩放行,底层函数换成记录桩,点词缀采效果换成记录桩。
 """
@@ -28,7 +30,9 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_briefing_obse
     BriefingObservation,
 )
 
-_AFFIXES = [('忽快忽慢', Point(521, 982)), ('灼热轰炸', Point(755, 982))]
+#: 原样名是文字识别读错的形态(繁体「強」/近义「柔软」),规范名是纠回来的那一份。
+_AFFIXES = [('随从強化', Point(787, 979)), ('柔软无力', Point(953, 980))]
+_AFFIXES_CANONICAL = ['随从强化', '软弱无力']
 
 
 @pytest.fixture
@@ -47,19 +51,21 @@ def op_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> Simp
 
 def _install_bottom(monkeypatch: pytest.MonkeyPatch, env: SimpleNamespace,
                     **overrides) -> None:
-    """把底层函数换成记录桩:记一笔「读」,交回一份读数(首领名对不对得上名单由 ``overrides`` 定)。"""
-    values = {'affixes_pos': list(_AFFIXES), 'bosses': ['火花网络传媒'],
+    """把底层函数换成记录桩:记一笔「读」,交回一份读数(首领名/词缀名对不对得上名单由 ``overrides`` 定)。"""
+    values = {'affixes_pos': list(_AFFIXES), 'affixes_canonical': list(_AFFIXES_CANONICAL),
+              'bosses': ['火花网络传媒'],
               'bosses_canonical': ['火花网络传媒'], 'enemy_difficulty': 51}
     values.update(overrides)
     reading = BriefingFrameReading(**values)
-    failed = bool(reading.bosses) and reading.bosses_canonical is None
+    failed = ((bool(reading.bosses) and reading.bosses_canonical is None)
+              or (bool(reading.affixes_pos) and reading.affixes_canonical is None))
 
     def fake(ctx, screen, *, session):
         env.calls.append(('读', session))
         return BriefingObservation(
             reading=reading,
             briefing=None if failed else CwScreenBriefingObs(
-                on_screen=True, enemy_affixes=[n for n, _ in reading.affixes_pos]))
+                on_screen=True, enemy_affixes=list(reading.affixes_canonical or [])))
 
     monkeypatch.setattr(op_mod, 'observe_briefing_screen', fake)
 
@@ -67,7 +73,7 @@ def _install_bottom(monkeypatch: pytest.MonkeyPatch, env: SimpleNamespace,
 def test_observe_reads_then_collects_affix_effects(op_env: SimpleNamespace,
                                                    test_context: SrTestContext,
                                                    monkeypatch: pytest.MonkeyPatch) -> None:
-    """先读、后点词缀采效果;点的位置就是读数里的位置。"""
+    """先读、后点词缀采效果;点的是纠名后的规范名,位置就是读数里的位置。"""
     _install_bottom(monkeypatch, op_env)
     op = CwScreenBriefing(test_context)
 
@@ -75,7 +81,7 @@ def test_observe_reads_then_collects_affix_effects(op_env: SimpleNamespace,
         assert op.observe().is_success
 
     assert [name for name, _ in op_env.calls] == ['读', '采效果']
-    assert op_env.calls[1][1] == dict(_AFFIXES)
+    assert op_env.calls[1][1] == dict(zip(_AFFIXES_CANONICAL, (p for _, p in _AFFIXES), strict=True))
 
 
 def test_observe_unlisted_boss_fails_before_clicking(op_env: SimpleNamespace,
@@ -90,3 +96,19 @@ def test_observe_unlisted_boss_fails_before_clicking(op_env: SimpleNamespace,
 
     assert not result.is_success
     assert [name for name, _ in op_env.calls] == ['读']
+
+
+def test_observe_unlisted_affix_collects_with_raw_names_then_fails(
+        op_env: SimpleNamespace, test_context: SrTestContext,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """词缀有纠不回名单的:效果点采先照跑,采集名用原样名字(新词缀靠它进名单文件),
+    然后这一轮失败交回重读。"""
+    _install_bottom(monkeypatch, op_env, affixes_canonical=None)
+    op = CwScreenBriefing(test_context)
+
+    with fast_sleep(op):
+        result = op.observe()
+
+    assert not result.is_success
+    assert [name for name, _ in op_env.calls] == ['读', '采效果']
+    assert op_env.calls[1][1] == dict(_AFFIXES)

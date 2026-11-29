@@ -3,10 +3,11 @@
 锁的设计约定:
 
 - ``observe_briefing_screen``:认一遍只做一次;写进状态容器的三样读数、登记进效果账本的词缀,
-  都取自这一次的读数;
-- 读到首领名、但对不上名单:状态一步不写(状态容器、效果账本都不碰),交回失败;
+  都取自这一次的读数;词缀和给 agent 的结果都写纠名后的规范名;
+- 读到首领名、但对不上名单,或词缀读到了名字、但有纠不回名单的:状态一步不写
+  (状态容器、效果账本都不碰),交回失败;
 - 观察器调它一次,给 agent 的结果取自同一份读数;对不上名单的那一帧回执「没写」并带原因,
-  读数照样给;没有对局上下文时不写,回执原因写明,读数照样有;
+  读数照样给(纠不回的词缀给原样名字);没有对局上下文时不写,回执原因写明,读数照样有;
 - 传图片路径读的历史图:挂着对局上下文也不写(状态容器、效果账本都不碰),回执原因写明,读数照样有。
 
 读法全部打桩(读法自己的用例在 ``obs/test_cw_briefing_obs.py``),这里只锁编排和写入。
@@ -26,6 +27,7 @@ from sr_od.application.currency_war.operations.cw_screen import (
     cw_screen_briefing_observer as bmod,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_briefing_observer import (
+    AFFIX_NAME_UNLISTED_REASON,
     BOSS_NAME_UNLISTED_REASON,
     BriefingObserver,
     briefing_extras_of,
@@ -36,14 +38,18 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
 )
 from sr_od.context.frame_source import offline_frame
 
-_AFFIXES = [('忽快忽慢', Point(521, 982)), ('灼热轰炸', Point(755, 982))]
+_AFFIXES = [('忽快忽慢', Point(521, 982)), ('灼热轟炸', Point(755, 982))]
+#: 原样名里「灼热轟炸」是文字识别读错的形态,规范名是纠回来的那一份——
+#: 状态容器、效果账本、给 agent 的结果都吃纠后名。
+_AFFIXES_CANONICAL = ['忽快忽慢', '灼热轰炸']
 #: 名单里没有的首领名(归档帧「词缀红底徽章-侵蚀」上读到过)。
 _UNLISTED_BOSS = '赤月狩猎集团'
 
 
 def _reading(**overrides) -> BriefingFrameReading:
     """一份简报读数(三个首领里只留一个,够用);``overrides`` 换掉其中几项。"""
-    values = {'affixes_pos': list(_AFFIXES), 'bosses': ['火花网络传媒'],
+    values = {'affixes_pos': list(_AFFIXES), 'affixes_canonical': list(_AFFIXES_CANONICAL),
+              'bosses': ['火花网络传媒'],
               'bosses_canonical': ['火花网络传媒'], 'enemy_difficulty': 51,
               'oddity_partner_name': '姬奇貓'}
     values.update(overrides)
@@ -100,7 +106,29 @@ def test_unlisted_boss_name_writes_nothing(test_context: SrTestContext,
     assert match.registered == []
     assert receipt['written'] is False and receipt['reason'] == BOSS_NAME_UNLISTED_REASON
     assert receipt['extras']['bosses'] == [_UNLISTED_BOSS]
-    assert receipt['extras']['affixes'] == ['忽快忽慢', '灼热轰炸']
+    assert receipt['extras']['affixes'] == _AFFIXES_CANONICAL
+
+
+def test_unlisted_affix_name_writes_nothing(test_context: SrTestContext,
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    """词缀读到了名字、但有纠不回名单的:状态容器和效果账本一步不写;观察器的回执
+    「没写」并带原因;读到的东西照样给 agent,词缀给的是原样名字。"""
+    match = _match(test_context, monkeypatch)
+    raw = [('忽快忽慢', Point(521, 982)), ('根本没这个词缀', Point(755, 982))]
+    monkeypatch.setattr(bmod, 'read_briefing_frame',
+                        lambda ctx, screen: _reading(affixes_pos=raw, affixes_canonical=None))
+    before = (match.gs.enemy_affixes.value, match.gs.plane_bosses.value,
+              match.gs.enemy_difficulty.value)
+
+    obs = bmod.observe_briefing_screen(test_context, object(), session=match.session)
+    receipt = BriefingObserver().observe(test_context, object(), None)
+
+    assert obs.affix_name_unlisted is True and obs.briefing is None
+    assert (match.gs.enemy_affixes.value, match.gs.plane_bosses.value,
+            match.gs.enemy_difficulty.value) == before
+    assert match.registered == []
+    assert receipt['written'] is False and receipt['reason'] == AFFIX_NAME_UNLISTED_REASON
+    assert receipt['extras']['affixes'] == ['忽快忽慢', '根本没这个词缀']
 
 
 def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext,

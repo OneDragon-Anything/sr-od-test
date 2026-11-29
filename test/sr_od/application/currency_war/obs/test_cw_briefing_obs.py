@@ -17,6 +17,9 @@
 词缀名前面的图标字符要去掉:文字识别把词缀左边的图标认成符号或数字粘在名字前面
 (「1忽快忽慢」「￥灼热轰炸」),带数字的还会被筛整条丢掉。期望写游戏里的真名,逐字比——
 名字干不干净是读法自己的约定,不靠相似度放宽。
+
+词缀名纠名(``clean_affix_names_by_lcs`` 两段:精确 / LCS 相似)与 boss 名归一同一套门:
+读错字的样本归回名单里的原名,名单外、近分歧义的整批判失败。
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ import pytest
 
 from one_dragon.utils.str_utils import find_by_lcs
 from sr_od.application.currency_war.obs.cw_briefing_obs import (
+    clean_affix_names_by_lcs,
     clean_boss_names_by_lcs,
     is_disabled_affix_box,
     read_affixes_with_pos,
@@ -81,6 +85,7 @@ def test_briefing_frame_reading_and_extras_from_archive(test_context: SrTestCont
     extras = briefing_extras_of(reading)
 
     assert [n for n, _ in reading.affixes_pos] == ['第二位面强化', '额外打击']
+    assert reading.affixes_canonical == ['第二位面强化', '额外打击']
     assert len(reading.bosses) == 3
     assert all(find_by_lcs(truth, read, percent=0.8) for truth, read in
                zip(['金筹博弈资本', '冷锋兵器工业', '增熵能源集团'], reading.bosses, strict=True))
@@ -97,6 +102,24 @@ def test_unlisted_name_sharing_two_chars_is_not_forced_onto_a_listed_one() -> No
     不能因此被归到它头上;名单里的名字读错一个字,照常归回原名。"""
     assert clean_boss_names_by_lcs(['金筹博弈资本', '冷锋兵器工业']) is None
     assert clean_boss_names_by_lcs(['冷锋兵口工业', '增熵能源集团']) == ['冷锋兵器工业', '增熵能源集团']
+
+
+def test_clean_affix_names_exact_and_real_misreads() -> None:
+    """词缀读数纠名:名单里的名字(含「侵蚀·」带点全名)①段精确透传;实机读错样本
+    (繁体「強」/形近「仕」/近义「柔软」)②段归回名单里的原名;顺序原样保留。"""
+    assert clean_affix_names_by_lcs(
+        ['随从强化', '侵蚀·随从强化', '供不应求']) == ['随从强化', '侵蚀·随从强化', '供不应求']
+    assert clean_affix_names_by_lcs(
+        ['随从強化', '第一位面强仕', '柔软无力']) == ['随从强化', '第一位面强化', '软弱无力']
+
+
+def test_clean_affix_names_rejects_unlisted_and_ambiguous() -> None:
+    """纠名失败语义:名单外的名字(「熄火」是几个「之熄火」词缀的公共尾截,
+    「根本没这个词缀」名单外)两段皆不中 → 整批失败;「高费审美」读坏成与
+    「低费审美」同分(「中费审美」两边都 0.75)时近分歧义,同判失败,禁取最高分。"""
+    assert clean_affix_names_by_lcs(['供不应求', '熄火']) is None
+    assert clean_affix_names_by_lcs(['根本没这个词缀']) is None
+    assert clean_affix_names_by_lcs(['中费审美']) is None
 
 
 def test_disabled_affix_box_overlap_semantics() -> None:

@@ -124,6 +124,8 @@ def test_read_plane_detail_frame_on_corpus_frames(
     assert reading.nodes is not None and reading.nodes[-1]['type'] == 'boss'
     if affixes is not None:
         assert reading.affixes == affixes
+        # 读得一字不差的帧:纠名走①段精确命中,规范名和原样名一致
+        assert reading.affixes_canonical == affixes
     else:
         assert '标准博弈' not in reading.affixes
 
