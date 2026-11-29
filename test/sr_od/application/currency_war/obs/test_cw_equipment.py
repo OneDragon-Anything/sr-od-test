@@ -35,8 +35,12 @@
 - 两套网格是写死的常量：下移网格的每一格 = 原位网格同一格往下 24 像素。表里写错一个数，带标签的样本上会把一行读两遍、
   漏掉末行（每格的裁片只有 56 像素半宽，够不着错位的那一格）。
 - 同一张图、同一份模板只识别一次；换了图、或者换了模板的内容，要重新识别。
-- 图标右下角带白色面具角标的格子是阿哈装备（``owned_bar_aha_bond``）：先盖掉角标再认名字，名字的分数不被角标压低；
-  只有这一格带阿哈标记，其余样本的格子都不带。
+- 图标右下角带白色角标的格子：先盖掉角标再认名字，名字的分数不被角标压低；认出的是哪个角标逐格报出来（``_BAR_BADGE_EXPECT``）。
+  角标按样子记名：阿哈装备的白色笑脸面具报「欢愉」，白色方块报「星核猎手」，领航旗帜上的报「三瓣形」。
+- 模板库里没有的装备认不出名字，但认出角标的格子照样报出来（``owned_bar_unnamed_badge`` 最下面那件，名字是 ``EQUIP_UNKNOWN``、
+  格心是网格给的格心）——不报的话这一格当成空的，它后面的格子都读不到。
+- 靠角标才知道有东西的格子，盖掉角标后碰上的名字要领先第二名才算认出来（``owned_bar_unnamed_shield`` 最下面那件：
+  领先不到 0.07 的「光能盾牌」不认，报 ``EQUIP_UNKNOWN``）。
 
 模板从主仓 ``assets/template/cw_equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
@@ -292,11 +296,32 @@ _BAR_EXPECT: dict[str, tuple[object, tuple[tuple[str, int, int], ...]]] = {
     'owned_bar_aha_bond': (ce._EQUIP_GRID_NORMAL, (
         ('幸运星', 1845, 248), ('折叠小刀', 1845, 325), ('折叠小刀', 1845, 402), ('和平手枪', 1845, 478),
         ('以太钻头', 1846, 555))),
+    # 最下面那件是领航旗帜（列车改件，金色框，右下角白色三瓣形角标）。
+    'owned_bar_rail_badge': (ce._EQUIP_GRID_NORMAL, (
+        ('和平手枪', 1845, 248), ('光能电池', 1845, 325), ('生命之花', 1845, 402), ('折叠小刀', 1845, 478),
+        ('领航旗帜', 1845, 555))),
+    # 最下面那件模板库里没有（亮青色框，右下角白色月牙加三个小方块的角标）：只报得出「有东西」和角标，格心是网格给的。
+    'owned_bar_unnamed_badge': (ce._EQUIP_GRID_NORMAL, (
+        ('生命之花', 1845, 248), ('量产型装甲', 1845, 325), ('轮滑鞋', 1845, 402), ('斩首行动', 1845, 478),
+        (ce.EQUIP_UNKNOWN, 1843, 547))),
+    # 最下面那件也模板库里没有（画着蓝色小鸟的盾牌，带月牙角标）：盖掉角标以后它会碰上「光能盾牌」、分数 0.65 刚过占用线，
+    # 但只比第二名高 0.06——名字要领先第二名才认，所以报 EQUIP_UNKNOWN，不报光能盾牌。上一格虫洞掘进钻头带星核猎手角标。
+    'owned_bar_unnamed_shield': (ce._EQUIP_GRID_NORMAL, (
+        ('生命之花', 1845, 248), ('轮滑鞋', 1845, 325), ('光能电池', 1846, 401), ('虫洞掘进钻头', 1845, 478),
+        (ce.EQUIP_UNKNOWN, 1843, 547))),
+}
+
+#: 样本 → {装备名: 图标右下角认出的角标}；没列出的样本里所有格子都没认出角标。键是装备名，认不出名字的是 ``EQUIP_UNKNOWN``。
+_BAR_BADGE_EXPECT: dict[str, dict[str, str]] = {
+    'owned_bar_aha_bond': {'以太钻头': '欢愉'},
+    'owned_bar_rail_badge': {'领航旗帜': '三瓣形'},
+    'owned_bar_unnamed_badge': {'斩首行动': '星核猎手', ce.EQUIP_UNKNOWN: '月牙'},
+    'owned_bar_unnamed_shield': {'虫洞掘进钻头': '星核猎手', ce.EQUIP_UNKNOWN: '月牙'},
 }
 
 
 def _items_of(hits: list) -> list[tuple[str, int, int]]:
-    return sorted((name, cx, cy) for name, (cx, cy), _score, _aha in hits)
+    return sorted((name, cx, cy) for name, (cx, cy), _score, _badge in hits)
 
 
 def _same_items(got: list[tuple[str, int, int]], expect: tuple[tuple[str, int, int], ...]) -> bool:
@@ -315,8 +340,9 @@ def test_owned_bar_follows_tracking_label(test_context: SrTestContext, equip_tem
     grid, expect = _BAR_EXPECT[name]
     hits = ce.read_equips_cached(test_context, img, equip_templates)
     assert ce.equip_grid_of(test_context, img) is grid
-    assert _same_items(_items_of(hits), expect)
-    assert [name_ for name_, _pos, _score, aha in hits if aha] == (['以太钻头'] if name == 'owned_bar_aha_bond' else []), name
+    assert _same_items(_items_of(hits), expect), name
+    assert sorted((name_, badge) for name_, _pos, _score, badge in hits if badge) \
+        == sorted(_BAR_BADGE_EXPECT.get(name, {}).items()), name
     if name == 'owned_bar_aha_bond':
         # 角标盖掉以后名字的分数不被压低:带着角标认只有 66,贴着占用线 62。
         assert {h[0]: h[2] for h in hits}['以太钻头'] >= 85
