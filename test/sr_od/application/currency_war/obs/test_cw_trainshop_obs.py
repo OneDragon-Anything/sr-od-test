@@ -15,9 +15,9 @@ sr-od-test/screens/货币战争-备战-开拓商店/panel_*_r13、panel_slots_{d
   解锁点击点 (1045,281)、帕姆块缺席 → None;
 - 列车改件分型(图标族 TM,2026-11-28 3-6 备战两帧
   panel_slots_{f,g}_trainmod):槽 2 改件卡 item_type=train_mod
-  (领航旗帜 / 注册表外超载能源模块同样分对),名行 OCR 照常读名标价;
-  分型判据 = 图标族任一模板命中(家族 = 模板目录全集,负样本 = 全
-  槽带帧非改件槽零误报)。
+  (领航旗帜 / 超载能源模块),名行 OCR 照常读名标价;
+  分型判据 = 图标族任一模板命中(家族 = 注册表里类别是列车改件的装备,图取装备
+  图标库;负样本 = 全槽带帧非改件槽零误报)。
 
 真帧测试走 test_context 真实 OCR + SIFT 立绘库(conftest 磁盘 memo 温缓存);
 逐帧执行、断言共享(慢计算只算一次)。
@@ -230,9 +230,9 @@ def test_train_mod_icon_matcher(test_context: SrTestContext) -> None:
     )
 
     templates = _get_train_mod_templates()
-    assert templates, '列车改件模板族目录缺失/为空(分型会静默关闭)'
+    assert templates, '装备图标库里取不到列车改件的图(分型会静默关闭)'
 
-    # 真值:两帧槽 2(领航旗帜 / 超载能源模块,后者为注册表外成员)
+    # 真值:两帧槽 2(领航旗帜 / 超载能源模块)
     for frame_name in ('panel_slots_f_trainmod', 'panel_slots_g_trainmod'):
         frame = test_context.load_screen(_SCREEN, frame_name)
         rect = _area_rect(test_context, '商品卡-2', _SCREEN)
@@ -257,7 +257,7 @@ def test_train_mod_icon_matcher(test_context: SrTestContext) -> None:
 def test_trainmod_slots_frames_truth(test_context: SrTestContext) -> None:
     """列车改件卡帧真值(两帧,2026-11-28 3-6 备战实拍):mode=slots +
     槽 2 列车改件卡分型 item_type=train_mod(图标族 TM,不按名字清单——
-    槽 2 = 注册表内领航旗帜,后帧同槽换注册表外超载能源模块同样分对)+
+    槽 2 = 领航旗帜,后帧同槽换成超载能源模块同样分对)+
     名行 OCR 读名标价;余额 148→48 = 两帧之间买走旗帜(100 一笔)的对账
     实录;槽 3/4 属性卡与刷新钮维持 other。"""
     expected = {
