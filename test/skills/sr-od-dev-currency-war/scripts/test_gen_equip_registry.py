@@ -84,3 +84,42 @@ def test_aliases_come_from_the_alias_table_by_equipment_name() -> None:
     filled = {e['name']: e['aliases'] for e in gen.with_aliases(
         [{'name': '管理员手⬛？！'}, {'name': '欢愉卡带'}])}
     assert filled == {'管理员手⬛？！': ('管理员手套',), '欢愉卡带': ()}
+
+
+def test_template_follows_shared_icon_and_alias() -> None:
+    """模板:官方数据里图标地址相同的几条共用一张图,都写类别不带角标那一条的自带模板名(有别名用别名);
+    没有图标地址的条目用自己的名字。图标核对按模板查:共用的那条不算缺图,模板指到的文件不存在才算。"""
+    gen = _load_gen_module()
+    filled = {e['name']: e['template'] for e in gen.with_templates([
+        {'name': '管理员手⬛？！', 'category': '骇客改件', 'icon': 'u2', 'aliases': ('管理员手套',)},
+        {'name': '随便骰子', 'category': '进阶装备', 'icon': 'u1', 'aliases': ()},
+        {'name': '随便骰子·特权', 'category': '特权装备', 'icon': 'u1', 'aliases': ()},
+        {'name': '精密拆装扳手', 'category': '简易装备', 'aliases': ()},
+    ])}
+    assert filled == {'管理员手⬛？！': '管理员手套', '随便骰子': '随便骰子',
+                      '随便骰子·特权': '随便骰子', '精密拆装扳手': '精密拆装扳手'}
+
+
+def test_shared_icon_group_without_exactly_one_badgeless_entry_is_rejected() -> None:
+    """图标地址相同、却分不出谁是底(两条都不带角标)→ 报错:认画面时分不出这两条,不能写进注册表。"""
+    gen = _load_gen_module()
+    entries = [{'name': '甲', 'category': '进阶装备', 'icon': 'u1', 'aliases': ()},
+               {'name': '乙', 'category': '进阶装备', 'icon': 'u1', 'aliases': ()}]
+    try:
+        gen.with_templates(entries)
+    except ValueError as err:
+        assert '甲' in str(err) and '乙' in str(err)
+    else:
+        raise AssertionError('两条都不带角标却共用一张图,生成器应当报错')
+
+
+def test_icon_report_goes_by_template(tmp_path) -> None:
+    gen = _load_gen_module()
+    gen.ICON_DIR = tmp_path
+    (tmp_path / '随便骰子.png').write_bytes(b'png')
+    (tmp_path / '没人用.png').write_bytes(b'png')
+    shared = [{'name': '随便骰子', 'template': '随便骰子', 'aliases': ()},
+              {'name': '随便骰子·特权', 'template': '随便骰子', 'aliases': ()}]
+    assert gen.icon_report(shared) == (['没人用'], [])
+    assert gen.icon_report([{'name': '没有图的装备', 'template': '没有这张图', 'aliases': ()}]) == (
+        ['没人用', '随便骰子'], ['没有图的装备'])
