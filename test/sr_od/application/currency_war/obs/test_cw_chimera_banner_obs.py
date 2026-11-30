@@ -10,9 +10,12 @@
 - **星级 = 星带峰计数**:2 星连块靠 NMS 分峰(x 相距 11px 的两峰都保留);
   空位格干扰峰不出峰;
 - **能量两源不仲裁**:N/M 失读帧 energy=None 但 bar 照报;
-- **合成函数 = 唯一判定点**:cv None → None;present=False 时 slots/energy/bar
-  恒 None;store 开帧合成函数照常返回字典(键省略是调用路径的事,见
+- **合成函数 = 唯一判定点**:cv None → None;present=False 时 slots/energy/bar/
+  overflow 恒 None;store 开帧合成函数照常返回字典(键省略是调用路径的事,见
   ``_SHOP_OPEN_OMIT_KEYS`` 断言);
+- **两排 8 格满羁绊形态**:capacity=8、slots 长 8、右缘溢出泡 overflow=True、
+  星级走金色簇宽口径(帧 = 两排归档帧 2 张);单排 4 格形态回归红线 =
+  在场 6 帧与不在场帧族全过;
 - **端到端 = 归档帧整份字典**(阈值只在入仓帧上标,标定出处 = 各常量注释)。
 
 真帧用例读链全真(模板匹配 / 文字识别都不打桩),按历史图跑(不睡、不截图、
@@ -123,8 +126,8 @@ def _run_cv(ctx: SrTestContext, name: str) -> dict | None:
 
 #: 单帧只跑一次文字半。
 @cache
-def _run_text(ctx: SrTestContext, name: str) -> dict | None:
-    return read_chimera_energy_text(ctx, _load_frame(name))
+def _run_text(ctx: SrTestContext, name: str, two_row: bool = False) -> dict | None:
+    return read_chimera_energy_text(ctx, _load_frame(name), two_row=two_row)
 
 
 # ===== 纯函数单测 =====
@@ -140,7 +143,7 @@ class TestMergeChimeraGarden:
         r = merge_chimera_garden(
             {'board_ok': True, 'slot_evidence_n': 0, 'slots': None, 'bar': None}, None)
         assert r == {'present': False, 'layout': 'known', 'capacity': 4,
-                     'slots': None, 'energy': None, 'bar': None}
+                     'slots': None, 'energy': None, 'bar': None, 'overflow': None}
 
     def test_partial_evidence_with_text_is_present(self) -> None:
         cv = {'board_ok': True, 'slot_evidence_n': 2,
@@ -155,7 +158,17 @@ class TestMergeChimeraGarden:
             {'board_ok': False, 'slot_evidence_n': 4, 'slots': None, 'bar': None},
             {'n': 1, 'm': 3})
         assert r == {'present': False, 'layout': 'known', 'capacity': 4,
-                     'slots': None, 'energy': None, 'bar': None}
+                     'slots': None, 'energy': None, 'bar': None, 'overflow': None}
+
+    def test_two_row_capacity_and_overflow_come_from_cv(self) -> None:
+        # 两排形态:capacity/overflow 如实透传 cv(合成函数唯一判定点)
+        cv = {'board_ok': True, 'two_row': True, 'slot_evidence_n': 8,
+              'slots': [{'slot': i, 'occupied': True} for i in range(1, 9)],
+              'overflow': True, 'bar': {'segments': 1, 'lit': 0}}
+        r = merge_chimera_garden(cv, {'n': 0, 'm': 1})
+        assert r == {'present': True, 'layout': 'known', 'capacity': 8,
+                     'slots': cv['slots'], 'energy': {'n': 0, 'm': 1},
+                     'bar': {'segments': 1, 'lit': 0}, 'overflow': True}
 
 
 class TestParseEnergyTexts:
@@ -260,3 +273,41 @@ class TestE2EOnArchivedFrames:
             assert garden['present'] is False, name
             assert garden['slots'] is None and garden['energy'] is None \
                 and garden['bar'] is None, name
+
+
+# ===== 端到端(两排 8 格满羁绊形态)=====
+
+#: 两排形态归档帧:10 档满羁绊,横幅变高、2×4 两排 8 格全满。
+#: 真值 = 8 只全 3 星,第 1 格(努努斯淡粉渲染变体)星不显示 → star=None;
+#: 第 9+ 只溢出,右缘「⋯」泡在场 → overflow=True。
+TWO_ROW_FRAMES: tuple[str, ...] = ('奇兽花园横幅-后台9格满编', '奇兽花园横幅-满羁绊两排8格')
+
+
+class TestE2ETwoRowFrames:
+    """满羁绊两排形态:capacity=8 + 8 槽全已招 + 溢出泡;能量条读新区域。"""
+
+    def test_two_row_full_capacity(self, test_context: SrTestContext) -> None:
+        for name in TWO_ROW_FRAMES:
+            cv = _run_cv(test_context, name)
+            assert cv is not None, name
+            assert cv['board_ok'] is True and cv['two_row'] is True, name
+            text = _run_text(test_context, name, two_row=True)
+            garden = merge_chimera_garden(cv, text)
+            assert garden is not None and garden['present'] is True, name
+            assert garden['layout'] == 'known' and garden['capacity'] == 8, name
+            assert garden['overflow'] is True, name
+            slots = garden['slots']
+            assert slots is not None and len(slots) == 8, name
+            for i, s in enumerate(slots, start=1):
+                assert s['slot'] == i and s['occupied'] is True, (name, i)
+                assert s['name'] is None, (name, i)   # 两排渲染变体,名字路不生效
+                assert (s['star'] is None if i == 1 else s['star'] == 3), (name, i)
+
+    def test_two_row_energy_and_bar(self, test_context: SrTestContext) -> None:
+        # 样本帧实况:10 档能量 0/1(条 1 段全暗);两排 N/M 带与条读两排区域
+        cv = _run_cv(test_context, '奇兽花园横幅-满羁绊两排8格')
+        text = _run_text(test_context, '奇兽花园横幅-满羁绊两排8格', two_row=True)
+        garden = merge_chimera_garden(cv, text)
+        assert garden is not None
+        assert garden['energy'] == {'n': 0, 'm': 1}
+        assert garden['bar'] == {'segments': 1, 'lit': 0}
