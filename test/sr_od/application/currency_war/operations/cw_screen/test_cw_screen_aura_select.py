@@ -41,12 +41,13 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select i
 _AURA: str = '货币战争-主角光环选择'
 #: 光环屏归档帧(左=富翁的梦泡,右=闪耀蓝星;预览卡前排 4 后排 6)。
 _F_AURA: tuple[str, str] = (_AURA, 'default')
-#: 备战帧(判效双锚的目标帧)。
+#: 备战帧(判效的落点:普通 / 满级——等级满 10 级,左下显示「满级」)。
 _F_PREP: tuple[str, str] = ('货币战争-备战', 'deployed_2star')
+_F_PREP_MAX_LEVEL: tuple[str, str] = ('货币战争-备战', '奇兽花园横幅-后台9格满编')
 
 
-def _require_frames(test_context: SrTestContext) -> None:
-    for screen_name, state in (_F_AURA, _F_PREP):
+def _require_frames(test_context: SrTestContext, *frames: tuple[str, str]) -> None:
+    for screen_name, state in (frames or (_F_AURA, _F_PREP)):
         if not test_context.has_screen(screen_name, state):
             pytest.skip(f'存档截图缺失:screens/{screen_name}/{state}.webp')
 
@@ -67,11 +68,14 @@ def _run_op(test_context: SrTestContext, op: CwScreenAuraSelect):
         reset_running_state(test_context, op)
 
 
+@pytest.mark.parametrize('prep_frame', [_F_PREP, _F_PREP_MAX_LEVEL],
+                         ids=['普通备战帧', '满级备战帧'])
 def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        prep_frame: tuple[str, str]) -> None:
     """剧本 1 三步链成功:标准化 report → idx 0 拖拽源 → 三步链 →
-    判效双锚过交回。"""
-    _require_frames(test_context)
+    判效过(落点是备战画面,框架画面判定)交回。"""
+    _require_frames(test_context, _F_AURA, prep_frame)
     _attach_gs(test_context, monkeypatch)
     ctrl = CwFixtureController(test_context)
     monkeypatch.setattr(test_context, 'controller', ctrl)
@@ -79,7 +83,7 @@ def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
         # 光环屏帧:CwSelectProtagonist 点卡(卡-左光环 area 内)推进到备战帧
         {'frame': _F_AURA,
          'exit': ('on_click_in', _AURA, '卡-左光环')},
-        {'frame': _F_PREP},
+        {'frame': prep_frame},
     ])
     op = CwScreenAuraSelect(test_context)
     result = _run_op(test_context, op)

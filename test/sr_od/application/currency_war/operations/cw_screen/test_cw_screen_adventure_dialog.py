@@ -48,8 +48,9 @@ _F_DIALOG: tuple[str, str] = (_ADV, 'default')
 _F_CARD: tuple[str, str] = (_ADV, '选择卡')
 #: 选择卡确认态(选中卡展开,卡上确认钮在场)。
 _F_CARD_CONFIRM: tuple[str, str] = (_ADV, '选择卡确认')
-#: 备战帧(分诊备战出口)。
+#: 备战帧(分诊备战出口:普通 / 满级——等级满 10 级,左下显示「满级」)。
 _F_PREP: tuple[str, str] = ('货币战争-备战', 'deployed_2star')
+_F_PREP_MAX_LEVEL: tuple[str, str] = ('货币战争-备战', '奇兽花园横幅-后台9格满编')
 #: 茶歇分支帧(分诊茶歇出口;标题「享用茶歇」)。
 _F_TEA: tuple[str, str] = ('货币战争-幕后茶歇', '分支选项')
 #: 位面过渡帧(四出口全 miss 的过渡帧形态;现役存档 state 名)。
@@ -84,18 +85,21 @@ def _run_op(test_context: SrTestContext, op: CwScreenAdventureDialog):
         reset_running_state(test_context, op)
 
 
+@pytest.mark.parametrize('prep_frame', [_F_PREP, _F_PREP_MAX_LEVEL],
+                         ids=['普通备战帧', '满级备战帧'])
 def test_dialog_advance_then_triage_prep_exit(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        prep_frame: tuple[str, str]) -> None:
     """剧本 1 推进 → 备战出口:partner_name report 写入 + 箭头推进 +
-    备战标志命中交回。"""
-    _require_frames(test_context, _F_DIALOG, _F_PREP)
+    回到备战画面(框架画面判定)交回。"""
+    _require_frames(test_context, _F_DIALOG, prep_frame)
     _attach_gs(test_context, monkeypatch)
     ctrl = CwFixtureController(test_context)
     monkeypatch.setattr(test_context, 'controller', ctrl)
     ctrl.set_phases([
         {'frame': _F_DIALOG,
          'exit': ('on_click_in', _ADV, '标识-对话箭头')},
-        {'frame': _F_PREP},
+        {'frame': prep_frame},
     ])
     op = CwScreenAdventureDialog(test_context)
     result = _run_op(test_context, op)
