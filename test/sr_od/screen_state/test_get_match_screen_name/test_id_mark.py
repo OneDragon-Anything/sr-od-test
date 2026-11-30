@@ -97,6 +97,14 @@ _HOST_COVERED_STATES: set[tuple[str, str]] = {
     # 帧留宿主目录。机制先例 = 上方历战余响编队态条目)。碰撞半边照跑。
     ('货币战争-茶歇对话', '选择卡'),
     ('货币战争-茶歇对话', '选择卡确认'),
+    # 备战的三张遮蔽态帧:「标识-前台区域」被浮层盖住属画面事实——聘用书选择弹窗
+    # (bench_hire_letter_slot7_dialog)、星徽秘典弹窗(bench_star_tome_slot6_selected)、
+    # 开拓商店面板(owned_bar_rail_badge);购买经验、后台区域两个标志照常在场。
+    # 帧归备战目录正确,真屏判定由浮层画面自己的标志负责(双命中豁免见 _ALLOWED_DUAL_HIT 同帧条目)。
+    # 满级帧(购买经验钮变成「满级」)不在此列:那是锚本身要跟着改的事,留红当信号。
+    ('货币战争-备战', 'bench_hire_letter_slot7_dialog'),
+    ('货币战争-备战', 'bench_star_tome_slot6_selected'),
+    ('货币战争-备战', 'owned_bar_rail_badge'),
 }
 
 # 已知合法双命中(fixture 帧上父屏 id_mark 全可见):小型侧边 overlay 不遮父屏
@@ -162,6 +170,12 @@ _ALLOWED_DUAL_HIT: dict[tuple[str, str], set[str]] = {
     # 事实(这正是主循环身份分发须模态集优先的原因);运行时消歧:本屏在分发清单 +
     # overlay 注册表 decision 条目,经阶段一身份分发接管,不经 screen 匹配竞争。
     ('货币战争-备战-机心巧匠改装', '三卡-商店展开'): {'货币战争-备战-开商店'},
+    # 备战目录里的三张「备战 + 浮层」帧:浮层把备战的「前台区域」盖住(宿主 id_mark 不全在场,
+    # 见 _HOST_COVERED_STATES 同帧条目),同时浮层自己那个画面的 id_mark 在帧上全可见——
+    # 双命中是画面事实。运行时消歧:浮层画面各自在分发清单 / overlay 注册表里,模态优先。
+    ('货币战争-备战', 'bench_hire_letter_slot7_dialog'): {'货币战争-备战-聘用书选择'},
+    ('货币战争-备战', 'bench_star_tome_slot6_selected'): {'货币战争-星徽秘典弹窗'},
+    ('货币战争-备战', 'owned_bar_rail_badge'): {'货币战争-备战-开拓商店'},
 }
 
 
