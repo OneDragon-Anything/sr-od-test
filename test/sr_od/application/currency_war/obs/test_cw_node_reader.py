@@ -18,7 +18,9 @@
   (补给族出现过第一名 10:10 平分,靠断层门 tie 拦截拦下);
 - **新模板不抢他司命中**:已识别公司的实机帧(深渊育种科技)与库外
   变体帧(纹章风头像)上,后补模板不得成为命中结果——抢分会破坏
-  他司断层门(同尺度模板互相抬次名分,即本批回归的成因形态)。
+  他司断层门(同尺度模板互相抬次名分,即本批回归的成因形态);
+- **备战节点行的未来格认图标**:当前版本的备战帧上,未来格的图标用官方节点图标库认对
+  (``classify_node_row``);菱形认出是菱形但没有类型词;最右一格的首领头像不撞任何图标。
 
 fixture(货币战争-位面详情/):位面1选中-深渊育种科技(实机决策帧归档,
 帧内 boss = 深渊育种科技·堕神之血·亚婆离)、位面1选中-棋盘格纹理
@@ -152,22 +154,69 @@ def test_band_boss_slot_hits_same_template(
     最易破坏的面),渲染态差异由生产识别链的重试账兜底。
     """
     frame = _require_frame('位面2选中-不死者联盟')
-    from sr_od.application.currency_war.obs.cw_node_reader import (
-        classify_node_row,
-        load_node_type_templates,
+    from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
+        load_node_icon_templates,
     )
-    nt_dir = get_project_root() / 'assets' / 'game_data' / 'cw_node_types'
-    nt = load_node_type_templates(nt_dir)
-    assert nt, f'节点类型模板缺失:{nt_dir}'
+    from sr_od.application.currency_war.obs.cw_node_reader import classify_node_row
+    icons = load_node_icon_templates()
+    assert icons, '官方节点图标库缺失:assets/template/cw_plane_node_icons'
     from sr_od.application.currency_war.kernel.cw_obs_core import _area_rect
     r = _area_rect(test_context, '区域-节点条', _PD)
     if r is None:
         pytest.skip(f'screen_info 缺 area:{_PD}.区域-节点条')
-    slots = classify_node_row(frame[r.y1:r.y2, r.x1:r.x2], nt,
+    slots = classify_node_row(frame[r.y1:r.y2, r.x1:r.x2], icons,
                               boss_templates=_boss_templates())
     assert slots, '节点条应检出节点圆(fixture 帧实测 7 圆)'
     assert slots[-1].boss == _P2_COMPANY, \
         f'节点条最右 boss 槽应命中{_P2_COMPANY}(双域兼容锁),实际 {slots[-1].boss}'
+
+
+_PREP = '货币战争-备战'
+
+
+def _prep_row(test_context: SrTestContext, state: str):
+    """备战存档帧的节点行裁图(RGB),矩形取备战画面档的「区域-节点条」。"""
+    if not test_context.has_screen(_PREP, state):
+        pytest.skip(f'存档截图缺失:screens/{_PREP}/{state}.webp')
+    from sr_od.application.currency_war.kernel.cw_obs_core import _area_rect
+    r = _area_rect(test_context, '区域-节点条', _PREP)
+    if r is None:
+        pytest.skip(f'screen_info 缺 area:{_PREP}.区域-节点条')
+    frame = test_context.load_screen(_PREP, state)
+    return frame[r.y1:r.y2, r.x1:r.x2]
+
+
+def test_prep_row_upcoming_icons_on_current_version_frames(
+        test_context: SrTestContext) -> None:
+    """当前版本的备战帧上,未来格的图标用官方图标库认对;菱形认出是菱形但没有类型;首领头像不撞图标。
+
+    帧上的图标(备战画面顶部节点条,从左到右):
+    - equipped_flame_read(3-1):当前格交叉剑;未来格 = 菱形、购物袋、交叉剑、三个箭头、宝箱、首领头像;
+    - owned_bar_aha_bond(3-5):未来格 = 宝箱、首领头像。
+    图标是什么类型以同一批帧上当前格下面的节点名标签为准(交叉剑 = 战斗、三个箭头 = 遭遇、宝箱 = 奖励)。
+    """
+    from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
+        load_node_icon_templates,
+    )
+    from sr_od.application.currency_war.obs.cw_node_reader import classify_node_row
+    icons = load_node_icon_templates()
+    assert icons, '官方节点图标库缺失:assets/template/cw_plane_node_icons'
+
+    slots = classify_node_row(_prep_row(test_context, 'equipped_flame_read'), icons)
+
+    assert [s.state for s in slots] == ['current'] + ['upcoming'] * 6, [s.state for s in slots]
+    upcoming = slots[1:]
+    assert [s.icon for s in upcoming] == ['diamond', 'supply', 'battle', 'encounter', 'reward', None], \
+        [s.icon for s in upcoming]
+    assert [s.node_type for s in upcoming] == [None, 'supply', 'battle', 'encounter', 'reward', None], \
+        '菱形没有类型词记没认出;首领头像对不上任何图标,类型只由头像比对定'
+    assert all(s.hu_dist is not None and s.hu_dist <= 0.2 for s in upcoming[:5]), \
+        '认出来的格子匹配距离 = 1 − 匹配分,不到 0.2(匹配分 ≥ 0.80)'
+
+    late = classify_node_row(_prep_row(test_context, 'owned_bar_aha_bond'), icons)
+
+    assert [s.state for s in late] == ['past'] * 4 + ['current'] + ['upcoming'] * 2, [s.state for s in late]
+    assert [(s.icon, s.node_type) for s in late[5:]] == [('reward', 'reward'), (None, None)]
 
 
 def test_new_template_not_hijacking_other_company_icons(
