@@ -7,6 +7,9 @@
    取错块就把上赛季的效果写进装备表。
 2. 值为空的参数(「|获取方式=」)后面紧跟下一行,不能把下一行并进这个空值里——并了下一行的字段就丢了。
 3. 按档分页的装备并成一条:一档一行,档位顺序 基础版 → LV.1、LV.2… → +;来处写 bwiki:<名字>;单页的基础属性拆进 props。
+
+另锁一条设计约定(真实注册表对真实图标库):每条装备的模板按规范「模板」一节填,模板指到的图都在图标库里。
+共用一张图的几条装备靠模板分组、再按角标选名字,模板填错或图标库缺图,认画面就认错或认不出。
 """
 
 from __future__ import annotations
@@ -123,3 +126,36 @@ def test_icon_report_goes_by_template(tmp_path) -> None:
     assert gen.icon_report(shared) == (['没人用'], [])
     assert gen.icon_report([{'name': '没有图的装备', 'template': '没有这张图', 'aliases': ()}]) == (
         ['没人用', '随便骰子'], ['没有图的装备'])
+
+
+def test_registry_templates_follow_rules_and_match_icon_library() -> None:
+    """真实注册表对真实图标库:自己一张图的条目模板 = 第一个别名或装备名;共用一张图的几条里恰好一条类别不带角标、
+    其余各带不同的角标,每一条的模板都写那一条的;图标库里的图和注册表的模板一一对应。版本更新重跑生成器以后
+    图标地址变了、或图标库缺了图,这条会红。"""
+    gen = _load_gen_module()
+    from sr_od.application.currency_war.data.cw_equipment_basic_names_data import (
+        EQUIP_BASIC_NAMES,
+    )
+    from sr_od.application.currency_war.data.cw_equipment_data import EQUIPMENTS
+
+    def own(name: str, aliases: tuple[str, ...]) -> str:
+        return aliases[0] if aliases else name
+
+    def badge(category: str) -> str:
+        return EQUIP_BASIC_NAMES[category].badge if category in EQUIP_BASIC_NAMES else ''
+
+    groups: dict[str, list] = {}
+    for e in EQUIPMENTS.values():
+        assert e.template, f'{e.name} 没有模板'
+        groups.setdefault(e.template, []).append(e)
+    for members in groups.values():
+        if len(members) == 1:
+            assert members[0].template == own(members[0].name, members[0].aliases)
+            continue
+        base = [e for e in members if not badge(e.category)]
+        assert len(base) == 1, f'共用模板 {members[0].template} 的几条里类别不带角标的不是恰好一条: {[e.name for e in members]}'
+        badges = [badge(e.category) for e in members if e is not base[0]]
+        assert all(badges) and len(set(badges)) == len(badges), [e.name for e in members]
+        assert all(e.template == own(base[0].name, base[0].aliases) for e in members)
+    # 两栏都空:图标库没有注册表不认的图,注册表的模板也都指得到图
+    assert gen.icon_report([{'name': e.name, 'template': e.template} for e in EQUIPMENTS.values()]) == ([], [])
