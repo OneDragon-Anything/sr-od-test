@@ -2,96 +2,95 @@
 
 锁的设计约定:
 
-- ``read_plane_transition_frame``:归档帧上节点行读不到(读的是备战画面顶部节点条那个区域,过渡画面的
-  节点行画在底部)→ ``node_slots`` 为 None;推进点 = 「区域-空白点击」的中心;
-- ``build_transition_chain``:开局(节点镜像与历史序位双缺)链归位面 1;非开局链归节点镜像的位面;非开局但
-  节点镜像缺 → None(行归属不可知,不猜);逐格映射 = 未来格取模板匹配的类型 / 匹配距离超阈 → none /
-  末格按首领(头像匹配命中 → sift,不中 → none)。
+- ``read_plane_transition_frame``:当前赛季两张存档帧(进位面 2 / 进位面 3)上,金色圆盘读出的位面号对;
+  底部节点行 7 格全找到、都没走过;前 6 格的图标 = 官方图标库的名字;推进点 = 「区域-空白点击」的中心;
+  最右一格首领头像:这一屏分辨力弱,只锁「要么比不中、要么报对的名字」,不锁一定比中;
+- 上赛季那张(位面 1 打到奖励节点时):只锁结构——位面 1、9 格全找到、前 7 格走过(图标变灰)、
+  走过的格子不认图标;不锁图标名(上赛季的渲染);
+- ``build_transition_chain``:走过的格子 → dim;最右一格头像命中记 boss / 不中记 none;没走过的格子
+  图标名在节点序列的类型词表里记类型、距离 = 1 − 匹配分,不在词表里的图标(菱形、茶歇)记 none;
+  位面号读不出 / 没有格子 → None。
 
-识别链跑真画面档 + 真节点行读法;链构造用合成节点行(纯函数)。
+三张存档帧跑真识别(真画面档 + 真图标匹配 + 真首领头像比对),每张只读一次、结果给所有断言共用。
+期望的图标名是游戏里真实的图标(官方图标库),匹配分只锁下限。
 """
 from __future__ import annotations
-
-from types import SimpleNamespace
 
 import pytest
 from test.conftest import SrTestContext
 
-from sr_od.application.currency_war.kernel.cw_game_state import (
-    ChannelSig,
-    NodeKey,
-    game_state_of,
-)
 from sr_od.application.currency_war.obs import cw_plane_transition_obs as omod
+from sr_od.application.currency_war.obs.cw_node_icon_matcher import ICON_TM_THR
 
-_FRAME: tuple[str, str] = ('货币战争-位面过渡', 'enter_plane2')
-_SIG = ChannelSig(family='obs', actor='CwScreenPlaneTransition',
-                  screen='货币战争-位面过渡', mode='read')
+_SCREEN: str = '货币战争-位面过渡'
+_F_PLANE2: tuple[str, str] = (_SCREEN, 'enter_plane2')
+_F_PLANE3: tuple[str, str] = (_SCREEN, 'enter_plane3')
+_F_OLD_P1: tuple[str, str] = (_SCREEN, 'plane_1to2')
 
-
-def _slot(idx: int, state: str, node_type: str | None, hu_dist: float | None,
-          boss: str | None = None) -> SimpleNamespace:
-    """一格节点行读数(字段同 ``cw_node_reader.NodeSlot``;只带链构造读的字段)。"""
-    return SimpleNamespace(idx=idx, state=state, node_type=node_type,
-                           hu_dist=hu_dist, boss=boss)
+#: 当前赛季两张帧上前 6 格的图标(官方图标库的名字)。
+_ICONS: list[str] = ['battle', 'diamond', 'supply', 'battle', 'encounter', 'reward']
 
 
-#: 合成节点行(乱序给入:链构造要按 idx 排序):未来格三种形态 + 首领末格命中。
-_SLOTS: list[SimpleNamespace] = [
-    _slot(2, 'upcoming', 'encounter', 0.5),
-    _slot(0, 'upcoming', 'battle', 1.2),
-    _slot(3, 'upcoming', None, 9.9),          # 匹配距离超阈 → none
-    _slot(1, 'upcoming', 'reward', 0.1),
-    _slot(5, 'current', None, None, boss='冷锋兵器工业'),
-    _slot(4, 'upcoming', 'supply', 1.8),
-]
+def _load(test_context: SrTestContext, frame: tuple[str, str]):
+    if not test_context.has_screen(*frame):
+        pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    return test_context.load_screen(*frame)
 
 
-def _cells(chain) -> list[tuple]:
-    return [(c.token, c.channel, c.hu_dist) for c in chain.seq]
+def test_current_season_frames_read_plane_row_and_boss(
+        test_context: SrTestContext) -> None:
+    """进位面 2 / 进位面 3:位面号、7 格、图标、都没走过、推进点、首领头像。"""
+    r2 = omod.read_plane_transition_frame(test_context, _load(test_context, _F_PLANE2))
+    r3 = omod.read_plane_transition_frame(test_context, _load(test_context, _F_PLANE3))
+
+    for reading, plane in ((r2, 2), (r3, 3)):
+        assert reading.plane == plane, reading.plane
+        assert reading.continue_point == (1505, 950)
+        assert [n.idx for n in reading.nodes] == list(range(7)), [n.idx for n in reading.nodes]
+        assert [n.icon for n in reading.nodes[:6]] == _ICONS, [n.icon for n in reading.nodes]
+        assert all(n.score is not None and n.score >= ICON_TM_THR for n in reading.nodes[:6])
+        assert not any(n.passed for n in reading.nodes), '刚换位面:没有走过的格子'
+        xs = [n.cx for n in reading.nodes]
+        assert xs == sorted(xs) and 400 <= xs[0] <= 430 and 1490 <= xs[-1] <= 1520, xs
+        assert all(n.icon is None for n in reading.nodes[6:]), '最右一格是首领头像,不认图标'
+    assert r2.nodes[-1].boss in (None, '冷锋兵器工业'), '要比中只能报对的名字(存档帧实测常差一点过不了线)'
+    assert r3.nodes[-1].boss is None, '进位面 3 那张的首领头像偏暗,比不中'
 
 
-def test_read_frame_on_archived_image_row_unread_and_continue_point(
-    test_context: SrTestContext) -> None:
-    """归档帧:节点行读不到(None),推进点 = 「区域-空白点击」的中心。"""
-    if not test_context.has_screen(*_FRAME):
-        pytest.skip(f'存档截图缺失:screens/{_FRAME[0]}/{_FRAME[1]}.webp')
-    screen = test_context.load_screen(*_FRAME)
+def test_last_season_frame_structure(test_context: SrTestContext) -> None:
+    """上赛季那张(位面 1 打到奖励节点时):位面 1、9 格全找到、前 7 格走过且不认图标。"""
+    reading = omod.read_plane_transition_frame(test_context, _load(test_context, _F_OLD_P1))
 
-    reading = omod.read_plane_transition_frame(test_context, screen)
-
-    assert reading.node_slots is None, '过渡画面的节点行不在备战顶部节点条区域里,归档帧上读不到'
-    assert reading.continue_point == (1505, 950)
+    assert reading.plane == 1
+    assert len(reading.nodes) == 9, [n.idx for n in reading.nodes]
+    assert [n.passed for n in reading.nodes] == [True] * 7 + [False, False]
+    assert all(n.icon is None for n in reading.nodes[:7]), '走过的格子不认图标'
 
 
-def test_build_chain_plane_attribution_and_cell_mapping() -> None:
-    """链构造:开局归位面 1;非开局归节点镜像的位面;非开局镜像缺 → None;逐格映射按约定。"""
-    opening = game_state_of(SimpleNamespace())
-    mirrored = game_state_of(SimpleNamespace())
-    mirrored.observe(mirrored.node, NodeKey(plane=2, round_num=1), sig=_SIG)
-    mirrored.node_hist_pos = (1, 7)
-    mirror_missing = game_state_of(SimpleNamespace())
-    mirror_missing.node_hist_pos = (1, 7)
+def test_build_chain_cell_mapping() -> None:
+    """链构造:走过的 → dim;末格头像命中 / 不中;词表里的图标记类型、距离 = 1 − 匹配分;词表外记 none。"""
+    def node(idx: int, **kw) -> omod.TransitionNode:
+        return omod.TransitionNode(idx=idx, cx=0, cy=0, **kw)
 
-    chain_opening = omod.build_transition_chain(opening, _SLOTS)
-    chain_mirrored = omod.build_transition_chain(mirrored, _SLOTS)
-    chain_unknown = omod.build_transition_chain(mirror_missing, _SLOTS)
+    hit = omod.build_transition_chain(omod.PlaneTransitionFrameReading(plane=3, nodes=[
+        node(0, icon='battle', score=0.91),
+        node(1, passed=True, icon=None),
+        node(2, icon='diamond', score=0.91),
+        node(3, icon='tea_break', score=0.95),
+        node(4),
+        node(5, boss='冷锋兵器工业', boss_good=10),
+    ]))
+    miss = omod.build_transition_chain(omod.PlaneTransitionFrameReading(
+        plane=3, nodes=[node(0, icon='reward', score=0.9), node(1)]))
 
-    expected = [('battle', 'hu', 1.2), ('reward', 'hu', 0.1), ('encounter', 'hu', 0.5),
-                (None, 'none', None), ('supply', 'hu', 1.8), ('boss', 'sift', None)]
-    assert chain_opening.plane == 1 and _cells(chain_opening) == expected
-    assert chain_mirrored.plane == 2 and _cells(chain_mirrored) == expected
-    assert chain_unknown is None, '非开局且节点镜像缺:行归属位面不可知,不猜'
-    assert omod.build_transition_chain(None, _SLOTS) is None
-    assert omod.build_transition_chain(opening, None) is None
-    assert omod.build_transition_chain(opening, []) is None
+    cells = [(c.token, c.channel, c.hu_dist) for c in hit.seq]
+    assert hit.plane == 3 and cells == [
+        ('battle', 'hu', 0.09), (None, 'dim', None), (None, 'none', None),
+        (None, 'none', None), (None, 'none', None), ('boss', 'sift', 10)]
+    assert [(c.token, c.channel) for c in miss.seq] == [('reward', 'hu'), (None, 'none')], \
+        '末格头像没命中 → none,不回落图标匹配'
 
-
-def test_build_chain_boss_cell_without_avatar_hit_is_none() -> None:
-    """末格首领头像没命中 → none / None,不回落模板匹配的类型。"""
-    gs = game_state_of(SimpleNamespace())
-    slots = [_slot(0, 'upcoming', 'battle', 1.0), _slot(1, 'upcoming', 'reward', 1.0, boss=None)]
-
-    chain = omod.build_transition_chain(gs, slots)
-
-    assert chain is not None and _cells(chain) == [('battle', 'hu', 1.0), (None, 'none', None)]
+    unknown_plane = omod.PlaneTransitionFrameReading(plane=None, nodes=[node(0, icon='battle', score=0.9)])
+    empty = omod.PlaneTransitionFrameReading(plane=2, nodes=[])
+    assert omod.build_transition_chain(unknown_plane) is None, '看不出金色圆盘是哪个位面:不猜'
+    assert omod.build_transition_chain(empty) is None
