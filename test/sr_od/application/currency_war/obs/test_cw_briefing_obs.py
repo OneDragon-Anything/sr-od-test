@@ -48,8 +48,10 @@ if TYPE_CHECKING:
 def test_registered_new_season_company_passthrough_exact() -> None:
     """已注册规范名(含新赛季补注册公司)①段精确透传,禁 LCS 误归一。"""
     assert clean_boss_names_by_lcs(
-        ['深渊育种科技', '铁盾安保集团', '钢铁意志集团']) == \
-        ['深渊育种科技', '铁盾安保集团', '钢铁意志集团']
+        ['深渊育种科技', '赤月狩猎集团', '金筹博弈资本',
+         '铁盾安保集团', '钢铁意志集团']) == \
+        ['深渊育种科技', '赤月狩猎集团', '金筹博弈资本',
+         '铁盾安保集团', '钢铁意志集团']
 
 
 def _require_briefing_frame(test_context: SrTestContext) -> bytes:
@@ -77,8 +79,7 @@ def test_read_oddity_partner_name_from_archive(test_context: SrTestContext) -> N
 
 def test_briefing_frame_reading_and_extras_from_archive(test_context: SrTestContext) -> None:
     """认一遍:归档简报帧读出词缀、首领、敌人难度、奇遇伙伴名;给 agent 的结果由同一份读数拼出,
-    键集和字段说明一致。首领给的是画面上的原名。这一帧上「金筹博弈资本」不在名单里,
-    三个首领里有一个对不上,整帧的归一就是失败(``bosses_canonical`` 为空)。"""
+    键集和字段说明一致。首领给的是归一后的规范名(本帧「金筹博弈资本」已注册,整帧归一成功)。"""
     frame = _require_briefing_frame(test_context)
 
     reading = read_briefing_frame(test_context, frame)
@@ -87,9 +88,10 @@ def test_briefing_frame_reading_and_extras_from_archive(test_context: SrTestCont
     assert [n for n, _ in reading.affixes_pos] == ['第二位面强化', '额外打击']
     assert reading.affixes_canonical == ['第二位面强化', '额外打击']
     assert len(reading.bosses) == 3
-    assert all(find_by_lcs(truth, read, percent=0.8) for truth, read in
-               zip(['金筹博弈资本', '冷锋兵器工业', '增熵能源集团'], reading.bosses, strict=True))
-    assert reading.bosses_canonical is None
+    assert reading.bosses == ['金筹博弈资本', '冷锋兵器工业', '增熵能源集团']
+    # 「金筹博弈资本」注册后①段精确命中,整帧归一成功(此前未注册时本帧
+    # bosses_canonical 为 None,简报观察整帧失败回主循环 = 简报屏死循环形态)。
+    assert reading.bosses_canonical == reading.bosses
     assert reading.enemy_difficulty == 35
     assert find_by_lcs('周天鸽', reading.oddity_partner_name, percent=0.8)
     assert set(extras) == set(BRIEFING_EXTRAS_DOC)
@@ -98,10 +100,32 @@ def test_briefing_frame_reading_and_extras_from_archive(test_context: SrTestCont
 
 
 def test_unlisted_name_sharing_two_chars_is_not_forced_onto_a_listed_one() -> None:
-    """名单外的名字只和名单里的某个名字共用两个字(「金筹博弈资本」对「猎星资本」),
-    不能因此被归到它头上;名单里的名字读错一个字,照常归回原名。"""
-    assert clean_boss_names_by_lcs(['金筹博弈资本', '冷锋兵器工业']) is None
+    """注册名之间共享词素不互相误归(「金筹博弈资本」与「猎星资本」共用「资本」):
+    两个都是注册名,①段各自精确透传;名单外的名字两段皆不中,整批判失败;
+    名单里的名字读错一个字,照常归回原名。"""
+    assert clean_boss_names_by_lcs(['金筹博弈资本', '猎星资本']) == \
+        ['金筹博弈资本', '猎星资本']
     assert clean_boss_names_by_lcs(['冷锋兵口工业', '增熵能源集团']) == ['冷锋兵器工业', '增熵能源集团']
+    assert clean_boss_names_by_lcs(['根本没这公司']) is None
+
+
+def test_stuck_frame_briefing_bosses_resolve(test_context: SrTestContext) -> None:
+    """卡死帧回归(自动局简报屏死循环现场帧):三名首领全部归一成功。
+
+    帧内「金筹博弈资本」为名单外新公司时,本帧观察整帧失败、画面 op 回主循环
+    重读不止 = 简报屏死循环;注册后同一帧整帧归一通过。"""
+    frame = _require_briefing_state_frame(test_context, '卡死帧-首领含金筹博弈资本')
+    reading = read_briefing_frame(test_context, frame)
+    assert reading.bosses == ['金筹博弈资本', '深穹智械科技', '绘师家族产业']
+    assert reading.bosses_canonical == reading.bosses
+
+
+def test_chiyue_frame_briefing_bosses_resolve(test_context: SrTestContext) -> None:
+    """「赤月狩猎集团」帧(另一位新赛季公司):三名首领全部归一成功。"""
+    frame = _require_briefing_state_frame(test_context, '首领含赤月狩猎集团')
+    reading = read_briefing_frame(test_context, frame)
+    assert reading.bosses == ['猎星资本', '赤月狩猎集团', '深穹智械科技']
+    assert reading.bosses_canonical == reading.bosses
 
 
 def test_clean_affix_names_exact_and_real_misreads() -> None:

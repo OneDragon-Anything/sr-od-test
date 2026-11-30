@@ -269,21 +269,29 @@ def test_new_template_not_hijacking_other_company_icons(
 
 
 def test_boss_library_matches_boss_registry() -> None:
-    """库面目录制契约 × 敌情注册表一致性(21 公司全量可加载)。
+    """库面目录制契约 × 敌情注册表一致性(库公司全量可加载)。
 
-    锁:①库公司目录集合 = ``cw_enemy_data.BOSS_MECHANICS`` 规范名集合——
-    SIFT 命中名直接作 boss 读数与机制 tag 查表键,名字集合不一致 = 命中结果
-    进不了注册表;②库经生产 ``load_boss_templates`` 装载后 21 家齐全且全部
-    过特征门槛(特征 <4 的公司会被装载器静默丢弃,此处显式暴露);③每公司
-    目录三件套齐全(raw = 识别消费 / mask = 透明通道掩码备后续忽略透明通道
-    匹配 / src = 原始透明底素材存档)。
+    锁:①库公司目录集合 ⊆ ``cw_enemy_data.BOSS_MECHANICS`` 规范名集合——
+    SIFT 命中名直接作 boss 读数与机制 tag 查表键,命中名不在注册表 = 进不了
+    机制 tag 面(反向不锁:注册表可先于头像模板库收录新公司,简报读数链
+    只消费注册表键集;缺库公司登记在下方待补名单,补模板入库时同步清名单);
+    ②库经生产 ``load_boss_templates`` 装载后目录齐全且全部过特征门槛
+    (特征 <4 的公司会被装载器静默丢弃,此处显式暴露);③每公司目录三件套
+    齐全(raw = 识别消费 / mask = 透明通道掩码备后续忽略透明通道匹配 /
+    src = 原始透明底素材存档)。
     """
     from sr_od.application.currency_war.data.cw_enemy_data import BOSS_MECHANICS
+    # 注册表已收录、头像模板库尚缺的公司(机制待实采;缺模板 = 节点条/位面
+    # 详情大图标 SIFT 认不出该公司,简报读数链不受影响)。
+    pending_templates: frozenset[str] = frozenset({'赤月狩猎集团', '金筹博弈资本'})
     base = get_project_root() / 'assets' / 'template' / 'cw_boss_avatar'
     tpls = _boss_templates()
-    assert set(tpls) == set(BOSS_MECHANICS), \
-        f'库公司集应与 BOSS_MECHANICS 规范名集一致;缺 {set(BOSS_MECHANICS) - set(tpls)},多 {set(tpls) - set(BOSS_MECHANICS)}'
-    for company in BOSS_MECHANICS:
+    assert set(tpls) | pending_templates == set(BOSS_MECHANICS), \
+        (f'库公司集 + 待补名单应覆盖 BOSS_MECHANICS 规范名集;'
+         f'缺 {set(BOSS_MECHANICS) - set(tpls) - pending_templates},'
+         f'名单过期(库已有) {pending_templates & set(tpls)},'
+         f'库外未登记 {set(tpls) - set(BOSS_MECHANICS)}')
+    for company in tpls:
         for fname in ('raw.png', 'mask.png', 'src.png'):
             assert (base / company / fname).is_file(), \
                 f'{company} 目录缺三件套文件:{fname}'
