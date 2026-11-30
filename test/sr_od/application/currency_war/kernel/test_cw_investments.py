@@ -10,10 +10,17 @@
   合同 + 策略侧买彩票经 cw_gain_effects._STRATEGY_RANDOM_EQUIP_GRANTS
   星徽行搭便车)——测试逐支锁值守行为,防哨被注释/改坏后登记漂移静默
   逃过 import 闸。
+- 策略表里其余按类别取装备的登记词(保险 / 枪在手 / 佩佩客串 / 获得转换 /
+  延时发放)都要在注册表里找得到装备,武器批发商的名单 = 注册表里全部
+  简易装备:类别名换了赛季、登记词没跟着改 → 池子全空,该发装备的卡
+  一件不发、不报错。
 """
 
 import pytest
 
+from sr_od.application.currency_war.data.cw_equipment_categories import (
+    CAT_SIMPLE_EQUIP,
+)
 from sr_od.application.currency_war.kernel import cw_investments as inv
 
 # 换季修复锁定的两个登记词面:概念股族走派生类「简易装备」,劳务派遣
@@ -75,3 +82,19 @@ def test_validate_env_gifts_blocks_empty_star_pool(monkeypatch) -> None:
     monkeypatch.setattr(inv, 'EQUIPMENTS', drifted)
     with pytest.raises(ValueError, match=r"类别池空:'星徽' 类别过滤后无装备"):
         inv._validate_env_gifts()
+
+
+def test_strategy_equip_tables_category_words_have_pools() -> None:
+    """策略表里按类别取装备的登记词都能在注册表里找到装备；武器批发商的名单 = 注册表里全部简易装备。"""
+    assert inv.SIMPLE_EQUIP_ALL
+    assert set(inv.SIMPLE_EQUIP_ALL) == set(inv.equips_by_category(CAT_SIMPLE_EQUIP))
+    assert inv.STRATEGY_BOSS_COMPLETION_GRANTS['武器批发商'].items == inv.SIMPLE_EQUIP_ALL
+    words = [spec[2] for spec in inv.STRATEGY_HP_LOSS_GRANTS.values()]
+    words += [spec[0] for spec in (*inv.STRATEGY_BOSS_BATTLE_GRANTS.values(),
+                                   *inv.STRATEGY_KECHUAN_WEAR_GRANTS.values())]
+    words += [src for src, _target in inv.STRATEGY_EQUIP_GAIN_CONVERSIONS.values()
+              if isinstance(src, str)]
+    words += [grant.item_category for grant in inv.STRATEGY_DELAYED_GRANTS.values()
+              if grant.item_category]
+    for word in words:
+        assert inv.equips_by_category(word), f'类别 {word!r} 在注册表里没有装备'

@@ -12,13 +12,18 @@
 - 运行期空池显式报错不静默零写——曾以 log 兜底静默丢发(运行期抽到
   旧类别词即丢,无告警无 import 闸),本测试锁「禁静默兜底丢弃」回归面;
 - 抽样发放链:泛化表行效果体真实入栏(equips 增量 = 采样名,效果串逐条
-  对应),锁「登记词失效 → 池空 → 零发放」缺陷的治愈面。
+  对应),锁「登记词失效 → 池空 → 零发放」缺陷的治愈面;
+- 「获得随机骇客改件」的名单 = 注册表里全部骇客改件(名单曾是写死的
+  上赛季名字,一半已不在注册表)。
 """
 
 import random
 
 import pytest
 
+from sr_od.application.currency_war.data.cw_equipment_categories import (
+    CAT_HACKER_MOD,
+)
 from sr_od.application.currency_war.kernel import cw_gain_effects as ge
 from sr_od.application.currency_war.kernel.cw_game_state import (
     GAME_STATE_SCHEMA_VERSION,
@@ -92,3 +97,9 @@ def test_random_equip_grants_land_in_equips() -> None:
     assert len(steps2) == 2
     assert [step.split(':', 1)[1] for step in steps2] == gs2.equips.value
     assert set(gs2.equips.value) <= simple_pool
+
+
+def test_hacker_mod_pool_is_registry_category() -> None:
+    """「获得随机骇客改件」的名单 = 注册表里全部骇客改件,非空。"""
+    assert set(ge.HACKER_MOD_POOL_V0) == set(equips_by_category(CAT_HACKER_MOD))
+    assert ge.HACKER_MOD_POOL_V0

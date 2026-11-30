@@ -15,19 +15,14 @@
   tool_xy_unresolved 形态(无消耗笔可拒,拒单 = 物理卸装无账);
 - 冶金炉采样与后果采证钩子回归:行为不变(仅键源换反查产物)。
 
-⚠️ 测试内对 ``tool_use.FURNACE_MUTATE_CATEGORIES`` 打补丁(注册表官方
-类别名 '简易装备'/'进阶装备')——v4.7 注册表重灌后类别命名与该白名单
-短名失配,池恒不可用为数据域在飞问题(判据白名单对齐归 v4.7 适配批,
-非本参数面批辖域);补丁只还原类别对齐,采样/严格移除/合并写全链走
-真实路径。未打补丁用例单独锁定「池不可用 → fail-closed 零写」现状。
+冶金炉作用域白名单 ``tool_use.FURNACE_MUTATE_CATEGORIES`` 跟着注册表的类别名走(依据写在它的注释里),
+测试不打补丁;「名单外的类别 → fail-closed 零写」用骇客改件(名单外)锁定。
 """
 
 import random
-import types
 
 import pytest
 
-from sr_od.application.currency_war.kernel.cw_action_report import tool_use
 from sr_od.application.currency_war.kernel.cw_action_report.tool_use import (
     report_action_furnace_use_param,
     report_action_lucky_token_use_param,
@@ -107,14 +102,7 @@ def _priv_equip(item_name: str = '武器大师',
         tgt_cx=tgt_xy[0], tgt_cy=tgt_xy[1], item_name=item_name)
 
 
-@pytest.fixture
-def aligned_categories(monkeypatch):
-    """炉采样白名单对齐注册表官方类别名(见模块头 ⚠️ 注)。"""
-    monkeypatch.setattr(tool_use, 'FURNACE_MUTATE_CATEGORIES',
-                        frozenset({'简易装备', '进阶装备'}))
-
-
-def test_furnace_equip_hit_accounts_by_resolution(aligned_categories) -> None:
+def test_furnace_equip_hit_accounts_by_resolution() -> None:
     """反查命中(冶金炉 equip):双键反查产物记账——owned 严格移除工具与
     目标件、追加同类别池采样替换件,evidence 含反查产物名。"""
     gs = _seed_gs(owned=['冶金炉', '量产型装甲'],
@@ -134,16 +122,16 @@ def test_furnace_equip_hit_accounts_by_resolution(aligned_categories) -> None:
 
 
 def test_furnace_equip_pool_unavailable_fails_closed() -> None:
-    """池不可用(类别越白名单/不在注册表,未打补丁现状)→ fail-closed
+    """池不可用(目标件的类别不在冶金炉白名单)→ fail-closed
     零写(applied=True 保留,bug 面失败安全语义不变)。"""
-    gs = _seed_gs(owned=['冶金炉', '量产型装甲'],
-                  xy={'冶金炉': [_TOOL_XY], '量产型装甲': [_TGT_XY]},
+    gs = _seed_gs(owned=['冶金炉', '数据拷贝仪'],
+                  xy={'冶金炉': [_TOOL_XY], '数据拷贝仪': [_TGT_XY]},
                   front_units=[Unit(char_id='罗刹', star=2, equips=[])])
     outcome = report_action_furnace_use_param(
-        gs, _furnace_equip(), _SIG, rng=random.Random(7))
+        gs, _furnace_equip(item_name='数据拷贝仪'), _SIG, rng=random.Random(7))
     assert outcome.applied is True
     assert outcome.reason == 'furnace_pool_unavailable'
-    assert gs.equips.value == ['冶金炉', '量产型装甲']   # 零写
+    assert gs.equips.value == ['冶金炉', '数据拷贝仪']   # 零写
 
 
 def test_furnace_equip_resolve_miss_rejects_zero_write() -> None:
@@ -178,8 +166,7 @@ def test_furnace_equip_resolve_miss_rejects_zero_write() -> None:
     assert gs3.equips.value == ['冶金炉', '量产型装甲']
 
 
-def test_furnace_equip_name_fields_zero_consumption(
-        aligned_categories) -> None:
+def test_furnace_equip_name_fields_zero_consumption() -> None:
     """名称零消费锁测:同坐标 × item_name 三变体(含与反查产物不同的名)
     → 记账结果逐位相同。"""
     snapshots = []
@@ -196,8 +183,7 @@ def test_furnace_equip_name_fields_zero_consumption(
     assert '冶金炉' not in snapshots[0] and '量产型装甲' not in snapshots[0]
 
 
-def test_furnace_equip_stale_window_violation_raises(
-        aligned_categories) -> None:
+def test_furnace_equip_stale_window_violation_raises() -> None:
     """禁消费窗口违反:伴随域含坐标、名单缺反查产物 → 严格移除抛
     ValueError(零防御,防静默守卫洗错账)。"""
     unit = Unit(char_id='罗刹', star=2, equips=[])
@@ -209,7 +195,7 @@ def test_furnace_equip_stale_window_violation_raises(
             gs, _furnace_equip(), _SIG, rng=random.Random(7))
 
 
-def test_furnace_char_mixed_semantics_lock(aligned_categories) -> None:
+def test_furnace_char_mixed_semantics_lock() -> None:
     """混合语义锁测(§3.3 两族边界):工具端(反查产物)缺席名单 →
     ValueError 严格;穿戴件端(状态推导名)缺席名单 → _remove_one 容错
     零移除不抛。"""
@@ -425,16 +411,15 @@ def test_lucky_token_zero_write_unchanged() -> None:
     assert gs.equips.value == ['好运令牌']   # 零写
 
 
-def test_furnace_char_out_of_scope_kept_unchanged(
-        aligned_categories, monkeypatch) -> None:
-    """越白名单穿戴件保留 + 聚合留存证据(既有行为回归;键源 = 反查产物
-    后的穿戴采样链)。特権件 category='特权装备' 越白名单 → 原样保留。"""
-    gs = _seed_gs(owned=['冶金炉', '武器大师'],
+def test_furnace_char_out_of_scope_kept_unchanged() -> None:
+    """名单外穿戴件保留 + 聚合留存证据(既有行为回归;键源 = 反查产物
+    后的穿戴采样链)。骇客改件「数据拷贝仪」类别不在白名单 → 原样保留。"""
+    gs = _seed_gs(owned=['冶金炉', '数据拷贝仪'],
                   xy={'冶金炉': [_TOOL_XY]},
                   front_units=[Unit(char_id='罗刹', star=2,
-                                    equips=['武器大师·特权'])])
+                                    equips=['数据拷贝仪'])])
     outcome = report_action_furnace_use_param(
         gs, _furnace_char(), _SIG, rng=random.Random(7))
     assert outcome.applied is True
     assert '冶金炉' not in gs.equips.value   # 工具端严格移除照走
-    assert '武器大师·特权' in gs.equips.value   # 越白名单保留原样
+    assert '数据拷贝仪' in gs.equips.value   # 名单外保留原样
