@@ -62,10 +62,14 @@ def test_masked_equipment_is_worn_by_nobody() -> None:
 
 
 def test_anyone_can_wear_is_registered_per_category() -> None:
-    """简易装备、进阶装备、特权装备登记了「谁都能穿」→ 能不能穿是 True；别的类别两边都没登记 → None（没查到）。"""
+    """简易装备、进阶装备、特权装备、星徽、宝钻、钻石登记了「谁都能穿」→ 能不能穿是 True；
+    两边都没登记的（垃圾袋，类别「?」）→ None（没查到）。"""
     assert wear_check('和平手枪') == ([], True)
     assert wear_check('随便骰子·特权') == ([], True)
-    assert wear_check('群攻星徽') == ([], None), '星徽没登记「谁都能穿」,也没登记限制 = 没查到'
+    assert wear_check('群攻星徽') == ([], True)
+    assert wear_check('财富宝钻') == ([], True)
+    assert wear_check('红钻') == ([], True)
+    assert wear_check('垃圾袋') == ([], None), '没登记「谁都能穿」,也没登记限制 = 没查到'
 
 
 def test_restricted_names_come_from_registry_and_categories() -> None:
