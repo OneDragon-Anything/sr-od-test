@@ -2,8 +2,7 @@
 非 ZZZ 同步文件)。
 
 基类 :class:`FixtureController` 缺 ``mouse_move``——CW 画面 op 的动态
-坐标点击链统一先 ``mouse_move`` 防吞再 ``click``(先例 =
-cw_pick_partner_action),缺它会 AttributeError 被框架吞成异常重试
+坐标点击链统一先 ``mouse_move`` 防吞再 ``click``,缺它会 AttributeError 被框架吞成异常重试
 (伪失败形态,test_prep_special_flow 同款教训)。本扩展补记录面:
 
 - ``recorded_mouse_moves`` = mouse_move 坐标序(机械时序断言);

@@ -1,7 +1,6 @@
 """SimBackend planner 呈现分支候选合成单测(``_present_planner_options``;
 架构正本 = docs/develop/sr_od/application/currency_war/sim/sim-design.md §6.4
-观察生成器「生成器从状态副本填结构体」;同族样板 =
-``_present_megastar_options``)。
+观察生成器「生成器从状态副本填结构体」)。
 
 锁的故障形态:后端呈现 planner 模态却不合成候选 → 生成器 ``gen_planner``
 自读自写回空 → 画面 op 决策无候选(sim 局到策划事件节点必崩退)。约定:

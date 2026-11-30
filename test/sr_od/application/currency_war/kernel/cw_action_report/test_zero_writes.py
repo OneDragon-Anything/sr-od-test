@@ -362,5 +362,5 @@ def test_overlay_register_slot_roundtrip_and_dedupe() -> None:
     entry = consume_screen_change(gs, 'star_tome')
     assert entry is not None and entry.slot == 4 and entry.source == 'a'
     assert consume_screen_change(gs, 'star_tome') is None
-    register_screen_change(gs, 'fortune', KIND_SCREEN_NAMES['fortune'], source='c')
-    assert consume_screen_change(gs, 'fortune').slot is None   # 非占席件恒 None
+    register_screen_change(gs, 'planner', KIND_SCREEN_NAMES['planner'], source='c')
+    assert consume_screen_change(gs, 'planner').slot is None   # 非占席件恒 None
