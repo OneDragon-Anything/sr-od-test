@@ -21,6 +21,12 @@
 
 ``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——挡法补读按它定 5 个候选位置在哪一带找。
 
+**进阶装备和它的特权版共用一张图**（注册表 ``template`` 相同），按图标右下角的白勾分出是哪一条：
+
+- 角色卡片下（样本 ``后排7槽-佩佩`` 前排 1 中间那件，真特权装备 → ``永动机·特权``，见 ``_EXPECT``）。白勾被宽数字框压住时报
+  ``EQUIP_UNKNOWN``；一位数字的框贴在图标左下角、压不到白勾，不碍事（``test_worn_shared_icon_resolved_by_check_and_blocked_by_wide_digit``，合成）。
+- 装备栏（``test_owned_bar_resolves_shared_icon_by_check``，合成：贴白勾 → ``虫洞掘进钻头·特权``、角标白勾；装备栏里带白勾的格子还没有实机样本）。
+
 **搜索区的水平中心**跟着装备图标走，不照抄头像框中线：棋盘画成斜面、卡片上窄下宽，头像框按卡片中部登记而图标在卡片最底下，
 所以离画面中轴越远的槽位越往外推。后排槽数不固定（画面档里 ``后排`` / ``后排 N 槽`` 各一套前缀），系数按前缀开头匹配。
 ``test_search_strip_centre_follows_icons`` 锁这条映射；``test_read_row_equipped_outer_slots`` 锁调用方把排前缀传进去，
@@ -106,6 +112,8 @@ _EXPECT: dict[str, tuple[int, dict[str, list[str]], bool]] = {
     'equipped_flame_badge_unknown': (6, {'F4': ['火力风暴潮'], 'B3': [ce.EQUIP_UNKNOWN]}, False),
     'equipped_flame_read': (6, {'B3': ['生命之花', '星航履', '永动机']}, False),
     'equipped_front_three': (6, {'F3': ['火力风暴潮', '星航履', '高周波电锯'], 'B1': ['翻飞之币']}, False),
+    # 前排 1 中间那件是特权装备：永动机的图，右下角多一个白色的勾（用户口述，逐件看图核对过）。
+    '后排7槽-佩佩': (7, {'F1': ['火力风暴潮', '永动机·特权', '轮滑鞋']}, False),
 }
 
 
@@ -350,7 +358,7 @@ _BAR_UNNAMED_EXPECT: dict[str, tuple[tuple[str, int, int], ...]] = {
 
 
 def _items_of(hits: list) -> list[tuple[str, int, int]]:
-    return sorted((name, cx, cy) for name, (cx, cy), _score, _badge in hits)
+    return sorted((name, cx, cy) for name, (cx, cy), _score, _badge, _may_be in hits)
 
 
 def _same_items(got: list[tuple[str, int, int]], expect: tuple[tuple[str, int, int], ...]) -> bool:
@@ -370,7 +378,7 @@ def test_owned_bar_follows_tracking_label(test_context: SrTestContext, equip_tem
     hits = ce.read_equips_cached(test_context, img, equip_templates)
     assert ce.equip_grid_of(test_context, img) is grid
     assert _same_items(_items_of(hits), expect), name
-    assert sorted((name_, badge) for name_, _pos, _score, badge in hits if badge) \
+    assert sorted((name_, badge) for name_, _pos, _score, badge, _may_be in hits if badge) \
         == sorted(_BAR_BADGE_EXPECT.get(name, {}).items()), name
     if name == 'owned_bar_aha_bond':
         # 角标盖掉以后名字的分数不被压低:带着角标认只有 66,贴着占用线 62。
@@ -389,6 +397,62 @@ def test_owned_bar_reports_badged_cell_without_name(test_context: SrTestContext,
     hits = ce.read_equips_cached(test_context, img, without)
     assert _same_items(_items_of(hits), _BAR_UNNAMED_EXPECT[name]), name
     assert [(h[0], h[3]) for h in hits if h[0] == ce.EQUIP_UNKNOWN] == [(ce.EQUIP_UNKNOWN, '月牙')], name
+
+
+def _check_shape(width: int):
+    """白勾角标图缩到 ``width`` 像素宽的二值形状(和识别用的是同一份形状模板)。"""
+    shapes = ce._corner_badge_shapes(ce._EQUIP_CORNER_WIDTHS)['白勾']
+    return next(shape for w, shape in shapes if w == width) >= 0.5
+
+
+def _paste_check(img, cx: int, cy: int, width: int, right: int, bottom: int):
+    """把白勾贴到 ``img`` 的副本上:勾的右缘、下缘落在离 (cx, cy) ``right`` / ``bottom`` 像素处。"""
+    shape = _check_shape(width)
+    th, tw = shape.shape
+    out = img.copy()
+    x0, y0 = cx + right - tw + 1, cy + bottom - th + 1
+    out[y0:y0 + th, x0:x0 + tw][shape] = (255, 255, 255)
+    return out
+
+
+def test_worn_shared_icon_resolved_by_check_and_blocked_by_wide_digit(tmpl_grays: dict[str, object],
+                                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    """进阶装备和它的特权版共用一张图,角色卡片下按图标右下角的白勾分出是哪一条。
+
+    样本 ``后排7槽-佩佩`` 前排 1 中间那件是真特权装备(期望见 ``_EXPECT``)。这里锁另外两件事,都在这件上做:
+    - 白勾被宽的数字框压住(合成:把白勾抹掉,数量数字的框换成压到白勾那一块的一个宽框) → 这一件报 ``EQUIP_UNKNOWN``,
+      不报成普通进阶装备;框压到那一块时即使白勾还看得见也不认(压上来的东西里白色的部分可能凑出角标的样子)。
+    - 一位数字的框贴在图标左下角,压不到白勾那一块,不碍事(合成:只抹掉白勾,数字框照画面上真实的认) → 报普通进阶装备。
+    """
+    img = _load('后排7槽-佩佩')
+    if img is None:
+        pytest.skip('样本缺失 后排7槽-佩佩')
+    rect = _row_of('前排', 4)[1][1]
+    # 白勾的白色部分在全图 x 743–754、y 487–497,图标中心全图 (741, 484);换成搜索区坐标
+    erased = img.copy()
+    erased[486:499, 742:756] = (12, 10, 20)
+    wide_box = (723 - rect.x1, 486 - rect.y1, 755 - rect.x1, 503 - rect.y1)
+    read = lambda frame: ce.read_equipped_below(  # noqa: E731
+        frame, tmpl_grays, [(1, rect)], icon_top_y=ce.equip_icon_top_y('前排'))[1]
+    assert read(erased) == ['火力风暴潮', '永动机', '轮滑鞋']
+    monkeypatch.setattr(ce, '_find_count_badges', lambda _crop: [wide_box])
+    assert [read(frame) for frame in (erased, img)] == [
+        ['火力风暴潮', ce.EQUIP_UNKNOWN, '轮滑鞋'], ['火力风暴潮', ce.EQUIP_UNKNOWN, '轮滑鞋']]
+
+
+def test_owned_bar_resolves_shared_icon_by_check(test_context: SrTestContext, equip_templates: dict[str, object]) -> None:
+    """装备栏里进阶装备和它的特权版共用一张图,同样按白勾分:在 ``owned_bar_hacker_chip`` 的虫洞掘进钻头(普通进阶,没带角标)
+    那一格上贴一个白勾 → 读出 ``虫洞掘进钻头·特权``、角标白勾;不贴时读数不变。装备栏里带白勾的格子还没有实机样本。"""
+    img = _load('owned_bar_hacker_chip')
+    if img is None:
+        pytest.skip('样本缺失 owned_bar_hacker_chip')
+    before = ce.read_equips_cached(test_context, img, equip_templates)
+    cell = next(h for h in before if h[0] == '虫洞掘进钻头')
+    assert cell[3:] == ('', ())
+    hits = ce.read_equips_cached(test_context, _paste_check(img, cell[1][0], cell[1][1], 22, 31, 31), equip_templates)
+    same_cell = next(h for h in hits if abs(h[1][0] - cell[1][0]) <= 3 and abs(h[1][1] - cell[1][1]) <= 3)
+    assert same_cell[0] == '虫洞掘进钻头·特权' and same_cell[3:] == ('白勾', ())
+    assert [(h[0], h[3]) for h in hits if h is not same_cell] == [(h[0], h[3]) for h in before if h is not cell]
 
 
 def test_fixed_grids() -> None:

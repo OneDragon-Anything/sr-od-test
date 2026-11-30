@@ -73,7 +73,7 @@ def _reading(**overrides) -> mod.PrepFrameReading:
                                     BenchSlot(kind='supply_box', item='特权武装箱')]
                              + [BenchSlot(kind='empty')] * 7),
         'back_layout_slots': 7,
-        'owned_hits': [('和平手枪', (1740, 210), 50, '')],
+        'owned_hits': [('和平手枪', (1740, 210), 50, '', ())],
         'owned_equip_xy': {'和平手枪': [(1740, 210)]},
         'occupied_equips': {('front', 1): ['随便骰子'], ('back', 1): ['掩体生成枪']},
         'node_slots': [],
@@ -153,7 +153,7 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=0, y1=0, x2=10, y2=10))
     monkeypatch.setattr(mod, 'read_node_sequence', rec.stub('node', [{'idx': 0}]))
     monkeypatch.setattr(mod, 'find_giftbox_sight', lambda *_a: (3,))
-    owned_hits = [('和平手枪', (1740, 210), 50, ''), ('和平手枪', (1700, 300), 48, '欢愉')]
+    owned_hits = [('和平手枪', (1740, 210), 50, '', ()), ('和平手枪', (1700, 300), 48, '欢愉', ())]
     monkeypatch.setattr(mod, 'read_equips_cached', rec.stub('owned', owned_hits))
     monkeypatch.setattr(mod, 'read_rail_shop', rec.stub('rail', {'present': False}))
     monkeypatch.setattr(mod, 'read_moon_game', rec.stub('moon', None))
@@ -410,25 +410,28 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
     assert full['back_line'][6]['unit']['char_id'] == '佩佩' and full['back_line'][0]['unit']['equips'] == ['掩体生成枪']
     assert full['owned_equips'] == [{'name': '和平手枪', 'category': full['owned_equips'][0]['category'],
                                      'cx': 1740, 'cy': 210, 'inliers': 50, 'advanced': False, 'badge': '',
+                                     'may_be': [],
                                      'basic_names': ['简易装备'], 'wear_only_by': [], 'wearable': None}]
     assert full['armory_boxes'] == [{'slot': 8, 'name': '特权武装箱', 'cx': 1312, 'cy': 912}]
     assert full['reward_ores'] == [{'color': 'gray', 'cx': 1316, 'cy': 284, 'r': 18}]
     assert full['bench']['slots'][1] == {'kind': 'supply_box', 'unit': None, 'item': '特权武装箱'}
 
     marked = mod.prep_extras_of(_reading(owned_hits=[
-        ('和平手枪', (1740, 210), 50, ''), ('随便骰子', (1700, 300), 48, '欢愉'),
-        ('随便骰子·特权', (1760, 400), 47, ''), ('领航旗帜', (1845, 555), 86, '三瓣形'),
-        ('翻飞之币', (1845, 631), 90, ''), ('数据拷贝仪', (1845, 707), 72, '月牙'),
-        (cw_equipment.EQUIP_UNKNOWN, (1843, 783), 37, '月牙')]), full_read=True)['owned_equips']
+        ('和平手枪', (1740, 210), 50, '', ()), ('随便骰子', (1700, 300), 48, '欢愉', ()),
+        ('随便骰子·特权', (1760, 400), 47, '白勾', ()), ('领航旗帜', (1845, 555), 86, '三瓣形', ()),
+        ('翻飞之币', (1845, 631), 90, '', ()), ('数据拷贝仪', (1845, 707), 72, '月牙', ()),
+        (cw_equipment.EQUIP_UNKNOWN, (1843, 783), 37, '月牙', ()),
+        (cw_equipment.EQUIP_UNKNOWN, (1800, 860), 41, '', ('随便骰子', '随便骰子·特权'))]), full_read=True)['owned_equips']
     assert [(e['name'], e['category'], e['advanced'], e['badge'], e['basic_names'], e['wear_only_by'], e['wearable'])
             for e in marked] == [
         ('和平手枪', '简易装备', False, '', ['简易装备'], [], None),
         ('随便骰子', '进阶装备', True, '欢愉', ['进阶装备', '阿哈装备'], [], False),
-        ('随便骰子·特权', '特权装备', True, '', ['特权装备'], [], None),
+        ('随便骰子·特权', '特权装备', True, '白勾', ['特权装备'], [], None),
         ('领航旗帜', '列车改件', False, '三瓣形', ['列车改件'], ['开拓银轨'], True),
         ('翻飞之币', '固有装备', False, '', ['固有装备'], ['赛飞儿'], True),
         ('数据拷贝仪', '骇客改件', False, '月牙', ['骇客改件'], ['银狼LV.999'], True),
-        (cw_equipment.EQUIP_UNKNOWN, '', False, '月牙', ['骇客改件'], ['银狼LV.999'], True)], (
+        (cw_equipment.EQUIP_UNKNOWN, '', False, '月牙', ['骇客改件'], ['银狼LV.999'], True),
+        (cw_equipment.EQUIP_UNKNOWN, '', False, '', [], [], None)], (
         'advanced 按类别算（进阶装备、特权装备）；badge 是识别认出的角标；'
         'basic_names = 装备定义里的基础名称（这件装备的类别），认出角标时再加上角标标出的基础名称'
         '（欢愉 → 阿哈装备、三瓣形 → 列车改件、月牙 → 骇客改件；重复的只留一个），认不出名字的只有角标给的；'
@@ -436,6 +439,8 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
         '登记了的限制每条都要满足：带面具的随便骰子多一条「阿哈装备 → 谁都不能穿」→ wearable False；'
         '认不出名字、只认出月牙的也按骇客改件查到限制；没登记限制的 wearable 是 None（没查到，不是谁都能穿）；'
         '认不出名字的装备 category 空、照样列出来')
+    # 和另一件装备共用同一张图、分不出是哪一条的:名字 unknown、may_be 列出可能是哪几条;分得出的 may_be 是空列表
+    assert [e['may_be'] for e in marked] == [[], [], [], [], [], [], [], ['随便骰子', '随便骰子·特权']]
     assert (full['gold'], full['phase'], full['hp'], full['streak'], full['deploy_count'], full['deploy_cap']) \
         == (73, (2, 5), 96, 4, 8, 8)
     assert full['team_size_over_cap'] is False and full['xp_progress'] == (0, 52)
@@ -489,8 +494,8 @@ def test_owned_dual_key_derived_from_one_read(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: object())
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=1620, y1=90, x2=1918, y2=710))
     reads: list = []
-    hits = [('量产型装甲', (1740, 210), 50, ''), ('量产型装甲', (1700, 300), 48, '欢愉'),
-            (cw_equipment.EQUIP_UNKNOWN, (1760, 350), 37, '月牙'), ('折叠小刀', (1760, 400), 47, '')]
+    hits = [('量产型装甲', (1740, 210), 50, '', ()), ('量产型装甲', (1700, 300), 48, '欢愉', ()),
+            (cw_equipment.EQUIP_UNKNOWN, (1760, 350), 37, '月牙', ()), ('折叠小刀', (1760, 400), 47, '', ())]
 
     def fake_read(_ctx, _frame, _templates):
         reads.append(1)
