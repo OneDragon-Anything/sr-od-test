@@ -36,6 +36,7 @@ from one_dragon.utils import str_utils
 from sr_od.application.currency_war.kernel.cw_game_state import (
     game_state_of,
 )
+from sr_od.application.currency_war.obs import cw_adventure_dialog_obs as obs_mod
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_adventure_dialog import (
     CwScreenAdventureDialog,
 )
@@ -156,9 +157,9 @@ def test_card_phase_full_chain_reports_and_consumes_idx(
     ])
     op = CwScreenAdventureDialog(test_context)
     # mock 卡选项读带(正面样本;实读三选一全负面为 R2/R2b 设计预期,
-    # 全链走通用须正面样本——读带 mock 单点,report/决策/点击全真链)
-    monkeypatch.setattr(op, '_read_card_units',
-                        lambda screen: list(_MOCK_UNITS))
+    # 全链走通用须正面样本——读法模块的卡选项读法 mock 单点,上报/决策/点击全真链)
+    monkeypatch.setattr(obs_mod, 'read_card_units',
+                        lambda ctx, screen: list(_MOCK_UNITS))
     result = _run_op(test_context, op)
 
     assert result.success, f'两段式全链应 success,实际 {result.status!r}'
@@ -213,8 +214,8 @@ def test_card_phase_attempt_cap_fails(
         {'frame': _F_CARD},
     ])
     op = CwScreenAdventureDialog(test_context)
-    monkeypatch.setattr(op, '_read_card_units',
-                        lambda screen: list(_MOCK_UNITS))
+    monkeypatch.setattr(obs_mod, 'read_card_units',
+                        lambda ctx, screen: list(_MOCK_UNITS))
     result = _run_op(test_context, op)
 
     assert not result.success, \
