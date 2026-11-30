@@ -1,4 +1,4 @@
-"""奇遇对话画面的观察函数与画面观察器测试(镜像 cw_screen_adventure_dialog_observer.py)。
+"""茶歇对话画面的观察函数与画面观察器测试(镜像 cw_screen_adventure_dialog_observer.py)。
 
 锁的设计约定:
 
@@ -7,7 +7,7 @@
 - 两个子态都不是的帧(箭头不在、选项卡读不出)→ 什么都不写,回执「没写」带本画面的原因;读数照样给;
 - 没有对局上下文、传图片路径读的历史图:都不写;读数照样有。
 
-上报走真函数;两张奇遇对话存档帧(2026-11-21 入库)跑真识别。
+上报走真函数;两张茶歇对话存档帧(2026-11-21 入库)跑真识别。
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
 )
 from sr_od.context.frame_source import offline_frame
 
-_SCREEN: str = '货币战争-奇遇对话'
+_SCREEN: str = '货币战争-茶歇对话'
 _F_DIALOG: tuple[str, str] = (_SCREEN, 'default')
 _F_CARD: tuple[str, str] = (_SCREEN, '选择卡')
 _ADVANCE_POINT: tuple[int, int] = (1492, 967)

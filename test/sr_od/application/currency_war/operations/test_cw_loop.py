@@ -1096,7 +1096,7 @@ class TestDispatchNewScreens:
         ('货币战争-幕后茶歇', '幕后茶歇', 'flow_tea_break', 'CwScreenTeaBreak'),
         ('货币战争-茶歇奖励', '茶歇奖励', 'flow_tea_break_reward',
          'CwScreenTeaBreakReward'),
-        ('货币战争-奇遇对话', '奇遇对话', 'flow_adventure_dialog',
+        ('货币战争-茶歇对话', '茶歇对话', 'flow_adventure_dialog',
          'CwScreenAdventureDialog'),
         ('货币战争-主角光环选择', '主角光环', 'flow_aura_select',
          'CwScreenAuraSelect'),

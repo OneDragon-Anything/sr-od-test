@@ -1,8 +1,8 @@
-"""奇遇对话 op 剧本集(CwScreenAdventureDialog;迭代 2026-11-20-cw-p0-chain
+"""茶歇对话 op 剧本集(CwScreenAdventureDialog;迭代 2026-11-20-cw-p0-chain
 tasks 3.3,design §2.2):
 
 - 剧本 1 = 推进 → 分诊备战出口:点箭头推进(箭头消失 = 对话尽判效锚)
-  → 分诊查备战标志命中 →「奇遇完成」交回主循环;partner_name 观察
+  → 分诊查备战标志命中 →「茶歇对话完成」交回主循环;partner_name 观察
   report 写入断言;
 - 剧本 2 = 分诊茶歇出口:对话尽切茶歇分支帧(标题词面「享用茶歇」与
   建档锚 text=茶歇 共字命中)→「茶歇页交回主循环」(触发链 = 主循环
@@ -41,10 +41,10 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_adventure_dia
     CwScreenAdventureDialog,
 )
 
-_ADV: str = '货币战争-奇遇对话'
+_ADV: str = '货币战争-茶歇对话'
 #: 对话页(箭头在场;伙伴名牌「姬奇貓」在卡区读带)。
 _F_DIALOG: tuple[str, str] = (_ADV, 'default')
-#: 奇遇选择卡页(箭头消失,卡带三选一)。
+#: 选项卡页(箭头消失,卡带三选一)。
 _F_CARD: tuple[str, str] = (_ADV, '选择卡')
 #: 选择卡确认态(选中卡展开,卡上确认钮在场)。
 _F_CARD_CONFIRM: tuple[str, str] = (_ADV, '选择卡确认')
@@ -101,8 +101,8 @@ def test_dialog_advance_then_triage_prep_exit(
     result = _run_op(test_context, op)
 
     assert result.success, f'推进备战出口应 success,实际 {result.status!r}'
-    assert '奇遇完成' in (result.status or ''), \
-        f'出口 status 应为奇遇完成语义,实际 {result.status!r}'
+    assert '茶歇对话完成' in (result.status or ''), \
+        f'出口 status 应为茶歇对话完成语义,实际 {result.status!r}'
     assert ctrl.click_hit_area(_ADV, '标识-对话箭头'), \
         f'应点击对话箭头推进,实际点击 {ctrl.recorded_clicks}'
     gs = game_state_of(test_context.cw_match.session)

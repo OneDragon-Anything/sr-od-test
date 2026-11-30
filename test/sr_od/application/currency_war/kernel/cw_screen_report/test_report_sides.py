@@ -1,7 +1,7 @@
 """cw_screen_report 包四新 obs 分侧自检(迭代 2026-11-20-cw-p0-chain
 tasks 3.1-3.4;design §2.5 上报形态申报的分侧断言面):
 
-- op1 茶歇 / op3 奇遇对话 / op4 光环选择 = **report 真实写**(函数在
+- op1 茶歇 / op3 茶歇对话 / op4 光环选择 = **report 真实写**(函数在
   场;实载荷写字段断言 + 空载荷读缺跳写闸断言);
 - op2 茶歇奖励 = **无 report 形态**(函数不在场——与
   test_cw_screen_tea_break_reward.py 的模块级断言互为补充,本文件从

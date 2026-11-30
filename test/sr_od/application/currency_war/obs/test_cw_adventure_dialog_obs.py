@@ -1,8 +1,8 @@
-"""奇遇对话画面的读法测试(镜像 obs/cw_adventure_dialog_obs.py)。
+"""茶歇对话画面的读法测试(镜像 obs/cw_adventure_dialog_obs.py)。
 
 锁的设计约定:
 
-- 子态规则:对话页(箭头在场)只读伙伴名、不读选项卡;奇遇选择卡页(箭头不在场)只读选项卡、不读伙伴名;
+- 子态规则:对话页(箭头在场)只读伙伴名、不读选项卡;选项卡页(箭头不在场)只读选项卡、不读伙伴名;
 - 选项卡读法的两道过滤:卡上确认钮的「确认」不算选项内容;对话气泡的长句不算选项卡;
 - 卡上确认钮的中心 = 识别域内含「确认」的文字框中心;确认钮不在场 = None。
 
@@ -17,7 +17,7 @@ from test.conftest import SrTestContext
 from one_dragon.utils import str_utils
 from sr_od.application.currency_war.obs import cw_adventure_dialog_obs as omod
 
-_SCREEN: str = '货币战争-奇遇对话'
+_SCREEN: str = '货币战争-茶歇对话'
 _F_DIALOG: tuple[str, str] = (_SCREEN, 'default')
 _F_CARD: tuple[str, str] = (_SCREEN, '选择卡')
 _F_CARD_CONFIRM: tuple[str, str] = (_SCREEN, '选择卡确认')
