@@ -55,7 +55,7 @@ def test_observe_writes_state_and_refresh_clicks_left_of_count_text(
         reset_running_state(test_context, op)
 
     assert result.success, f'刷新分支应 success,实际 {result.status!r}'
-    assert [o.char for o in match.gs.supply.value.options] == ['灵砂', '姬子·启行', '', '万敌', '娜塔莎']
+    assert [o.char for o in match.gs.supply.value.options] == ['灵砂', '姬子·启行', '丹恒·饮月', '万敌', '娜塔莎']
     assert match.gs.supply_refresh_left.value == 1
     assert len(op._card_points) == 5
     assert len(ctrl.recorded_clicks) == 1, f'刷新 = 只点圆钮一次,实际点击 {ctrl.recorded_clicks}'

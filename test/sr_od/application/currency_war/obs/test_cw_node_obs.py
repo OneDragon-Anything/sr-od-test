@@ -53,6 +53,9 @@ def test_classify_anchor_text_three_kinds() -> None:
     char_name = CHARACTERS[0].name
     assert _classify_anchor_text(char_name) == (SUPPLY_ANCHOR_KIND_CHAR,
                                                 char_name)
+    # 名字里的间隔号被读成圆点:换成规范间隔号以后查注册表,给的是注册表规范名。
+    assert _classify_anchor_text('丹恒•饮月') == (SUPPLY_ANCHOR_KIND_CHAR, '丹恒·饮月')
+    assert _classify_anchor_text('丹恒·饮月') == (SUPPLY_ANCHOR_KIND_CHAR, '丹恒·饮月')
     assert _classify_anchor_text('简易武装箱') == (SUPPLY_ANCHOR_KIND_BOX,
                                                   '简易武装箱')
     assert _classify_anchor_text('进阶武装箱') == (SUPPLY_ANCHOR_KIND_BOX,
@@ -228,8 +231,9 @@ _SUPPLY_READING: SupplyFrameReading | None = None
 def test_read_supply_frame_double_row_frame(test_context: SrTestContext) -> None:
     """补给节点归档帧 screens/货币战争-补给/双排装备.webp(上赛季画面,只当「别回退」的锚;
     真值 = 亲自看图核对):顶部「备战阶段 1-5」,五列各带两件装备,底行「剩余次数:1」。
-    点卡点从左到右、都在卡身那一行。第 3 列卡名行读到的圆点和角色名单里的不是同一个字符,
-    按现有读法落成 unknown(不在这次迁移范围,这里只锁它的装备)。"""
+    点卡点从左到右、都在卡身那一行。卡名从左到右 = 灵砂、姬子•启行、丹恒•饮月、万敌、娜塔莎
+    (画面上第二、三列画的是同一种圆点,识别却一列读成间隔号、一列读成圆点);名单里的规范名用间隔号,
+    所以第三列读数给「丹恒·饮月」。"""
     global _SUPPLY_READING
     if _SUPPLY_READING is None:
         if not test_context.has_screen('货币战争-补给', '双排装备'):
@@ -239,12 +243,12 @@ def test_read_supply_frame_double_row_frame(test_context: SrTestContext) -> None
     r = _SUPPLY_READING
     assert len(r.options) == 5
     cols = [(o.kind, o.char, o.equip, o.extra_equips, o.has_diamond) for o, _pt in r.options]
-    assert [cols[i] for i in (0, 1, 3, 4)] == [
+    assert cols == [
         ('char', '灵砂', '和平手枪', ('折叠小刀',), False),
         ('char', '姬子·启行', '以太钻头', ('量产型装甲',), False),
+        ('char', '丹恒·饮月', '光能电池', ('生命之花',), False),
         ('char', '万敌', '轮滑鞋', ('幸运星',), False),
-        ('char', '娜塔莎', '光能电池', ('折叠小刀',), False)]
-    assert cols[2][2:] == ('光能电池', ('生命之花',), False), '第 3 列只锁装备和钻标'
+        ('char', '娜塔莎', '光能电池', ('折叠小刀',), False)], cols
     xs = [pt.x for _o, pt in r.options]
     assert xs == sorted(xs) and all(pt.y == 550 for _o, pt in r.options)
     assert r.refresh_left == 1
