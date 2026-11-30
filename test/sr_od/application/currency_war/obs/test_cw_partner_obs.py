@@ -3,7 +3,8 @@
 锁的设计约定:
 
 - 候选 = 整帧文字识别里落在标签高度带和横向带内、2 到 4 个字、不在排除表里的文字,按中心从左到右;
-  左侧备战面板的流派标签和候选标签在同一行,靠横向带排除;
+  左侧备战面板的流派标签和候选标签在同一行,靠横向带排除;同一个词出现多次时逐条判(面板里的流派名
+  和候选标签同名、两张候选卡同名,都不丢候选);
 - 各候选的角色名与候选同序等长,认不出来时就是标签文字;
 - 点卡身的点 = (标签中心 x, 候选卡区建档带的中心 y);卡区没建档 = None。
 
@@ -54,7 +55,8 @@ def test_archive_frame_reads_one_candidate_and_click_point(
 
 def test_candidates_filter_band_and_exclude_words() -> None:
     """筛选规则:只收标签高度带 + 横向带里、2 到 4 个字的文字;面板上的流派标签(横向带外)和
-    按钮/标题文字不收;结果按中心 x 从左到右。"""
+    按钮/标题文字不收;结果按中心 x 从左到右。同一个词出现多次时逐条判:面板里的「护盾」不收,
+    两张都叫「护盾」的候选卡都收。"""
     items = [
         ('列车同行', 106, 362),    # 左侧备战面板的流派标签:横向带外,不收
         ('确认选择', 1490, 376),   # 按钮文字:在带里,但在排除表里,不收
@@ -62,17 +64,33 @@ def test_candidates_filter_band_and_exclude_words() -> None:
         ('O', 959, 375),           # 单个字符(卡面图标被读成一个字母):不到 2 个字,不收
         ('能量', 1300, 376),
         ('护盾', 1008, 376),
+        ('护盾', 700, 376),        # 另一张候选卡,流派名和上一张相同:各收各的
+        ('护盾', 130, 661),        # 左侧备战面板里的同名流派标签:横向带、高度带都在外,不收
         ('选择伙伴', 1055, 80),    # 标题:高度带外,不收
         ('太长了吧标签', 800, 370),  # 超过 4 个字,不收
     ]
 
     def _fake_ocr(*, image, rect, color_range, crop_first):
-        return {t: SimpleNamespace(max=SimpleNamespace(center=SimpleNamespace(x=x, y=y)))
-                for t, x, y in items}
+        return [SimpleNamespace(data=t, center=SimpleNamespace(x=x, y=y)) for t, x, y in items]
 
-    ctx = SimpleNamespace(ocr_service=SimpleNamespace(get_ocr_result_map=_fake_ocr))
+    ctx = SimpleNamespace(ocr_service=SimpleNamespace(get_ocr_result_list=_fake_ocr))
 
-    assert read_partner_candidates(ctx, object()) == [('护盾', 1008, 376), ('能量', 1300, 376)]
+    assert read_partner_candidates(ctx, object()) == [
+        ('护盾', 700, 376), ('护盾', 1008, 376), ('能量', 1300, 376)]
+
+
+_FRAME_UNSELECTED: tuple[str, str] = (PARTNER_SCREEN, '伙伴遮罩-未选中')
+
+
+def test_archive_frame_with_same_word_on_panel_reads_candidate(
+        test_context: SrTestContext) -> None:
+    """归档帧「伙伴遮罩-未选中」(亲自看图核对:浮层里一张候选卡,标签「护盾」;左侧备战面板里也有「护盾」):
+    候选读出来是卡上那一条,不是面板那一条。"""
+    if not test_context.has_screen(*_FRAME_UNSELECTED):
+        pytest.skip(f'存档截图缺失:screens/{_FRAME_UNSELECTED[0]}/{_FRAME_UNSELECTED[1]}.webp')
+    cands = read_partner_candidates(test_context, test_context.load_screen(*_FRAME_UNSELECTED))
+    assert len(cands) == 1 and cands[0][0] == '护盾', cands
+    assert 950 <= cands[0][1] <= 1070 and 340 <= cands[0][2] <= 400, cands[0]
 
 
 def test_click_point_is_none_without_archived_strip(
