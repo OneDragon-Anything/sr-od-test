@@ -6,6 +6,8 @@
 - 三档浮层帧各恰一对,✓ 点击坐标落在本档按钮的对照框内;框内装备格的名字与过不过
   线的结论 = 已知答案(测试仓三张浮层样本帧标定)。最高档帧的产物预览格不作门——那
   一件装备的图标模板还没入库,读数跟着模板库组成走。分数不锁(模板库随版本适配增长)。
+  图标库里的图按原尺寸入库,宽度不等于尺度的基准宽——认模板前要按模板宽度折算,
+  不折算则所有尺度都超出裁片、一格都认不出;三格名字读得出就锁住了这一点。
 - 「同一颗按钮内的峰合并」由上一条锁住:真按钮内有多个过阈值的相邻点,不合并就会
   配出多对、判成歧义。
 - 匹配范围向下外扩一个模板高、搜索矩形只过滤峰的位置:最末一行的合成帧在场;峰的
@@ -91,7 +93,7 @@ def _cancel_template() -> TemplateInfo:
 @cache
 def _equip_grays() -> dict:
     """装备图标灰度模板库(入库的那一份),全文件只加载一次。"""
-    return load_equip_tm_grays(get_project_root() / 'assets' / 'template' / 'cw_equip_plaza')
+    return load_equip_tm_grays(get_project_root() / 'assets' / 'template' / 'cw_equip')
 
 
 def _read(frame: object, equip_grays: dict | None = None,

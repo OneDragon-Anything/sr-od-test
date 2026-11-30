@@ -44,7 +44,7 @@
 - 靠角标才知道有东西的格子，盖掉角标后碰上的名字要领先第二名才算认出来（盾牌那格拿掉模板后碰上「光能盾牌」：
   领先不到 0.07，不认，报 ``EQUIP_UNKNOWN``）。
 
-模板从主仓 ``assets/template/cw_equip_plaza`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
+模板从主仓 ``assets/template/cw_equip`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
 """
 from __future__ import annotations
@@ -70,7 +70,7 @@ from sr_od.application.currency_war.obs.cw_identity_obs import (
 _SCREEN_NAME = '货币战争-备战'
 _SCREEN_DIR = '货币战争-备战'
 
-#: 已入库模板名单 = ``git -c core.quotepath=false ls-files assets/template/cw_equip_plaza``。
+#: 已入库模板名单 = ``git -c core.quotepath=false ls-files assets/template/cw_equip``。
 #: 后续入库的模板要补进来。
 _TRACKED_TMPL: tuple[str, ...] = (
     '仙舟舰队星徽', '以太钻头', '信心注入器', '光能电池', '光能盾牌', '光速螺旋桨', '冷笑话引擎', '击云掣电',
@@ -116,7 +116,7 @@ def _screens_dir() -> Path:
 @pytest.fixture(scope='module')
 def equip_templates() -> dict[str, object]:
     """装备栏读数用的模板（``load_equip_templates`` 结果，按已入库名单过滤）；整模块只加载一次。"""
-    base = get_project_root() / 'assets' / 'template' / 'cw_equip_plaza'
+    base = get_project_root() / 'assets' / 'template' / 'cw_equip'
     if not base.is_dir():
         pytest.skip('装备模板目录缺失')
     templates = ce.load_equip_templates(base)
@@ -134,7 +134,7 @@ def _load(name: str) -> object | None:
 @pytest.fixture(scope='module')
 def tmpl_grays() -> dict[str, object]:
     """模板的解码 + 灰度转换整模块只做一次,全部样本共用。"""
-    base = get_project_root() / 'assets' / 'template' / 'cw_equip_plaza'
+    base = get_project_root() / 'assets' / 'template' / 'cw_equip'
     if not base.is_dir():
         pytest.skip('装备模板目录缺失')
     grays = ce.load_equip_tm_grays(base)
@@ -449,3 +449,23 @@ def test_ensure_templates_dir_self_consistency() -> None:
     assert ce.ensure_equip_sift_templates(ctx) is not None
     assert getattr(ctx, 'cw_equip_tm_grays', None) is not None
     assert getattr(ctx, 'cw_equip_sift_templates', None) is not None
+
+
+def test_read_equip_icon_flattens_transparent_background(tmp_path: Path) -> None:
+    """图标库里放的是原图,带透明通道的原样存;读图时透明处压平在 ``_EQUIP_ICON_BACKGROUND`` 上、不透明处原样。
+
+    直接丢掉透明通道的话,露出的是文件里透明处碰巧存的底色(存成白的,整张图就成了白底),和实机格子对不上。
+    """
+    import cv2
+
+    bgra = np.zeros((8, 8, 4), np.uint8)
+    bgra[..., :3] = (255, 255, 255)          # 透明处,文件里存的底色是白色
+    bgra[2:6, 2:6] = (10, 200, 30, 255)      # 中间一块不透明(BGR)
+    path = tmp_path / 'icon.png'
+    cv2.imencode('.png', bgra)[1].tofile(str(path))
+
+    rgb = ce.read_equip_icon(path)
+
+    assert rgb.shape == (8, 8, 3)
+    assert tuple(int(v) for v in rgb[0, 0]) == ce._EQUIP_ICON_BACKGROUND
+    assert tuple(int(v) for v in rgb[2, 2]) == (30, 200, 10)

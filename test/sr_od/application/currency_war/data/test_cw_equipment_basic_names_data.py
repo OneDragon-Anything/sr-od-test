@@ -28,7 +28,7 @@ from sr_od.application.currency_war.obs.cw_trainshop_obs import _TRAIN_MOD_CATEG
 
 _TEMPLATE = 'assets/template'
 #: 装备图标库：每件装备一张图，文件名是装备名或它的别名
-_ICON_DIR = 'cw_equip_plaza'
+_ICON_DIR = 'cw_equip'
 
 
 def _names(sub: str) -> list[str]:
