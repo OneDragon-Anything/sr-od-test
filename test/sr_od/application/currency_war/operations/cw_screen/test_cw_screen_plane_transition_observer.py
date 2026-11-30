@@ -122,7 +122,7 @@ def test_opening_writes_baseline_once_and_passed_row_keeps_it(
 
     assert match.gs.node_path_baseline.value == baseline, '基线只写一次'
     assert [(c.token, c.channel) for c in match.gs.node_path.value.seq] == [
-        (None, 'dim'), ('reward', 'hu'), (None, 'none')]
+        (None, 'dim'), ('reward', 'icon'), (None, 'none')]
     assert get_node_ledger(match.session).seq_by_plane == {1: ['battle', 'reward', 'boss']}, \
         '按位合并:走过的格子、没认出的格子是 None,不动旧值'
 

@@ -25,7 +25,7 @@ _SIG = ChannelSig(family='obs', actor='test', screen='货币战争-备战', mode
 
 def _chain(plane: int, tokens: list) -> NodeChain:
     return NodeChain(plane=plane, seq=[
-        TokenCell(t, 'hu', 0.1) if t else TokenCell(None, 'none') for t in tokens])
+        TokenCell(t, 'icon', 0.1) if t else TokenCell(None, 'none') for t in tokens])
 
 
 def _diff(gs: GameState) -> bool:

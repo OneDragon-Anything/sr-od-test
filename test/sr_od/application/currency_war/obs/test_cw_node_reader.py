@@ -211,7 +211,7 @@ def test_prep_row_upcoming_icons_on_current_version_frames(
         [s.icon for s in upcoming]
     assert [s.node_type for s in upcoming] == [None, 'supply', 'battle', 'encounter', 'reward', None], \
         '菱形没有类型词记没认出;首领头像对不上任何图标,类型只由头像比对定'
-    assert all(s.hu_dist is not None and s.hu_dist <= 1 - ICON_TM_THR for s in upcoming[:5]), \
+    assert all(s.icon_dist is not None and s.icon_dist <= 1 - ICON_TM_THR for s in upcoming[:5]), \
         '认出来的格子匹配距离 = 1 − 匹配分,匹配分 ≥ 阈值'
 
     late = classify_node_row(_prep_row(test_context, 'owned_bar_aha_bond'), icons)

@@ -535,11 +535,11 @@ def test_capture_unrecognized_node_icons_only_for_unmatched_upcoming_icons(
     monkeypatch.setattr(pmod, '_NODE_ICON_SHOT_TS', {})
     screen = np.zeros((130, 900, 3), dtype=np.uint8)
     slots = [
-        NodeSlot(idx=0, cx=50, cy=60, state='current', node_type=None, hu_dist=None),
-        NodeSlot(idx=1, cx=150, cy=60, state='upcoming', node_type=None, hu_dist=0.14, icon='diamond'),
-        NodeSlot(idx=2, cx=250, cy=60, state='upcoming', node_type=None, hu_dist=0.6, icon=None),
-        NodeSlot(idx=3, cx=350, cy=60, state='past', node_type=None, hu_dist=None),
-        NodeSlot(idx=4, cx=450, cy=60, state='upcoming', node_type=None, hu_dist=0.5, icon=None),
+        NodeSlot(idx=0, cx=50, cy=60, state='current', node_type=None, icon_dist=None),
+        NodeSlot(idx=1, cx=150, cy=60, state='upcoming', node_type=None, icon_dist=0.14, icon='diamond'),
+        NodeSlot(idx=2, cx=250, cy=60, state='upcoming', node_type=None, icon_dist=0.6, icon=None),
+        NodeSlot(idx=3, cx=350, cy=60, state='past', node_type=None, icon_dist=None),
+        NodeSlot(idx=4, cx=450, cy=60, state='upcoming', node_type=None, icon_dist=0.5, icon=None),
     ]
 
     pmod._capture_unrecognized_node_icons(screen, slots, (0, 0, 900, 130))

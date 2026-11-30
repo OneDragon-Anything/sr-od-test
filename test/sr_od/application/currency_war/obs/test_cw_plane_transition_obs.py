@@ -68,7 +68,7 @@ def test_last_season_frame_structure(test_context: SrTestContext) -> None:
 
 
 def test_build_chain_cell_mapping() -> None:
-    """链构造:走过的 → dim;末格头像命中 / 不中;词表里的图标记类型、距离 = 1 − 匹配分;词表外记 none。"""
+    """链构造:走过的 → dim;末格头像命中(好匹配数记 boss_good)/ 不中;词表里的图标记类型、icon_dist = 1 − 匹配分;词表外记 none。"""
     def node(idx: int, **kw) -> omod.TransitionNode:
         return omod.TransitionNode(idx=idx, cx=0, cy=0, **kw)
 
@@ -83,11 +83,11 @@ def test_build_chain_cell_mapping() -> None:
     miss = omod.build_transition_chain(omod.PlaneTransitionFrameReading(
         plane=3, nodes=[node(0, icon='reward', score=0.9), node(1)]))
 
-    cells = [(c.token, c.channel, c.hu_dist) for c in hit.seq]
+    cells = [(c.token, c.channel, c.icon_dist, c.boss_good) for c in hit.seq]
     assert hit.plane == 3 and cells == [
-        ('battle', 'hu', 0.09), (None, 'dim', None), (None, 'none', None),
-        (None, 'none', None), (None, 'none', None), ('boss', 'sift', 10)]
-    assert [(c.token, c.channel) for c in miss.seq] == [('reward', 'hu'), (None, 'none')], \
+        ('battle', 'icon', 0.09, None), (None, 'dim', None, None), (None, 'none', None, None),
+        (None, 'none', None, None), (None, 'none', None, None), ('boss', 'sift', None, 10)], cells
+    assert [(c.token, c.channel) for c in miss.seq] == [('reward', 'icon'), (None, 'none')], \
         '末格头像没命中 → none,不回落图标匹配'
 
     unknown_plane = omod.PlaneTransitionFrameReading(plane=None, nodes=[node(0, icon='battle', score=0.9)])
