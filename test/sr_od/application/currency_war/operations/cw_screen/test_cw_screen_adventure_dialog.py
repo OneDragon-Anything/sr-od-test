@@ -149,7 +149,7 @@ def test_card_phase_full_chain_reports_and_consumes_idx(
          'exit': ('on_click_in', _ADV, '标识-对话箭头')},
         # 选择卡帧:点卡(落 mock 点击框内)推进到确认态帧
         {'frame': _F_CARD,
-         'exit': ('on_click_in', _ADV, '读区-奇遇卡按钮区')},
+         'exit': ('on_click_in', _ADV, '读区-选项卡按钮区')},
         # 确认态帧:点卡上确认钮推进回对话页(生效形态 = 箭头复现)
         {'frame': _F_CARD_CONFIRM,
          'exit': ('on_click_in', _ADV, '按钮-卡上确认')},
