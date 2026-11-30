@@ -6,7 +6,7 @@
 - ``read_node_sequence``:当前格的类型取它下面的节点名标签(只有当前格有标签);未来格的类型来自图标,
   菱形认出是菱形、但没有类型词,记没认出;
 - ``build_prep_node_chain``:走过的格 dim;当前格这一局还没有可沿用的读数时 none;认出类型的未来格
-  记 icon + 图标匹配距离 icon_dist(1 − 匹配分);没认出的未来格 none;最右一格首领头像没比中 none。
+  记 icon + 图标匹配距离 icon_dist(1 − 匹配分);没认出的未来格 none;最右一格首领头像认出来记 boss + sift。
 
 真帧 = 当前版本的备战存档帧(顶部节点条:当前格交叉剑、下面写「战斗」;未来格从左到右 = 菱形、
 购物袋、交叉剑、三个箭头、宝箱、首领头像)。
@@ -35,7 +35,7 @@ _SIG = ChannelSig(family='obs', actor='test', screen=_PREP, mode='read')
 
 
 def test_prep_row_reads_label_and_builds_chain(test_context: SrTestContext) -> None:
-    """当前格类型来自节点名标签;节点序列里未来格按图标记类型,菱形和首领头像那格记 none。"""
+    """当前格类型来自节点名标签;节点序列里未来格按图标记类型,菱形那格记 none;首领头像那格头像比中记 boss。"""
     if not test_context.has_screen(_PREP, _FRAME):
         pytest.skip(f'存档截图缺失:screens/{_PREP}/{_FRAME}.webp')
     frame = test_context.load_screen(_PREP, _FRAME)
@@ -55,6 +55,7 @@ def test_prep_row_reads_label_and_builds_chain(test_context: SrTestContext) -> N
     assert chain is not None and chain.plane == 3
     cells = [(c.token, c.channel) for c in chain.seq]
     assert cells == [(None, 'none'), (None, 'none'), ('supply', 'icon'), ('battle', 'icon'),
-                     ('encounter', 'icon'), ('reward', 'icon'), (None, 'none')], cells
+                     ('encounter', 'icon'), ('reward', 'icon'), ('boss', 'sift')], cells
     assert all(chain.seq[i].icon_dist is not None and chain.seq[i].icon_dist <= 1 - ICON_TM_THR
                for i in (2, 3, 4, 5)), '认出来的格子:图标匹配距离 = 1 − 匹配分,匹配分 ≥ 阈值'
+    assert chain.seq[6].boss_good is not None, '首领格:头像比对的好匹配数记在 boss_good'

@@ -9,8 +9,8 @@
   集外的新赛季公司(深渊育种科技)曾整库未命中致位面情报采集响亮失败;
 - **模板 × 双识别域兼容**:同一公司模板须在两个生产裁片域同时过断层门——
   大图标域(~105px)与节点条域(``classify_node_row`` boss 圆 ~56px patch,
-  备战条/位面条共用;位面详情彩色渲染态。备战屏锁灰态小图两代库都过不了门,
-  生产行为 = 保守拒判 ``NodeSlot.boss=None``,由重试/响亮失败防线兜底)。
+  备战条/位面条共用;位面详情彩色渲染态)。节点条上的小图裁片先放大再比
+  (``BOSS_SMALL_PATCH_SCALES``),认不出时保守拒判 ``NodeSlot.boss=None``。
   回归背景:不死者联盟旧模板为图鉴 60px 小图,在大图标域被同尺度实机大模板
   抢分(好匹配 7 vs 5,断层门不过)致位面情报采集响亮失败;
 - **非 boss 图标位不误命中**:语料帧详情条图标位为补给/战斗图标(非 boss
@@ -218,6 +218,39 @@ def test_prep_row_upcoming_icons_on_current_version_frames(
 
     assert [s.state for s in late] == ['past'] * 4 + ['current'] + ['upcoming'] * 2, [s.state for s in late]
     assert [(s.icon, s.node_type) for s in late[5:]] == [('reward', 'reward'), (None, None)]
+
+
+def test_prep_row_boss_avatar_needs_upscaled_comparison(test_context: SrTestContext) -> None:
+    """节点条上的首领头像只有 56 像素宽:裁片放大以后再比,才认得出、才认得对。
+
+    - equipped_flame_read(3-1):最右一格首领头像认出深穹智械科技;
+    - 奇兽花园横幅-后台9格满编:原尺寸比一次会认成虫人兵器(4 比 2,错),两个放大倍数都认出金血记忆体联盟。
+      名字是对着模板图亲眼核过的(头像裁片和认中的那张模板是同一个头像)。
+    两个倍数认出的名字必须一致:原尺寸和放大 2 倍在这张帧上名字不一致,不算命中。
+    """
+    from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
+        load_node_icon_templates,
+    )
+    from sr_od.application.currency_war.obs.cw_node_reader import (
+        BOSS_SMALL_PATCH_SCALES,
+        classify_node_row,
+        detect_node_circles,
+    )
+    icons = load_node_icon_templates()
+    assert icons, '官方节点图标库缺失:assets/template/cw_plane_node_icons'
+    tpls = _boss_templates()
+
+    assert classify_node_row(_prep_row(test_context, 'equipped_flame_read'), icons, tpls)[-1].boss \
+        == '深穹智械科技'
+
+    row = _prep_row(test_context, '奇兽花园横幅-后台9格满编')
+    assert classify_node_row(row, icons, tpls)[-1].boss == '金血记忆体联盟'
+    gray = cv2.cvtColor(row, cv2.COLOR_RGB2GRAY)
+    cx, cy, _r = detect_node_circles(gray)[-1]
+    patch = gray[cy - 28:cy + 28, cx - 28:cx + 28]
+    assert match_boss_sift(patch, tpls, (1, 2)) is None, '两个倍数认出的名字不一致:不算命中'
+    hit = match_boss_sift(patch, tpls, BOSS_SMALL_PATCH_SCALES)
+    assert hit is not None and hit[0] == '金血记忆体联盟', hit
 
 
 def test_new_template_not_hijacking_other_company_icons(
