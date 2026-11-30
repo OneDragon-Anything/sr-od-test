@@ -23,6 +23,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     NodeKey,
     game_state_of,
 )
+from sr_od.application.currency_war.obs.cw_node_icon_matcher import ICON_TM_THR
 from sr_od.application.currency_war.obs.cw_observation import (
     build_prep_node_chain,
     read_node_sequence,
@@ -55,5 +56,5 @@ def test_prep_row_reads_label_and_builds_chain(test_context: SrTestContext) -> N
     cells = [(c.token, c.channel) for c in chain.seq]
     assert cells == [(None, 'none'), (None, 'none'), ('supply', 'hu'), ('battle', 'hu'),
                      ('encounter', 'hu'), ('reward', 'hu'), (None, 'none')], cells
-    assert all(chain.seq[i].hu_dist is not None and chain.seq[i].hu_dist <= 0.2 for i in (2, 3, 4, 5)), \
-        '认出来的格子:图标匹配距离 = 1 − 匹配分,匹配分 ≥ 0.80'
+    assert all(chain.seq[i].hu_dist is not None and chain.seq[i].hu_dist <= 1 - ICON_TM_THR
+               for i in (2, 3, 4, 5)), '认出来的格子:图标匹配距离 = 1 − 匹配分,匹配分 ≥ 阈值'

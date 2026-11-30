@@ -196,6 +196,7 @@ def test_prep_row_upcoming_icons_on_current_version_frames(
     图标是什么类型以同一批帧上当前格下面的节点名标签为准(交叉剑 = 战斗、三个箭头 = 遭遇、宝箱 = 奖励)。
     """
     from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
+        ICON_TM_THR,
         load_node_icon_templates,
     )
     from sr_od.application.currency_war.obs.cw_node_reader import classify_node_row
@@ -210,8 +211,8 @@ def test_prep_row_upcoming_icons_on_current_version_frames(
         [s.icon for s in upcoming]
     assert [s.node_type for s in upcoming] == [None, 'supply', 'battle', 'encounter', 'reward', None], \
         '菱形没有类型词记没认出;首领头像对不上任何图标,类型只由头像比对定'
-    assert all(s.hu_dist is not None and s.hu_dist <= 0.2 for s in upcoming[:5]), \
-        '认出来的格子匹配距离 = 1 − 匹配分,不到 0.2(匹配分 ≥ 0.80)'
+    assert all(s.hu_dist is not None and s.hu_dist <= 1 - ICON_TM_THR for s in upcoming[:5]), \
+        '认出来的格子匹配距离 = 1 − 匹配分,匹配分 ≥ 阈值'
 
     late = classify_node_row(_prep_row(test_context, 'owned_bar_aha_bond'), icons)
 
