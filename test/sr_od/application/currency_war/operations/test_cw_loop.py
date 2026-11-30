@@ -24,7 +24,7 @@
 演法(粘滞形态无法实机复现,按剧本演):投资环境帧喂 OCR 假件「投资环境
 标题」——标题在入口门区内命中(过观察门)、又在卡名过滤带外被剔除 →
 act 节点「空候选 OCR 读缺」fail,与现役申报的 fail 点一致;链尾在投资
-环境帧上「备战阶段」识别标志恒 miss → 假时钟跨过超时线 fail。
+环境帧上认不出备战画面 → 假时钟跨过超时线 fail。
 """
 
 from types import SimpleNamespace
@@ -136,7 +136,8 @@ def _overlap_in_zone(hit_rect, zone) -> float:
 
 def _install_ocr_stub(monkeypatch: pytest.MonkeyPatch,
                       test_context: SrTestContext,
-                      entries_by_frame: dict[int, list[tuple[str, int, int]]],
+                      entries_by_frame: dict[int, list[
+                          tuple[str, int, int] | tuple[str, int, int, int, int]]],
                       ) -> None:
     """按帧分流的 OCR 假件,挂 ``get_ocr_result_list`` 单点——入口门
     (``find_area``)与卡名读法(``read_invest_env_card_names``)/刷新计数的共同底层汇点,
@@ -486,7 +487,7 @@ def test_chain_ok_reset_breaks_streak(
             shell._dispatch_identity_screen(
                 '货币战争-投资环境', ctrl.current_frame)   # 粘滞直调 → n=2
             n_before_switch = shell._op_fail_streak_n
-            # 切备战帧直调:链首门 miss fail(tick)→ 链尾锚命中 ok(归零)。
+            # 切备战帧直调:链首门 miss fail(tick)→ 链尾认出备战画面 ok(归零)。
             ctrl.set_phases([{'frame': _PREP_FRAME}])
             real_tail_cls = cw_loop_module.CwScreenWaitOneOne
             tail_seen: list[int] = []
