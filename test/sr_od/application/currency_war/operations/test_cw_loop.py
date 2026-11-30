@@ -66,9 +66,9 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_wait_one_one 
     CwScreenWaitOneOne,
 )
 
-#: 投资环境归档帧(3 选 1 modal,无「备战阶段」文本锚——链尾粘滞 fail 的物理前提)。
+#: 投资环境归档帧(3 选 1 modal,认不出备战画面——链尾粘滞 fail 的物理前提)。
 _INVEST_FRAME: tuple[str, str] = ('货币战争-投资环境', 'default')
-#: 备战归档帧(有「备战阶段」文本锚——链尾 ok 归零的物理前提)。
+#: 备战归档帧(框架认得出备战画面——链尾 ok 归零的物理前提)。
 _PREP_FRAME: tuple[str, str] = ('货币战争-备战', 'deployed_2star')
 
 #: 链形分支的链级计数键(与生产接线同值,单一源 = cw_loop.py 投资环境分支)。
@@ -140,12 +140,16 @@ def _install_ocr_stub(monkeypatch: pytest.MonkeyPatch,
                       ) -> None:
     """按帧分流的 OCR 假件,挂 ``get_ocr_result_list`` 单点——入口门
     (``find_area``)与卡名读法(``read_invest_env_card_names``)/刷新计数的共同底层汇点,
-    桩一处两个消费面同源;缺省帧回空(识别恒 miss,失败形态干净)。"""
+    桩一处两个消费面同源;缺省帧回空(识别恒 miss,失败形态干净)。
+    条目 ``(文字, cx, cy)`` 的识别框固定 120×30;识别区比它窄时用
+    ``(文字, cx, cy, 宽, 高)`` 给小一号的框,否则过不了「七成在区内」的过滤。"""
     def _stub(image, color_range=None, rect=None, crop_first=False,
               threshold=0, merge_line_distance=-1):
         out = []
-        for text, cx, cy in entries_by_frame.get(id(image), []):
-            hit = OcrMatchResult(c=1.0, x=cx - 60, y=cy - 15, w=120, h=30,
+        for entry in entries_by_frame.get(id(image), []):
+            text, cx, cy, *size = entry
+            w, h = (size[0], size[1]) if size else (120, 30)
+            hit = OcrMatchResult(c=1.0, x=cx - w // 2, y=cy - h // 2, w=w, h=h,
                                  data=text)
             if rect is None or _overlap_in_zone(hit.rect, rect) > 0.7:
                 out.append(hit)
@@ -177,14 +181,21 @@ def _make_shell(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     frame_prep = ctrl.current_frame
     invest_cx, invest_cy = _area_center(
         test_context, '货币战争-投资环境', '标识-投资环境')
-    prep_cx, prep_cy = _area_center(test_context, '货币战争-备战', '标识-备战阶段')
+    battle_c = _area_center(test_context, '货币战争-备战', '按钮-出战')
+    front_c = _area_center(test_context, '货币战争-备战', '标识-前台区域')
+    back_c = _area_center(test_context, '货币战争-备战', '标识-后台区域')
     _install_ocr_stub(monkeypatch, test_context, {
         # 投资环境帧:标题文本——门区内命中(过观察门);标题不在「读区-环境名横带」里
         # → 卡名读法(``read_invest_env_card_names``)一张都没读到
         # → act「空候选 OCR 读缺」fail(fail 点与现役申报一致)。
         id(frame_invest): [('投资环境', invest_cx, invest_cy)],
-        # 备战帧:「备战阶段」——链尾文本锚命中 → 链尾 ok(归零场景的通路)。
-        id(frame_prep): [('备战阶段', prep_cx, prep_cy)],
+        # 备战帧:备战的三个识别标志——链尾(等待 1-1)靠框架认出备战画面判就绪
+        # → 链尾 ok(归零场景的通路)。「出战」钮区宽 66,识别框给 60×30。
+        id(frame_prep): [
+            ('出战', battle_c[0], battle_c[1], 60, 30),
+            ('前台区域', front_c[0], front_c[1]),
+            ('后台区域', back_c[0], back_c[1]),
+        ],
     })
     # 决策帧留存证据桩 + 项目根重定向(分派包装留证面零落盘;先例同款)。
     monkeypatch.setattr(

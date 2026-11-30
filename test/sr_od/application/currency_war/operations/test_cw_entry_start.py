@@ -31,6 +31,7 @@ import sr_od.application.currency_war.operations.cw_entry.cw_entry_exit as cw_en
 import sr_od.application.currency_war.operations.cw_entry.cw_entry_start as cw_entry_start_module
 import sr_od.application.currency_war.strategies.impl.cw_strategy as cw_strategy_module
 import sr_od.application.currency_war.strategies.impl.cw_strategy_manager as cw_strategy_manager_module
+from sr_od.application.currency_war.kernel import cw_obs_core
 from sr_od.application.currency_war.operations.cw_entry.cw_entry_start import (
     CwEntryStart,
 )
@@ -44,6 +45,17 @@ _BRIEFING = '货币战争-简报'
 _PREP = '货币战争-备战'
 
 _BLANK = np.zeros((1080, 1920, 3), dtype=np.uint8)
+
+
+def _stub_prep_identity(monkeypatch: pytest.MonkeyPatch,
+                        state: dict[str, str]) -> None:
+    """到达备战的判定按画面状态机应答(真判定 = 框架认画面,要有真帧才跑得动):
+    当前模拟画面 ∈ 备战家族(加调用方追加的画面)→ 画面名,否则 None。"""
+    def _fake_current_prep_screen(self, screen, extra_screens=()):
+        cur = state['screen']
+        return cur if cur in (*cw_obs_core.PREP_FAMILY_SCREENS, *extra_screens) else None
+
+    monkeypatch.setattr(CwEntryStart, 'current_prep_screen', _fake_current_prep_screen)
 
 
 class _WatchedCwEntryStart(WatchdogOperationMixin, CwEntryStart):
@@ -85,8 +97,6 @@ class TestPendingDisposeReentry:
 
         def _fake_find_area(self, screen, s_name, a_name, *args, **kwargs):
             cur = state['screen']
-            if cur == _PREP and s_name == CwEntryStart.PREP_SCREEN:
-                return self.round_success(status=a_name)
             if cur == _LOBBY and s_name == CwEntryStart.LOBBY_SCREEN \
                     and a_name == '标识-玩法名':
                 return self.round_success(status=a_name)
@@ -132,6 +142,7 @@ class TestPendingDisposeReentry:
             CwEntryStart, 'round_by_find_and_click_area', _fake_find_and_click)
         monkeypatch.setattr(CwEntryStart, 'round_by_ocr', _fake_ocr)
         monkeypatch.setattr(CwEntryStart, 'round_by_ocr_and_click', _fake_ocr)
+        _stub_prep_identity(monkeypatch, state)
         monkeypatch.setattr(
             cw_entry_start_module, 'get_match_screen_name', _fake_match)
         # 委托假类桩在 cw_entry_exit 模块属性上:生产侧节点内惰性 import
@@ -252,8 +263,6 @@ class TestNewGameSignalsSingleContainer:
         def _fake_find_area(self, screen, s_name, a_name, *args, **kwargs):
             cur = state['screen']
             hit = (
-                (cur == _PREP and s_name == CwEntryStart.PREP_SCREEN
-                 and a_name == '备战标识-购买经验'),
                 (cur == _DIFFICULTY and s_name == CwEntryStart.DIFFICULTY_SCREEN
                  and a_name in ('标识-当前职级难度效果', '按钮-开始对局')),
                 (cur == _BRIEFING and s_name == CwEntryStart.BRIEFING_SCREEN
@@ -326,6 +335,7 @@ class TestNewGameSignalsSingleContainer:
             CwEntryStart, 'round_by_find_and_click_area', _fake_find_and_click)
         monkeypatch.setattr(CwEntryStart, 'round_by_ocr', _fake_ocr)
         monkeypatch.setattr(CwEntryStart, 'round_by_ocr_and_click', _fake_ocr)
+        _stub_prep_identity(monkeypatch, state)
         monkeypatch.setattr(
             cw_entry_start_module, 'get_match_screen_name', _fake_match)
         monkeypatch.setattr(
@@ -419,3 +429,25 @@ class TestNewGameSignalsSingleContainer:
         games = assign_games(tmp_path)
         assert len(games) == 1 and games[0]['segments'] == [match.created_run_id], (
             f'一次新局应装恰 1 局且段 = 本局 run,实际 {games}')
+
+
+class TestAtPrepUsesFrameworkIdentity:
+    """到达备战的判定 = 框架认画面(存档帧,真识别),清单 = 备战家族 +
+    ``cw_obs_core.PREP_INTRO_OVERLAY_SCREENS``。
+
+    备战帧算到达,等级满 10 级同样算;压着「奇遇介绍」浮层的备战帧同样算到达
+    (浮层出现时备战界面已经在底下;浮层的关闭归主循环备战 op 的入口清场)。"""
+
+    @pytest.mark.parametrize('frame', [
+        pytest.param(('货币战争-备战', '阶段杂散小记号-1-1'), id='1-1 到达帧'),
+        pytest.param(('货币战争-备战', '奇兽花园横幅-后台9格满编'), id='满级备战帧'),
+        pytest.param(('货币战争-备战-奇遇介绍', '介绍浮层'), id='压着奇遇介绍浮层'),
+    ])
+    def test_at_prep(self, test_context: SrTestContext,
+                     frame: tuple[str, str]) -> None:
+        screen_name, state = frame
+        if not test_context.has_screen(screen_name, state):
+            pytest.skip(f'存档截图缺失:screens/{screen_name}/{state}.webp')
+        img = test_context.load_screen(screen_name, state)
+
+        assert CwEntryStart(test_context)._at_prep(img) is True  # noqa: SLF001
