@@ -159,7 +159,7 @@ def test_equip_exact_and_recipes() -> None:
     e = sail.matches[0]
     assert e.effect != ''
     assert e.category == '进阶装备'
-    assert (e.wear_only_by, e.wearable) == ([], None), '没登记限制:名单空、能不能穿是 null(没查到)'
+    assert (e.wear_only_by, e.wearable) == ([], True), '进阶装备登记了谁都能穿:名单空、能不能穿是 true'
 
     badge = lookup_cw_equip('开拓银轨星徽')
     assert badge.status == 'success'

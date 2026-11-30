@@ -411,7 +411,7 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
     assert full['owned_equips'] == [{'name': '和平手枪', 'category': full['owned_equips'][0]['category'],
                                      'cx': 1740, 'cy': 210, 'inliers': 50, 'advanced': False, 'badge': '',
                                      'may_be': [],
-                                     'basic_names': ['简易装备'], 'wear_only_by': [], 'wearable': None}]
+                                     'basic_names': ['简易装备'], 'wear_only_by': [], 'wearable': True}]
     assert full['armory_boxes'] == [{'slot': 8, 'name': '特权武装箱', 'cx': 1312, 'cy': 912}]
     assert full['reward_ores'] == [{'color': 'gray', 'cx': 1316, 'cy': 284, 'r': 18}]
     assert full['bench']['slots'][1] == {'kind': 'supply_box', 'unit': None, 'item': '特权武装箱'}
@@ -424,9 +424,9 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
         (cw_equipment.EQUIP_UNKNOWN, (1800, 860), 41, '', ('随便骰子', '随便骰子·特权'))]), full_read=True)['owned_equips']
     assert [(e['name'], e['category'], e['advanced'], e['badge'], e['basic_names'], e['wear_only_by'], e['wearable'])
             for e in marked] == [
-        ('和平手枪', '简易装备', False, '', ['简易装备'], [], None),
+        ('和平手枪', '简易装备', False, '', ['简易装备'], [], True),
         ('随便骰子', '进阶装备', True, '欢愉', ['进阶装备', '阿哈装备'], [], False),
-        ('随便骰子·特权', '特权装备', True, '白勾', ['特权装备'], [], None),
+        ('随便骰子·特权', '特权装备', True, '白勾', ['特权装备'], [], True),
         ('领航旗帜', '列车改件', False, '三瓣形', ['列车改件'], ['开拓银轨'], True),
         ('翻飞之币', '固有装备', False, '', ['固有装备'], ['赛飞儿'], True),
         ('数据拷贝仪', '骇客改件', False, '月牙', ['骇客改件'], ['银狼LV.999'], True),
@@ -437,7 +437,8 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
         '（欢愉 → 阿哈装备、三瓣形 → 列车改件、月牙 → 骇客改件；重复的只留一个），认不出名字的只有角标给的；'
         'wear_only_by / wearable 按这件装备叫得出的每个名字查穿戴规则表（装备名、类别、认出角标时的形态），'
         '登记了的限制每条都要满足：带面具的随便骰子多一条「阿哈装备 → 谁都不能穿」→ wearable False；'
-        '认不出名字、只认出月牙的也按骇客改件查到限制；没登记限制的 wearable 是 None（没查到，不是谁都能穿）；'
+        '认不出名字、只认出月牙的也按骇客改件查到限制；简易、进阶、特权装备登记了「谁都能穿」→ wearable True；'
+        '什么名字都没有的 wearable 是 None（没查到，不是谁都能穿）；'
         '认不出名字的装备 category 空、照样列出来')
     # 和另一件装备共用同一张图、分不出是哪一条的:名字 unknown、may_be 列出可能是哪几条;分得出的 may_be 是空列表
     assert [e['may_be'] for e in marked] == [[], [], [], [], [], [], [], ['随便骰子', '随便骰子·特权']]
