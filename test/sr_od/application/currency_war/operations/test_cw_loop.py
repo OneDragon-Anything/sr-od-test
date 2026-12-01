@@ -633,13 +633,13 @@ def test_exit_status_texts_stable(
         'sr_od.application.currency_war.operations.decision_frame_hooks.'
         'get_project_root', lambda: tmp_path)
     # 阶段一身份解析桩为未命中:真实全扫描对本用例是纯识别成本,且
-    # 备战帧本不在阶段一清单(清单不含备战,判定归属两识别标志同帧)。
+    # 备战帧本不在阶段一清单(清单不含备战家族,判定归属阶段二)。
     monkeypatch.setattr(CwLoop, '_resolve_frame_identity',
                         lambda self, screen: (None, []))
     # 备战认领判定桩为命中(本用例目标 = 停点出口文本,非认领判定本身;
-    # 真实判定 = prep_anchors_hit,由 flow 层测试覆盖)。
-    monkeypatch.setattr(cw_loop_module, 'prep_anchors_hit',
-                        lambda op, screen: True)
+    # 真实判定 = CwOperation.current_prep_screen,认领判定本身的用例另锁)。
+    monkeypatch.setattr(CwLoop, 'current_prep_screen',
+                        lambda self, screen, extra_screens=(): '货币战争-备战')
     shell = CwLoop.__new__(CwLoop)
     shell.ctx = test_context
     shell.last_screenshot = ctrl.current_frame
@@ -707,8 +707,8 @@ def test_stop_at_prep_needs_overlay_absent(
         'get_project_root', lambda: tmp_path)
     monkeypatch.setattr(CwLoop, '_resolve_frame_identity',
                         lambda self, screen: (None, []))
-    monkeypatch.setattr(cw_loop_module, 'prep_anchors_hit',
-                        lambda op, screen: True)
+    monkeypatch.setattr(CwLoop, 'current_prep_screen',
+                        lambda self, screen, extra_screens=(): '货币战争-备战')
     shell = CwLoop.__new__(CwLoop)
     shell.ctx = test_context
     shell.last_screenshot = ctrl.current_frame
@@ -947,8 +947,8 @@ class TestBattleFrameRecoveryGate:
     def _drive_one_iter(test_context: SrTestContext,
                         monkeypatch: pytest.MonkeyPatch,
                         opened_via: str) -> None:
-        """壳直驱一轮:识别面全桩为未命中(身份解析桩 None + prep_anchors_hit
-        桩 False——本用例目标 = iter1 恢复检测门,非认领判定本体),首读桩
+        """壳直驱一轮:识别面全桩为未命中(身份解析桩 None + 备战认领桩 None
+        ——本用例目标 = iter1 恢复检测门,非认领判定本体),首读桩
         给中局读数(round>1 = 上局残局读数形态)。"""
         from types import SimpleNamespace
         ctrl = FixtureController(
@@ -969,8 +969,8 @@ class TestBattleFrameRecoveryGate:
         monkeypatch.setattr(cw_loop_module, 'read_game_state',
                             lambda *a, **k: SimpleNamespace(round_num=9,
                                                             plane=1))
-        monkeypatch.setattr(cw_loop_module, 'prep_anchors_hit',
-                            lambda op, screen: False)
+        monkeypatch.setattr(CwLoop, 'current_prep_screen',
+                            lambda self, screen, extra_screens=(): None)
         shell = CwLoop.__new__(CwLoop)
         shell.ctx = test_context
         shell.last_screenshot = ctrl.current_frame
