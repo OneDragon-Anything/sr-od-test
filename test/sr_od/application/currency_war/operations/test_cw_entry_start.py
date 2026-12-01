@@ -26,7 +26,7 @@ from test.harness.fixture_controller import (
 )
 from test.harness.run_id_clock import advancing_run_clock
 
-import sr_od.application.currency_war.obs.cw_observation as cw_observation_module
+import sr_od.application.currency_war.obs.cw_difficulty_confirm_obs as cw_difficulty_confirm_obs_module
 import sr_od.application.currency_war.operations.cw_entry.cw_entry_exit as cw_entry_exit_module
 import sr_od.application.currency_war.operations.cw_entry.cw_entry_start as cw_entry_start_module
 import sr_od.application.currency_war.strategies.impl.cw_strategy as cw_strategy_module
@@ -340,7 +340,7 @@ class TestNewGameSignalsSingleContainer:
             cw_entry_start_module, 'get_match_screen_name', _fake_match)
         monkeypatch.setattr(
             cw_entry_start_module, 'CwScreenBriefing', _FakeCwScreenBriefing)
-        monkeypatch.setattr(cw_observation_module, 'read_selected_difficulty',
+        monkeypatch.setattr(cw_difficulty_confirm_obs_module, 'read_selected_difficulty',
                             lambda ctx, screen: 'A5')
         # 两探针都住在各自模块属性上:生产侧节点内惰性 import 读模块属性。
         monkeypatch.setattr(cw_strategy_manager_module, 'establish_new_match',
