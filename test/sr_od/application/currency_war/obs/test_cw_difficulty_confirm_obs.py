@@ -37,14 +37,16 @@ def test_parse_selected_difficulty() -> None:
     assert parse_selected_difficulty(['A8-5']) == 'A8-5'
     assert parse_selected_difficulty(['A6投资']) == 'A6'
     assert parse_selected_difficulty(['A8财富']) == 'A8'
+    assert parse_selected_difficulty(['A5B']) == ''
     assert parse_selected_difficulty(['当前职级难度效果', '敌人难度+1']) == ''
     assert parse_selected_difficulty([]) == ''
 
 
 def test_parse_positive_int_and_pick_tier_number() -> None:
-    """正整数解析与焦点带档位挑框:排除锁图标误读、忽略非数字、多块取字高最高。"""
+    """正整数解析与焦点带档位挑框:排除 0 与锁图标误读、忽略非数字、多块取字高最高。"""
     assert parse_positive_int(['35']) == 35
     assert parse_positive_int(['敌人难度', '108']) == 108
+    assert parse_positive_int(['0']) is None
     assert parse_positive_int(['晋升赛']) is None
 
     lock_rect = Rect(201, 397, 246, 450)
@@ -55,6 +57,8 @@ def test_parse_positive_int_and_pick_tier_number() -> None:
     assert pick_tier_number(hits, lock_rect) == 5
     # 即使不传 lock_rect,也按字高优先选出大数字
     assert pick_tier_number(hits, None) == 5
+    assert pick_tier_number([OcrMatchResult(c=0.95, x=245, y=380, w=60, h=80, data='0')],
+                            lock_rect) is None
     assert pick_tier_number([OcrMatchResult(c=0.95, x=220, y=400, w=100, h=40, data='晋升赛')],
                             lock_rect) is None
 
