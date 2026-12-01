@@ -292,3 +292,169 @@ class TestMainFailClosedExit:
         assert excinfo.value.code == 1
         out = capsys.readouterr().out
         assert 'FAIL-CLOSED' in out and '999999999' in out
+
+
+class TestMultiSourceParsers:
+    """三源解析器核心契约(攻略广场 / BWIKI / 米游社 wiki)。
+
+    出处 = gen_traits.py 模块头「数据源分工」与各解析函数 docstring。
+    """
+
+    def test_plaza_render_rich_icon_dedup_and_fill(self):
+        """display=icon 缺文字时补属性名(双图标合为前/后台强度),前后已有同名文字不重复。"""
+        prop_map = {
+            'ExtraFrontPowerAddedRatio1': '前台强度',
+            'ExtraBackPowerAddedRatio1': '后台强度',
+            'ExtraSpeedAddedRatio1': '速度增幅',
+            'ExtraHeight': '身高',
+        }
+        # 1) 纯图标无紧邻文字 → 补全属性名
+        s1, w1 = _gt.render_rich(
+            '提供<color=#f29e38ff>40%</color>'
+            '<property type=ExtraFrontPowerAddedRatio1 display=icon>'
+            '<property type=ExtraBackPowerAddedRatio1 display=icon>'
+            '和20%<property type=ExtraSpeedAddedRatio1 display=icon>。',
+            prop_map,
+        )
+        assert w1 == []
+        assert s1 == '提供40%前/后台强度和20%速度增幅。'
+
+        # 2) 后缀已有「前/后台强度」、前缀已有「【身高】」→ 不重复
+        s2, w2 = _gt.render_rich(
+            '20%<property type=ExtraFrontPowerAddedRatio1 display=icon>'
+            '<property type=ExtraBackPowerAddedRatio1 display=icon>前/后台强度，'
+            '获得1点【身高】<property type=ExtraHeight display=icon>和2点<property type=ExtraHeight display=icon>。',
+            prop_map,
+        )
+        assert w2 == []
+        assert s2 == '20%前/后台强度，获得1点【身高】和2点身高。'
+
+    def test_bwiki_season_slice_icon_and_variants(self):
+        """BWIKI 先剥注释再切赛季节;图标防重复补名;切换板多块提取全部变体并剔除实时计数行。"""
+        wt_single = (
+            '<!-- ==入画奇航== 注释里的假标题 -->\n'
+            '==入画奇航==\n'
+            '{{货币战争/羁绊|测试羁绊|阵营羁绊\n'
+            '|描述=获得{{颜色|描述2|10%}}[[文件:货币战争-前台强度.png|link=]][[文件:货币战争-后台强度.png|link=]]。\n'
+            '|提示1=【身高】[[文件:货币战争-身高.png|link=]]：每点强化。<br>当前装备数： 0/12\n'
+            '|羁绊2级=提供20%[[文件:货币战争-速度增幅.png|link=]]。\n'
+            '}}\n'
+            '==零和博弈==\n'
+            '{{货币战争/羁绊|测试羁绊|阵营羁绊|描述=旧赛季|羁绊2级=旧效果}}\n'
+        )
+        parsed, warns = _gt.parse_bwiki_trait(wt_single, season='入画奇航')
+        assert warns == [] and parsed is not None
+        assert parsed['simple_desc'] == '获得10%前/后台强度。'
+        assert parsed['layers'] == [{'layer': 2, 'trait_desc': '提供20%速度增幅。'}]
+        assert parsed['remarks'] == ['【身高】：每点强化。']  # 实时计数行已剥
+
+        wt_multi = (
+            '{{切换板|默认显示|幻月游戏·愿力}}\n'
+            '{{切换板|默认折叠|幻月游戏·经验}}\n'
+            '{{货币战争/羁绊|幻月游戏|阵营羁绊\n'
+            '|描述=规则A\n|羁绊3级=A3\n|羁绊9级=A9\n}}\n'
+            '{{货币战争/羁绊|幻月游戏|阵营羁绊\n'
+            '|描述=规则B\n|羁绊3级=B3\n|羁绊10级=B10\n}}\n'
+        )
+        parsed_m, warns_m = _gt.parse_bwiki_trait(wt_multi, season='入画奇航')
+        assert warns_m == [] and parsed_m is not None
+        assert [v['name'] for v in parsed_m['variants']] == ['幻月游戏·愿力', '幻月游戏·经验']
+        assert [ly['layer'] for ly in parsed_m['variants'][0]['layers']] == [3, 9]
+
+    def test_miyoushe_wiki_parser_and_quality_guard(self):
+        """米游社 wiki 提取介绍/分级/备注并识别错括号与残缺转义符。"""
+        clean_html = (
+            '<td class="h3">介绍</td><td><p>总述内容。</p><p><em>备注一。</em></p></td>'
+            '<h2>羁绊分级效果</h2>'
+            '<p><span>2</span>：二档效果。</p><p><span>4</span>：四档效果。</p>'
+            '<p><em>备注二。</em></p>'
+        )
+        ok = _gt.parse_wiki_entry(clean_html)
+        assert ok['simple_desc'] == '总述内容。'
+        assert ok['layers'] == [{'layer': 2, 'trait_desc': '二档效果。'},
+                                {'layer': 4, 'trait_desc': '四档效果。'}]
+        assert ok['remarks'] == ['备注一。', '备注二。']
+        assert ok['quality_issues'] == []
+
+        dirty_html = (
+            '<td class="h3">介绍</td><td><p>总述</p></td>'
+            '<h2>羁绊分级效果</h2>'
+            '<p>2：消耗&gt;获得[共舞】。</p>'
+        )
+        bad = _gt.parse_wiki_entry(dirty_html)
+        assert len(bad['quality_issues']) == 2
+
+
+class TestMergeTraitTexts:
+    """多源文案合并:优先级、档位门禁自动降级、显式覆盖表与多规则变体。
+
+    出处 = gen_traits.py 模块头「多源文案合并策略」。
+    """
+
+    def test_priority_tier_gate_override_and_variants(self, monkeypatch):
+        """验证四条路径:正常选 bwiki;bwiki 档位不符降级到干净的 miyoushe_wiki;
+        社区源全不过门禁回落 plaza;显式覆盖表锁定源;多规则写 variants 且保留骨架档位。"""
+        products = {
+            't_bw': {**_prod('t_bw', '常规甲', layers=(2, 4)),
+                     'simple_desc': 'plaza甲', 'remarks': ['p_rem'], 'variants': [], 'desc_source': 'plaza'},
+            't_wiki': {**_prod('t_wiki', '常规乙', layers=(1, 2)),
+                       'simple_desc': 'plaza乙', 'remarks': [], 'variants': [], 'desc_source': 'plaza'},
+            't_plaza': {**_prod('t_plaza', '常规丙', layers=(1, 2)),
+                        'simple_desc': 'plaza丙', 'remarks': ['p_c'], 'variants': [], 'desc_source': 'plaza'},
+            't_ovr': {**_prod('t_ovr', '指定丁', layers=(1, 2)),
+                      'simple_desc': 'plaza丁', 'remarks': [], 'variants': [], 'desc_source': 'plaza'},
+            't_var': {**_prod('t_var', '多规则戊', layers=(3, 10)),
+                      'simple_desc': '总述戊', 'remarks': [], 'variants': [], 'desc_source': 'plaza'},
+        }
+        bwiki_parsed = {
+            '常规甲': {'simple_desc': 'bw甲', 'layers': [
+                {'layer': 2, 'trait_desc': 'bw2'}, {'layer': 4, 'trait_desc': 'bw4'}],
+                'remarks': ['bw_rem'], 'variants': []},
+            # 档位 1/2/3/4 != plaza 1/2 → 门禁拒绝
+            '常规乙': {'simple_desc': '旧bw乙', 'layers': [
+                {'layer': n, 'trait_desc': f'旧{n}'} for n in (1, 2, 3, 4)],
+                'remarks': [], 'variants': []},
+            '常规丙': None,
+            '指定丁': {'simple_desc': 'bw丁', 'layers': [
+                {'layer': 1, 'trait_desc': 'bw1'}, {'layer': 2, 'trait_desc': 'bw2'}],
+                'remarks': [], 'variants': []},
+            '多规则戊': {'simple_desc': '', 'layers': [], 'remarks': [], 'variants': [
+                {'name': '戊·甲', 'simple_desc': '甲述',
+                 'layers': [{'layer': 3, 'trait_desc': '甲3'}, {'layer': 9, 'trait_desc': '甲9'}], 'remarks': []},
+                {'name': '戊·乙', 'simple_desc': '乙述',
+                 'layers': [{'layer': 3, 'trait_desc': '乙3'}, {'layer': 10, 'trait_desc': '乙10'}], 'remarks': []},
+            ]},
+        }
+        wiki_parsed = {
+            '常规乙': {'simple_desc': 'wiki乙', 'layers': [
+                {'layer': 1, 'trait_desc': 'w1'}, {'layer': 2, 'trait_desc': 'w2'}],
+                'remarks': ['w_rem'], 'quality_issues': []},
+            '常规丙': {'simple_desc': 'wiki丙', 'layers': [
+                {'layer': 1, 'trait_desc': '[错括号】'}, {'layer': 2, 'trait_desc': 'w2'}],
+                'remarks': [], 'quality_issues': ['错括号([…】或【…])']},
+        }
+
+        monkeypatch.setattr(_gt, 'DESC_SOURCE_OVERRIDES', {'指定丁': ('plaza', '测试指定')})
+        monkeypatch.setattr(_gt, 'MULTI_VARIANT_TRAITS', frozenset({'多规则戊'}))
+
+        rows = _gt.merge_trait_texts(products, bwiki_parsed, wiki_parsed)
+        assert len(rows) == 5
+
+        assert products['t_bw']['desc_source'] == 'bwiki'
+        assert products['t_bw']['layers'][0]['quality'] == 4  # 保留骨架 quality
+        assert products['t_bw']['remarks'] == ['bw_rem']
+
+        assert products['t_wiki']['desc_source'] == 'miyoushe_wiki'
+        assert products['t_wiki']['layers'][1]['trait_desc'] == 'w2'
+
+        assert products['t_plaza']['desc_source'] == 'plaza'
+        assert products['t_plaza']['simple_desc'] == 'plaza丙'
+
+        assert products['t_ovr']['desc_source'] == 'plaza'
+        assert products['t_ovr']['simple_desc'] == 'plaza丁'
+
+        assert products['t_var']['desc_source'] == 'bwiki'
+        assert [ly['layer'] for ly in products['t_var']['layers']] == [3, 10]
+        assert '(9人档)' in products['t_var']['layers'][1]['trait_desc']
+        assert len(products['t_var']['variants']) == 2
+

@@ -152,7 +152,7 @@ def test_char_list_all_with_cost_filter() -> None:
 
 
 def test_trait_exact_and_star3() -> None:
-    """羁绊精确带逐档效果与成员;千星商会计数方式=STAR3(全表唯一特例)。"""
+    """羁绊精确带逐档效果、成员、备注、多规则变体与文案来源;千星商会计数方式=STAR3。"""
     joy = lookup_cw_trait('欢愉')
     assert joy.status == 'success'
     t = joy.matches[0]
@@ -160,11 +160,25 @@ def test_trait_exact_and_star3() -> None:
     assert '星神★阿哈' in t.members
     assert len(t.layers) >= 2
     assert all(ly.desc for ly in t.layers)
+    assert t.desc_source in ('bwiki', 'miyoushe_wiki', 'plaza')
 
     qianxing = lookup_cw_trait('千星商会')
     assert qianxing.status == 'success'
     assert qianxing.matches[0].count_mode == 'STAR3'
     assert '砂金·戏浪' in qianxing.matches[0].members
+    assert qianxing.matches[0].remarks
+
+    dream = lookup_cw_trait('梦境交织').matches[0]
+    assert '40%前/后台强度' in dream.layers[1].desc
+    assert any('初始已计入6次行动' in r for r in dream.remarks)
+
+    huanyue = lookup_cw_trait('幻月游戏').matches[0]
+    assert [v.name for v in huanyue.variants] == ['幻月游戏·愿力', '幻月游戏·经验', '幻月游戏·唱名']
+    assert huanyue.variants[0].layers[-1].layer == 9
+
+    ranger = lookup_cw_trait('巡海游侠').matches[0]
+    assert ranger.desc_source == 'plaza'
+    assert [ly.layer for ly in ranger.layers] == [1, 2]
 
 
 def test_trait_list_all_by_kind() -> None:
@@ -386,6 +400,10 @@ def test_register_smoke_and_output_schema() -> None:
         # 运行时返回必须过自身 outputSchema(H1 教训:函数层测试绕过序列化层漏网)
         schema = _resolve_schema(tool.output_schema)
         jsonschema.validate(samples[name].model_dump(by_alias=True), schema)
+    # 羁绊多规则变体(幻月游戏)与补充说明(梦境交织)同样过 outputSchema
+    trait_schema = _resolve_schema(tools['cw_trait_lookup'].output_schema)
+    for sample_name in ('梦境交织', '幻月游戏'):
+        jsonschema.validate(lookup_cw_trait(sample_name).model_dump(by_alias=True), trait_schema)
 
 
 def _resolve_schema(output_schema: dict) -> dict:
