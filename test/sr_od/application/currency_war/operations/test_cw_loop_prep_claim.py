@@ -4,7 +4,10 @@
 - 备战认领判据 = 框架认出备战家族画面(含满级帧、茶歇预告形态)或压在备战上的
   奇遇介绍浮层 → 派 ``CwScreenPrep``;不靠左下角「购买经验」那块文字(满级时它显示「满级」);
 - 压在备战上的商店面板(开拓商店 / 黑市商店)不算备战:阶段一按画面身份派给各自的
-  收面板 op——面板在时点击落不到备战界面上,不能当备战帧派给备战 op。
+  收面板 op——面板在时点击落不到备战界面上,不能当备战帧派给备战 op;
+- 备战暗色锁定态(右上角两个图标被返回钮盖掉)不被认成备战。
+- 补给锁定帧(右上角是「返回补给阶段」钮)按「要不要回补给画面」分两路:当前节点是补给、
+  补给没选过 → 派锁定返回 op 点返回钮;补给已选过 → 当备战派备战 op。
 演法 = ``CwLoop.__new__`` 壳直驱真实 ``loop()`` 一轮:画面 = 存档真帧走真识别,
 派发出的画面 op 换成记录桩(只记「派了谁」)。
 """
@@ -22,6 +25,10 @@ from test.harness.fixture_controller import (
 )
 
 from one_dragon.base.operation.operation_round_result import OperationRoundResultEnum
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    ChannelSig,
+    game_state_of,
+)
 from sr_od.application.currency_war.operations import cw_loop as cw_loop_module
 from sr_od.application.currency_war.operations.cw_loop import CwLoop
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_battle_wait import (
@@ -54,6 +61,16 @@ class _FakeBlackClose(_RecordingOp):
     pass
 
 
+class _FakeLockReturn(_RecordingOp):
+    """锁定返回 op 替身:另记构造传入的 (画面档, 返回按钮识别标志)。"""
+
+    pairs: list[tuple[str, str]] = []
+
+    def __init__(self, ctx, screen_name: str, area_name: str) -> None:
+        super().__init__(ctx)
+        _FakeLockReturn.pairs.append((screen_name, area_name))
+
+
 def _drive_one_iter(test_context: SrTestContext,
                     monkeypatch: pytest.MonkeyPatch, tmp_path,
                     frame: tuple[str, str],
@@ -64,6 +81,7 @@ def _drive_one_iter(test_context: SrTestContext,
     if not test_context.has_screen(*frame):
         pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
     _RecordingOp.journal = []
+    _FakeLockReturn.pairs = []
     ctrl = FixtureController(
         ctx=test_context,
         standard_width=test_context.project_config.screen_standard_width,
@@ -81,6 +99,7 @@ def _drive_one_iter(test_context: SrTestContext,
     monkeypatch.setattr(cw_loop_module, 'CwScreenPrep', _FakePrep)
     monkeypatch.setattr(cw_loop_module, 'CwScreenPioneerShopClose', _FakePioneerClose)
     monkeypatch.setattr(cw_loop_module, 'CwScreenBlackMarketClose', _FakeBlackClose)
+    monkeypatch.setattr(cw_loop_module, 'CwScreenPrepLockedReturn', _FakeLockReturn)
     shell = CwLoop.__new__(CwLoop)
     shell.ctx = test_context
     shell.last_screenshot = ctrl.current_frame
@@ -156,3 +175,43 @@ def test_non_prep_frame_is_not_claimed_by_stage_two(
         test_context, monkeypatch, tmp_path, ('货币战争-投资环境', 'default'))
     assert dispatched == []
     assert result == OperationRoundResultEnum.RETRY
+
+
+#: 补给锁定帧存档:右上角「返回补给阶段」钮在场(备战的两个图标识别标志被盖掉),
+#: 节点序列当前节点 = 补给。
+_SUPPLY_LOCK_FRAME: tuple[str, str] = ('货币战争-备战-补给锁定', '补给节点')
+
+#: 测试侧观察写用的渠道签名(只求通道合法)。
+_TEST_OBS_SIG = ChannelSig(family='obs', actor='CwLoop',
+                           screen='货币战争-备战-补给锁定', mode='read')
+
+
+def test_supply_lock_frame_unconfirmed_dispatches_lock_return_op(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path) -> None:
+    """补给锁定帧、当前节点是补给、补给没选过 → 派锁定返回 op 点返回钮,不派备战 op。
+
+    期望表现:锁定态的备战不能当正常备战操作(会把暗牌当明牌读);没有对局状态
+    = 补没选过。带参对 = (画面档, 该档的返回按钮识别标志),按钮名写错派出去点不到。"""
+    dispatched, _ = _drive_one_iter(test_context, monkeypatch, tmp_path, _SUPPLY_LOCK_FRAME)
+    assert dispatched == ['_FakeLockReturn'], (
+        f'补给没选过的锁定帧只派锁定返回 op、不派备战 op,实际 {dispatched}')
+    assert _FakeLockReturn.pairs == [('货币战争-备战-补给锁定', '按钮-返回补给阶段')], (
+        f'带参对应是补给锁定画面档和它的返回钮,实际 {_FakeLockReturn.pairs!r}')
+
+
+def test_supply_lock_frame_confirmed_dispatches_prep_op(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path) -> None:
+    """补给锁定帧、当前节点是补给、但补给已经选过 → 当备战派备战 op,不派锁定返回 op。
+
+    期望表现:补给选过以后游戏回备战、自动弹店,出战才完成节点;这种帧再回补给画面
+    就来回打转。"""
+    session = SimpleNamespace()
+    monkeypatch.setattr(test_context, 'cw_match', SimpleNamespace(session=session))
+    gs = game_state_of(session)
+    gs.observe(gs.chosen_supply, ('角色·测试', ('装备甲', '装备乙')),
+               evidence='test_seed', sig=_TEST_OBS_SIG)
+    dispatched, _ = _drive_one_iter(test_context, monkeypatch, tmp_path, _SUPPLY_LOCK_FRAME)
+    assert dispatched == ['_FakePrep'], f'补给已选过的带钮帧应派备战 op,实际 {dispatched}'
+    assert _FakeLockReturn.pairs == [], f'不应派锁定返回 op,实际 {_FakeLockReturn.pairs!r}'

@@ -82,8 +82,9 @@ _PREP_FRAME: tuple[str, str] = ('货币战争-备战', 'deployed_p1r9')
 _STALE_FRAME: tuple[str, str] = ('货币战争-遭遇节点', 'default')
 #: 开商店帧存档(探针非锁定的收起出现形态;「按钮-收起」OCR 命中)。
 _SHOP_OPEN_FRAME: tuple[str, str] = ('货币战争-备战-开商店', 'shop_open')
-#: 补给节点备战帧存档(nodeseq current=supply 且「按钮-返回补给阶段」在场)。
-_SUPPLY_FRAME: tuple[str, str] = ('货币战争-备战', '补给节点')
+#: 补给节点备战帧存档(右上角「按钮-返回补给阶段」在场,nodeseq current=supply;
+#: 备战识别标志的两个图标被返回钮盖掉,帧归补给锁定画面档目录)。
+_SUPPLY_FRAME: tuple[str, str] = ('货币战争-备战-补给锁定', '补给节点')
 
 #: 发出链机械段会裸睡的模块(harness fast_sleep 只覆盖宿主 op MRO 内模块,
 #: 不在其内的动作 op / 拖拽原语模块单独桩——先例 = test_prep_actions)。

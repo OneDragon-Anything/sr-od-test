@@ -273,11 +273,12 @@ def _stub_heavy_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _spy_later_steps(monkeypatch: pytest.MonkeyPatch
                      ) -> tuple[list[str], list[int], list[int]]:
-    """观察 node 后续步骤的探针:返回 ``(前置段调用序, c 查节点条读的调用数,
+    """观察 node 后续步骤的探针:返回 ``(前置段调用序, c 查判据的调用数,
     锁定出战的调用数)``。前置段四个方法真方法透传、只记调用序;c 查是子态五查的
-    末查,锁定出战是段 3 的首个处置——它们的调用数就是「后面的步骤跑没跑」的哨兵。"""
+    末查(判据 = ``supply_divert_needed``),锁定出战是段 3 的首个处置——它们的
+    调用数就是「后面的步骤跑没跑」的哨兵。"""
     order: list[str] = []
-    node_seq_calls: list[int] = []
+    c_check_calls: list[int] = []
     lock_battle_calls: list[int] = []
     real = {name: getattr(CwScreenPrep, name) for name in (
         '_clear_entry_overlays', '_try_collapse_open_shop', '_observe',
@@ -299,20 +300,20 @@ def _spy_later_steps(monkeypatch: pytest.MonkeyPatch
 
     for method_name in real:
         monkeypatch.setattr(CwScreenPrep, method_name, _wrap(method_name))
-    real_node_seq = cw_screen_prep.read_node_sequence
+    real_supply_divert = cw_screen_prep.supply_divert_needed
 
-    def _node_seq_spy(*args, **kwargs):
-        node_seq_calls.append(1)
-        return real_node_seq(*args, **kwargs)
+    def _c_check_spy(*args, **kwargs):
+        c_check_calls.append(1)
+        return real_supply_divert(*args, **kwargs)
 
-    monkeypatch.setattr(cw_screen_prep, 'read_node_sequence', _node_seq_spy)
+    monkeypatch.setattr(cw_screen_prep, 'supply_divert_needed', _c_check_spy)
 
     def _lock_battle_spy(op, ctx):
         lock_battle_calls.append(1)
         return False, '本测试不应走到锁定出战'
 
     monkeypatch.setattr(cw_screen_prep, 'locked_resume_sync_and_battle', _lock_battle_spy)
-    return order, node_seq_calls, lock_battle_calls
+    return order, c_check_calls, lock_battle_calls
 
 
 def _paste_buttons(frame: MatLike, ok_xy: tuple[int, int],
@@ -341,7 +342,7 @@ def _clicks_in_box(ctrl: CwFixtureController,
 def _assert_overlay_branch(op: CwScreenPrep, result: OperationResult,
                            ctrl: _FrameController, match: types.SimpleNamespace,
                            button_box: tuple[int, int, int, int],
-                           order: list[str], node_seq_calls: list[int],
+                           order: list[str], c_check_calls: list[int],
                            waits: list[float | None]) -> None:
     """浮层分支走通的公共断言(各浮层帧剧本共用)。"""
     strategy = match.strategy
@@ -355,7 +356,7 @@ def _assert_overlay_branch(op: CwScreenPrep, result: OperationResult,
         f'点击应恰一次且落在浮层按钮上,实际 {[(p.x, p.y) for p in ctrl.recorded_clicks]}'
     assert op._executor is not None, '浮层帧上执行器应已构建(常规构建点在被跳过的路径上)'
     assert order == [], f'浮层帧上前置段与全量观察都不执行,实际调用了 {order!r}'
-    assert node_seq_calls == [], '浮层帧上子态五查不执行(c 查的节点条读被调用即走到了五查)'
+    assert c_check_calls == [], '浮层帧上子态五查不执行(c 查的节点条读被调用即走到了五查)'
     assert strategy_state_of(match.session).cw4_segment_serial == 0, \
         '浮层处置不是备战期动作,段序号不应置位'
     # 终结口等待 = 本次动作 op 自己的 terminal_wait(确认与取消的时长不同,各取各的);
@@ -390,13 +391,13 @@ def test_overlay_frame_is_handled_before_any_prep_step(
     match = _attach_match(test_context, monkeypatch, kind=kind, counters={})
     gs = game_state_of(match.session)
     _seed_regular_gs(gs)
-    order, node_seq_calls, lock_battle_calls = _spy_later_steps(monkeypatch)
+    order, c_check_calls, lock_battle_calls = _spy_later_steps(monkeypatch)
 
     waits: list[float | None] = []
     with _running(test_context) as ops:
         op, result = _visit(test_context, ops, waits)
 
-    _assert_overlay_branch(op, result, ctrl, match, button_box, order, node_seq_calls,
+    _assert_overlay_branch(op, result, ctrl, match, button_box, order, c_check_calls,
                            waits)
     assert lock_battle_calls == []
     # 信息上传:字段里是读数结构,✓ 中心落在实机帧的 ✓ 按钮上(动作坐标取自它)
@@ -417,7 +418,7 @@ def test_select_hero_variant_with_overlay_skips_select_hero_handler(
     ctrl.set_phases([{'frame': frame}])
     match = _attach_match(test_context, monkeypatch, counters={})
     _seed_regular_gs(game_state_of(match.session))
-    order, node_seq_calls, _ = _spy_later_steps(monkeypatch)
+    order, c_check_calls, _ = _spy_later_steps(monkeypatch)
     assert screen_utils.is_target_screen(
         test_context, test_context.load_screen(*frame),
         screen_name='货币战争-备战-选择主角'), '样本应是带「选择主角」按钮的变体帧'
@@ -426,7 +427,7 @@ def test_select_hero_variant_with_overlay_skips_select_hero_handler(
     with _running(test_context) as ops:
         op, result = _visit(test_context, ops, waits)
 
-    _assert_overlay_branch(op, result, ctrl, match, _MID_OK_BOX, order, node_seq_calls,
+    _assert_overlay_branch(op, result, ctrl, match, _MID_OK_BOX, order, c_check_calls,
                            waits)
     assert op._prep_substate is None and op._select_hero_retries == 0, \
         (f'浮层帧不应进入选择主角处置 node,'
@@ -443,13 +444,13 @@ def test_takeover_unprobed_overlay_frame_skips_probe(
     match = _attach_match(test_context, monkeypatch, counters={},
                           opened_via='takeover', probed=False)
     _seed_regular_gs(game_state_of(match.session))
-    order, node_seq_calls, _ = _spy_later_steps(monkeypatch)
+    order, c_check_calls, _ = _spy_later_steps(monkeypatch)
 
     waits: list[float | None] = []
     with _running(test_context) as ops:
         op, result = _visit(test_context, ops, waits)
 
-    _assert_overlay_branch(op, result, ctrl, match, _TOP_OK_BOX, order, node_seq_calls,
+    _assert_overlay_branch(op, result, ctrl, match, _TOP_OK_BOX, order, c_check_calls,
                            waits)
     assert match.probed is False and match.locked_resume is False, \
         (f'浮层帧上探针不应发,流程态字段不得改写,'
@@ -468,13 +469,13 @@ def test_locked_match_overlay_frame_keeps_lock(
     match = _attach_match(test_context, monkeypatch, counters={},
                           locked_resume=True, locked_sync_done=False)
     _seed_regular_gs(game_state_of(match.session))
-    order, node_seq_calls, lock_battle_calls = _spy_later_steps(monkeypatch)
+    order, c_check_calls, lock_battle_calls = _spy_later_steps(monkeypatch)
 
     waits: list[float | None] = []
     with _running(test_context) as ops:
         op, result = _visit(test_context, ops, waits)
 
-    _assert_overlay_branch(op, result, ctrl, match, _TOP_OK_BOX, order, node_seq_calls,
+    _assert_overlay_branch(op, result, ctrl, match, _TOP_OK_BOX, order, c_check_calls,
                            waits)
     assert lock_battle_calls == [], '浮层帧上锁定出战处置不应执行'
     assert match.locked_resume is True and match.locked_sync_done is False, \
@@ -499,7 +500,7 @@ def test_unreadable_overlay_frame_fails_before_any_prep_step(
     _seed_regular_gs(gs)
     _seed_stale_reading(gs)
     stale = gs.synthesis_overlay.value
-    order, node_seq_calls, _ = _spy_later_steps(monkeypatch)
+    order, c_check_calls, _ = _spy_later_steps(monkeypatch)
     keyword = {'unpaired': '配不成对', 'ambiguous': '有歧义',
                'input_missing': '入参缺失'}[form]
     if form == 'input_missing':
@@ -526,8 +527,8 @@ def test_unreadable_overlay_frame_fails_before_any_prep_step(
         f'读不准的帧不写该字段,实际 {gs.synthesis_overlay.value!r}'
     assert counters[_CLICK_COUNT_KEY] == 2, f'读不准的帧不动处置计数,实际 {counters!r}'
     assert ctrl.recorded_clicks == [], f'读不准的帧零点击,实际 {ctrl.recorded_clicks!r}'
-    assert order == [] and node_seq_calls == [], \
-        f'子态五查与全量观察都不执行,实际 前置段 {order!r} / c 查 {len(node_seq_calls)} 次'
+    assert order == [] and c_check_calls == [], \
+        f'子态五查与全量观察都不执行,实际 前置段 {order!r} / c 查 {len(c_check_calls)} 次'
     assert (match.strategy.overlay_calls, match.strategy.prep_calls) == (0, 0), \
         '读不准的帧不进决策动作 node'
 
@@ -563,7 +564,7 @@ def test_clean_frame_reports_none_and_takes_regular_path(
     gs = game_state_of(match.session)
     _seed_regular_gs(gs)
     _seed_stale_reading(gs)
-    order, node_seq_calls, _ = _spy_later_steps(monkeypatch)
+    order, c_check_calls, _ = _spy_later_steps(monkeypatch)
 
     with _running(test_context) as ops:
         _op, result = _visit(test_context, ops)
@@ -576,7 +577,7 @@ def test_clean_frame_reports_none_and_takes_regular_path(
     assert ctrl.recorded_clicks == [], \
         f'字段留着旧读数结构也不得按旧坐标点击,实际 {ctrl.recorded_clicks!r}'
     assert order == _FRONT_SEGMENT_ORDER, f'原路径前置段应照现行序全量执行,实际 {order!r}'
-    assert node_seq_calls, '干净帧上子态五查照常执行到 c 查'
+    assert c_check_calls, '干净帧上子态五查照常执行到 c 查'
     assert strategy_state_of(match.session).cw4_segment_serial == 1, \
         '原路径访问入口应置位段序号'
 

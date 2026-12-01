@@ -12,8 +12,6 @@ match.session 裸解处 AttributeError 崩溃;观察四查(第0/a/b/c)在局外�
 即红——守卫整条防御链,非只锁单点。
 """
 
-from types import SimpleNamespace
-
 import pytest
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import (
@@ -102,14 +100,13 @@ def test_match_absent_a_form_fails_explicitly(
 def test_match_absent_supply_divert_fails_explicitly(
         test_context: SrTestContext,
         monkeypatch: pytest.MonkeyPatch) -> None:
-    """局外 + c 查补给分流入口:分流早退经缺席门链显式 fail(无 cw_match)。
+    """局外 + c 查补给分流入口:分流判据说「要回」时经缺席门链显式 fail(无 cw_match)。
 
-    read_node_sequence 桩只钉 current 补给槽;当前实现局外短路跳过 c 查
-    直接落观察缺席门,桩同 a 查桩一样仅作防御链回归绊线。"""
+    ``supply_divert_needed`` 桩恒 True = 钉住「补给分流入口」;当前实现局外短路跳过 c 查
+    直接落观察缺席门,桩仅作防御链回归绊线。"""
     _require_screens(test_context)
-    slot = SimpleNamespace(state='current', node_type='supply')
-    monkeypatch.setattr(prep_mod, 'read_node_sequence',
-                        lambda ctx, screen: [slot])
+    monkeypatch.setattr(prep_mod, 'supply_divert_needed',
+                        lambda ctx, screen: True)
     ctrl, result = _run_op(test_context, monkeypatch, [{'frame': _PREP_FRAME}])
 
     assert not result.success, f'局外访问应显式 fail,实际 {result.status}'
