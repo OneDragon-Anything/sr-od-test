@@ -1,12 +1,16 @@
-"""CwOperation.current_prep_screen 的画面判定契约。
+"""CwOperation.current_prep_screen / at_screen 的画面判定契约。
 
-它回答「这帧是不是备战家族画面」:实机走框架画面判定(各画面档的识别标志
-全中),清单 = ``cw_obs_core.PREP_FAMILY_SCREENS``。锁四件事:
+``current_prep_screen`` 回答「这帧是不是备战家族画面」:实机走框架画面判定(各画面档的
+识别标志全中),清单 = ``cw_obs_core.PREP_FAMILY_SCREENS``。锁四件事:
 备战家族四个画面各自返回自己的画面名(满级帧也算备战——等级满 10 级后
 左下「购买经验」那块显示「满级」,识别标志里没有这一块);备战上面压着面板
 或浮层的帧不算备战画面(底屏在底下 ≠ 这一帧是备战);别的画面返回 None;
-调用方可以用 ``extra_screens`` 追加画面。另锁模拟局那条路:装了后端时答后端
-画面身份,不走实机识别链。
+调用方可以用 ``extra_screens`` 追加画面。
+
+``at_screen`` 回答「这帧是不是某个指定画面」(画面 op 认子态用):同一套框架画面判定,
+认得出 = 该画面档的识别标志全中;别的画面一律 False,哪怕底下的备战界面还在。
+
+另锁模拟局那条路:装了后端时两个函数都答后端画面身份,不走实机识别链。
 """
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ import pytest
 from test.conftest import SrTestContext
 from test.harness.sim_backend_runner import sim_backend_fixture
 
+from sr_od.application.currency_war.operations import cw_operation_base
 from sr_od.application.currency_war.operations.cw_operation_base import CwOperation
 
 #: (归档帧画面目录, 帧) → 期望画面名(None = 不是备战画面)。
@@ -76,3 +81,48 @@ def test_sim_backend_answers_identity_without_live_recognition(
         assert op.current_prep_screen(None) is None
         assert op.current_prep_screen(
             None, extra_screens=('货币战争-备战-开商店',)) == '货币战争-备战-开商店'
+
+
+#: (归档帧, 问的画面, 是不是)。「是」= 这张帧就是这个画面;「不是」里最重要的是商店面板压在
+#: 备战上的帧——底下是备战界面,但问「是不是备战画面」要答不是(认画面 = 识别标志全中,
+#: 「出战」钮被面板盖住认不出)。
+_AT_SCREEN_CASES: list[tuple[tuple[str, str], str, bool]] = [
+    (('货币战争-备战', 'deployed_2star'), '货币战争-备战', True),
+    (('货币战争-备战', 'deployed_2star'), '货币战争-备战-开商店', False),
+    (('货币战争-备战', 'deployed_2star'), '货币战争-备战-选择主角', False),
+    (('货币战争-备战-开商店', 'shop_open'), '货币战争-备战-开商店', True),
+    (('货币战争-备战-开商店', 'shop_open'), '货币战争-备战', False),
+    (('货币战争-备战-选择主角', '奇兽花园横幅-4只0of3'), '货币战争-备战-选择主角', True),
+    (('货币战争-备战-选择主角', '奇兽花园横幅-4只0of3'), '货币战争-备战', False),
+]
+
+
+@pytest.mark.parametrize(
+    'frame,asked,expected',
+    [pytest.param(f, a, e, id=f'{f[0]}/{f[1]}→{a}={e}') for f, a, e in _AT_SCREEN_CASES],
+)
+def test_at_screen(
+        test_context: SrTestContext, frame: tuple[str, str], asked: str, expected: bool) -> None:
+    """问的画面认得出 → True;别的画面 → False。"""
+    screen_name, state = frame
+    if not test_context.has_screen(screen_name, state):
+        pytest.skip(f'存档截图缺失:screens/{screen_name}/{state}.webp')
+    op = CwOperation(test_context)
+    img = test_context.load_screen(screen_name, state)
+
+    assert op.at_screen(img, asked) is expected
+
+
+def test_at_screen_sim_backend_answers_identity(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """模拟局:后端画面身份等于问的画面 → True,否则 False;实机识别链不被调用。"""
+    backend = SimpleNamespace(screen_identity=lambda: '货币战争-备战-开商店')
+
+    def _no_live_read(*args, **kwargs):
+        raise AssertionError('装了模拟局后端时不应走实机识别链')
+
+    monkeypatch.setattr(cw_operation_base, 'is_target_screen', _no_live_read)
+    with sim_backend_fixture(backend):
+        op = CwOperation(test_context)
+        assert op.at_screen(None, '货币战争-备战-开商店') is True
+        assert op.at_screen(None, '货币战争-备战') is False

@@ -71,19 +71,19 @@ def test_light_reobserve_sees_panel_and_bails(test_context: SrTestContext,
     """面板帧上轻段重观察读到 bail 标签(普通备战帧 None)→ Obs(in_place) 抛 CwObsOverlayBail 零点击。"""
     from sr_od.application.currency_war.obs.cw_observe_full import read_prep_frame_light
     from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer import (
-        find_area,
+        is_screen,
     )
 
-    find = functools.partial(find_area, test_context)
+    judge = functools.partial(is_screen, test_context)
     for state in _PANEL_FRAMES:
         if not test_context.has_screen(_SCREEN, state):
             pytest.skip(f'存档截图缺失:screens/{_SCREEN}/{state}.webp')
         light = read_prep_frame_light(test_context,
                                       test_context.load_screen(_SCREEN, state),
-                                      find, marks=False)
+                                      marks=False, is_screen=judge)
         assert light.event_overlay == 'chimera_select', (state, light)
     plain = read_prep_frame_light(test_context, test_context.load_screen(*_PREP_FRAME),
-                                  find, marks=False)
+                                  marks=False, is_screen=judge)
     assert plain.event_overlay is None, plain
 
     # 链尾:宿主重观察交回带 bail 标签的轻段读数 → CwActionObsOp 抛 bail,不写回执。

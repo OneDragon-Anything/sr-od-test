@@ -547,6 +547,33 @@ def _plain(obj):
     return obj
 
 
+#: (归档帧, 商店开着吗):商店展开的帧 / 普通备战帧。
+_SHOP_OPEN_FRAMES: list[tuple[tuple[str, str], bool]] = [
+    (('货币战争-备战-开商店', 'shop_open'), True),
+    (('货币战争-备战', 'deployed_2star'), False),
+]
+
+
+@pytest.mark.parametrize('frame,shop_open', _SHOP_OPEN_FRAMES,
+                         ids=['商店展开', '商店收起'])
+def test_light_shop_open_follows_shop_screen_identity(
+        test_context: SrTestContext, frame: tuple[str, str], shop_open: bool) -> None:
+    """轻段的「商店开没开」= 框架认不认得出「货币战争-备战-开商店」画面(识别标志
+    「收起」∧「备战阶段」全中),不是单看「收起」一块。
+
+    期望表现:商店展开的帧 True;普通备战帧 False。"""
+    if not test_context.has_screen(*frame):
+        pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+
+    def judge(screen, screen_name: str) -> bool:
+        return screen_utils.is_target_screen(test_context, screen, screen_name=screen_name)
+
+    light = mod.read_prep_frame_light(test_context, test_context.load_screen(*frame),
+                                      marks=False, is_screen=judge)
+    assert light.shop_open is shop_open, light
+    assert light.event_overlay is None, light
+
+
 @pytest.mark.parametrize('name', _REAL_FRAMES, ids=['pepe', 'priv_box'])
 def test_read_prep_frame_parallel_equals_serial(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
@@ -569,7 +596,11 @@ def test_read_prep_frame_parallel_equals_serial(
         return screen_utils.find_area(test_context, screen, screen_name, area_name,
                                       crop_first=False) == FindAreaResultEnum.TRUE
 
-    light = mod.read_prep_frame_light(test_context, frame, find_area, marks=False)
+    def is_screen(screen, screen_name: str) -> bool:
+        """按画面档认画面（画面观察器给底层函数的就是这一种）。"""
+        return screen_utils.is_target_screen(test_context, screen, screen_name=screen_name)
+
+    light = mod.read_prep_frame_light(test_context, frame, marks=False, is_screen=is_screen)
 
     def read(parallel: bool) -> mod.PrepFrameReading:
         # 位面轮次的倒退保护、后排格数的未知计数是跨帧状态：两种跑法各从干净状态起。

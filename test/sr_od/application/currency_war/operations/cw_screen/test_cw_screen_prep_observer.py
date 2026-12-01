@@ -206,8 +206,8 @@ def _stub_frame_readers(monkeypatch: pytest.MonkeyPatch,
                                     front_occupied=frozenset({1, 3}), back_occupied=frozenset())
     reading = _fake_reading(shop_open)
 
-    def fake_light(ctx, screen, find_area, *, marks: bool = True) -> full_mod.PrepFrameLight:
-        light_calls.append({'marks': marks, 'find_area': find_area})
+    def fake_light(ctx, screen, *, marks: bool = True, is_screen) -> full_mod.PrepFrameLight:
+        light_calls.append({'marks': marks, 'is_screen': is_screen})
         return light
 
     def fake_read(ctx, screen, **kwargs) -> full_mod.PrepFrameReading:
@@ -225,11 +225,13 @@ def test_heavy_observation_reads_frame_once_and_hands_back(monkeypatch: pytest.M
     也是。没有对局上下文,不写状态。"""
     light_calls, read_calls, reading = _stub_frame_readers(monkeypatch)
     find_area = lambda *_a: False   # noqa: E731
+    is_screen = lambda *_a: False   # noqa: E731
 
     obs, ores = pmod.observe_prep_screen(types.SimpleNamespace(), object(), heavy=True,
-                                         session=None, find_area=find_area)
+                                         session=None, find_area=find_area,
+                                         is_screen=is_screen)
 
-    assert light_calls == [{'marks': False, 'find_area': find_area}]
+    assert light_calls == [{'marks': False, 'is_screen': is_screen}]
     assert len(read_calls) == 1
     assert read_calls[0]['session'] is None and read_calls[0]['find_area'] is find_area
     assert read_calls[0]['light'] is not reading.light, '认一遍收到的是轻段读数,不是它自己的返回'
@@ -244,7 +246,7 @@ def test_light_observation_skips_frame_read(monkeypatch: pytest.MonkeyPatch) -> 
     light_calls: list[bool] = []
     ores = [('gray', types.SimpleNamespace(x=1316, y=284), 18)]
 
-    def fake_light(ctx, screen, find_area, *, marks: bool = True) -> full_mod.PrepFrameLight:
+    def fake_light(ctx, screen, *, marks: bool = True, is_screen) -> full_mod.PrepFrameLight:
         light_calls.append(marks)
         return full_mod.PrepFrameLight(ores_raw=list(ores), shop_open=False, event_overlay='x',
                                        front_occupied=frozenset({1, 3}), back_occupied=frozenset())

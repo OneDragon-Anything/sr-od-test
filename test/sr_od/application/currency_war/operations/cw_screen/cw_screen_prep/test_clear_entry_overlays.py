@@ -127,8 +127,8 @@ def _stub_heavy_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
     _real_light = cw_observe_full.read_prep_frame_light
     # 认一遍被打桩后没人补读晶矿和占用,轻段得带着标记自己读。
     monkeypatch.setattr(cw_observe_full, 'read_prep_frame_light',
-                        lambda ctx, screen, find_area, *, marks=True:
-                        _real_light(ctx, screen, find_area, marks=True))
+                        lambda ctx, screen, *, marks=True, is_screen:
+                        _real_light(ctx, screen, marks=True, is_screen=is_screen))
     monkeypatch.setattr(
         cw_observe_full, 'read_prep_frame',
         lambda ctx, screen, **kwargs: cw_observe_full.PrepFrameReading(

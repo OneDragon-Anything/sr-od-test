@@ -288,8 +288,8 @@ def _stub_heavy_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
     _real_light = cw_observe_full.read_prep_frame_light
     # 认一遍被打桩后没人补读晶矿和占用,轻段得带着标记自己读。
     monkeypatch.setattr(cw_observe_full, 'read_prep_frame_light',
-                        lambda ctx, screen, find_area, *, marks=True:
-                        _real_light(ctx, screen, find_area, marks=True))
+                        lambda ctx, screen, *, marks=True, is_screen:
+                        _real_light(ctx, screen, marks=True, is_screen=is_screen))
     monkeypatch.setattr(
         cw_observe_full, 'read_prep_frame',
         lambda ctx, screen, **kwargs: cw_observe_full.PrepFrameReading(
@@ -643,12 +643,12 @@ def test_regular_frame_runs_full_front_segments_in_order(
 def test_back_button_frame_clicks_return_then_hands_back(
         prep_env: tuple[SrTestContext, _PrepTestController],
         monkeypatch: pytest.MonkeyPatch) -> None:
-    """剧本 2 返回按钮帧:a 查 OCR 识别(夹具内构造帧)→ 跳前置段 →
-    段3a 点击「返回投资策略选择」(落点 = 构造文本框内)→ 计数器分键
-    ``back_to_strategy_symptom`` 累加 → 交回。"""
+    """剧本 2 返回按钮帧:a 查认出「货币战争-备战-策略锁定」画面(夹具内构造帧,画上
+    该画面档的两块识别标志)→ 跳前置段 → 段3a 点档里的「按钮-返回投资策略选择」→
+    计数器分键 ``back_to_strategy_symptom`` 累加 → 交回。"""
     test_context, ctrl = prep_env
     _require_font()
-    frame, bbox = _render_text_frame('返回投资策略选择')
+    frame = _render_texts(*_STRATEGY_LOCK_FRAME_ITEMS)
     ctrl.set_phases([{'frame': frame}])
     counters: dict = {}
     match = _attach_match(test_context, monkeypatch, counters=counters,
@@ -675,14 +675,12 @@ def test_back_button_frame_clicks_return_then_hands_back(
     assert order == [], f'返回按钮帧应跳全部前置段,实际 {order!r}'
     assert gs.frame_class_prep == 'none', \
         (f'跳前置段:帧代次应保持 none,实际 {gs.frame_class_prep!r}')
-    # —— 点击落点:唯一点击 = 段3a 返回点击,落在构造文本包围盒内
+    # —— 点击落点:唯一点击 = 段3a 返回点击,落在档里的按钮区内
     assert len(ctrl.recorded_clicks) == 1, \
         (f'返回按钮帧唯一点击 = 段3a 返回点击,'
          f'实际 {ctrl.recorded_clicks}')
-    cx, cy = ctrl.recorded_clicks[0].x, ctrl.recorded_clicks[0].y
-    assert bbox[0] <= cx <= bbox[2] and bbox[1] <= cy <= bbox[3], \
-        (f'返回点击应落在 OCR 命中文本(包围盒 {bbox})内,'
-         f'实际 ({cx}, {cy})')
+    assert ctrl.click_hit_area('货币战争-备战-策略锁定', '按钮-返回投资策略选择'), \
+        f'返回点击应落在档里的「按钮-返回投资策略选择」区,实际 {ctrl.recorded_clicks}'
     # —— 计数器分键累加(遥测单一载体;寿命 per-match 每局归零)
     assert counters == {'back_to_strategy_symptom': 1}, \
         f'返回按钮症状计数应累加 1,实际 {counters!r}'
@@ -699,7 +697,7 @@ def test_back_button_frame_none_state_guard_skips_counter(
     不炸,处置点击与交回照常。"""
     test_context, ctrl = prep_env
     _require_font()
-    frame, bbox = _render_text_frame('返回投资策略选择')
+    frame = _render_texts(*_STRATEGY_LOCK_FRAME_ITEMS)
     ctrl.set_phases([{'frame': frame}])
     match = _attach_match(test_context, monkeypatch,   # session 无 strategy_state
                           opened_via='new_game')
@@ -719,18 +717,18 @@ def test_back_button_frame_none_state_guard_skips_counter(
     assert strategy_state_of(match.session) is None
     assert len(ctrl.recorded_clicks) == 1, \
         f'处置点击应照常发出,实际 {ctrl.recorded_clicks}'
-    cx, cy = ctrl.recorded_clicks[0].x, ctrl.recorded_clicks[0].y
-    assert bbox[0] <= cx <= bbox[2] and bbox[1] <= cy <= bbox[3], \
-        (f'返回点击应落在构造文本包围盒 {bbox} 内,实际 ({cx}, {cy})')
+    assert ctrl.click_hit_area('货币战争-备战-策略锁定', '按钮-返回投资策略选择'), \
+        f'返回点击应落在档里的「按钮-返回投资策略选择」区,实际 {ctrl.recorded_clicks}'
     assert order == [], f'应跳全部前置段,实际 {order!r}'
 
 
 def test_back_button_lcs_guard_ignores_select_screen_text(
         prep_env: tuple[SrTestContext, _PrepTestController],
         monkeypatch: pytest.MonkeyPatch) -> None:
-    """剧本 2 防线(lcs 0.9 语义):共享子串的『请选择投资策略』
-    (lcs 6/8=0.75 < 0.9)不得触发 a 查——误匹配会吞投资策略屏致死循环
-    (防线理由随迁注释);a 查未命中 → 四查全否 → 落 match 缺席门。"""
+    """剧本 2 防线:投资策略屏的标题『请选择投资策略』不得触发 a 查——误匹配会吞
+    投资策略屏致死循环。a 查按「货币战争-备战-策略锁定」画面认(右上要有「返回投资
+    策略选择」钮、左上要有「备战阶段」),这帧两块都没有 → a 查未命中 → 五查全否
+    → 落 match 缺席门。"""
     test_context, ctrl = prep_env
     _require_font()
     frame, bbox = _render_text_frame('请选择投资策略')
@@ -752,7 +750,7 @@ def test_back_button_lcs_guard_ignores_select_screen_text(
     assert not result.success, \
         f'共享子串文本不得触发 a 查(应落缺席门 fail),实际 {result.status!r}'
     assert '无 cw_match' in (result.status or ''), \
-        f'四查全否应落 match 缺席门,实际 {result.status!r}'
+        f'五查全否应落 match 缺席门,实际 {result.status!r}'
     # —— 零点击(未把选择屏文本当返回按钮点掉)
     assert ctrl.recorded_clicks == [], \
         f'lcs 防线:不应有点击发出,实际 {ctrl.recorded_clicks}'
@@ -1144,22 +1142,37 @@ def test_app_fail_residual_rebuild_reprobes_and_repairs(
 #: 变体钮判定 rect(真建档 currency_war_battle_prep_select_hero
 #: 「按钮-选择主角」;渲染文本须落在 rect 内供 OCR 命中)。
 _SELECT_HERO_BTN_RECT: tuple[int, int, int, int] = (1750, 726, 1900, 774)
+#: 变体帧的「前台区域」标签 rect(同画面档「标识-前台区域」):「货币战争-备战-选择主角」
+#: 的识别标志 = 按钮「选择主角」∧「前台区域」,认画面要两块都画。
+_SELECT_HERO_FRONT_LABEL_RECT: tuple[int, int, int, int] = (850, 275, 1070, 340)
 #: 光环屏标题锚 rect(真建档 cw_aura_select「标识-主角光环标题」)。
 _AURA_TITLE_RECT: tuple[int, int, int, int] = (655, 60, 1275, 115)
 
 
-def _render_text_in_rect(text: str,
-                         rect: tuple[int, int, int, int]) -> MatLike:
-    """夹具内构造帧:文本渲染于指定建档 rect 内(深色底浅色字,PIL 渲染
+def _render_texts(*items: tuple[str, tuple[int, int, int, int]]) -> MatLike:
+    """夹具内构造帧:每块文本渲染于各自的建档 rect 内(深色底浅色字,PIL 渲染
     零落盘零真实副作用;存档无选择主角变体帧与光环帧)。"""
     from PIL import Image, ImageDraw, ImageFont
     _require_font()
-    x1, y1, _x2, _y2 = rect
     img = Image.new('RGB', (1920, 1080), (24, 26, 30))
     draw = ImageDraw.Draw(img)
-    font = ImageFont.truetype(_FONT_PATH, 26)
-    draw.text((x1 + 14, y1 + 10), text, font=font, fill=(235, 235, 235))
+    font = ImageFont.truetype(_FONT_PATH, 22)
+    for text, rect in items:
+        x1, y1, _x2, _y2 = rect
+        draw.text((x1 + 14, y1 + 10), text, font=font, fill=(235, 235, 235))
     return np.asarray(img)
+
+
+#: 变体帧(选择主角钮 + 前台区域标签,认画面的两个识别标志都在)。
+_SELECT_HERO_VARIANT_FRAME_ITEMS: tuple = (
+    ('选择主角', _SELECT_HERO_BTN_RECT), ('前台区域', _SELECT_HERO_FRONT_LABEL_RECT))
+
+#: 策略锁定画面档(真建档 currency_war_prep_strategy_lock)两块识别标志的 rect:
+#: 右上「按钮-返回投资策略选择」和左上「标识-备战阶段」。返回按钮帧两块都画,认画面才认得出。
+_STRATEGY_LOCK_BTN_RECT: tuple[int, int, int, int] = (1695, 42, 1905, 85)
+_STRATEGY_LOCK_STAGE_RECT: tuple[int, int, int, int] = (250, 30, 520, 120)
+_STRATEGY_LOCK_FRAME_ITEMS: tuple = (
+    ('返回投资策略选择', _STRATEGY_LOCK_BTN_RECT), ('备战阶段', _STRATEGY_LOCK_STAGE_RECT))
 
 
 def test_select_hero_variant_frame_directs_to_dedicated_handler(
@@ -1169,9 +1182,8 @@ def test_select_hero_variant_frame_directs_to_dedicated_handler(
     选择主角处置 node → 点「按钮-选择主角」→ until 光环屏标题出现 →
     success 交回主循环(零段3、零策略器;下帧身份分发派光环 op)。"""
     test_context, ctrl = prep_env
-    variant_frame = _render_text_in_rect('选择主角', _SELECT_HERO_BTN_RECT)
-    aura_frame = _render_text_in_rect('选择一个角色获得主角光环',
-                                      _AURA_TITLE_RECT)
+    variant_frame = _render_texts(*_SELECT_HERO_VARIANT_FRAME_ITEMS)
+    aura_frame = _render_texts(('选择一个角色获得主角光环', _AURA_TITLE_RECT))
     ctrl.set_phases([
         {'frame': variant_frame,
          'exit': ('on_click_in', '货币战争-备战-选择主角', '按钮-选择主角')},
@@ -1226,7 +1238,7 @@ def test_select_hero_anchor_never_appears_fails_bounded(
     信号如实上抛,不连等无界;外环重派后观察 node 重判变体钮仍在场即
     再处置,整体有界)。"""
     test_context, ctrl = prep_env
-    variant_frame = _render_text_in_rect('选择主角', _SELECT_HERO_BTN_RECT)
+    variant_frame = _render_texts(*_SELECT_HERO_VARIANT_FRAME_ITEMS)
     ctrl.set_phases([{'frame': variant_frame}])   # 无 exit:锚恒不出现
     match = _attach_match(test_context, monkeypatch,
                           opened_via='new_game',
