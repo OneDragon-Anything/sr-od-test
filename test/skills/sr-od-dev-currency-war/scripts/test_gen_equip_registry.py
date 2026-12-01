@@ -128,6 +128,18 @@ def test_icon_report_goes_by_template(tmp_path) -> None:
         ['没人用', '随便骰子'], ['没有图的装备'])
 
 
+def test_strip_tags_drops_trailing_runtime_counter_line() -> None:
+    """<variable> 运行时占位剥空后留下的「只剩标签」尾行要收掉(餐品改件「【饭店星级】：」实抓形态);
+    正文里的合法「【名】：内容」行不动;换行分隔真换行与字面 \\n 两字串两种口径都收。"""
+    gen = _load_gen_module()
+    strip = gen._strip_tags
+    assert strip('效果甲。<variable name=X format=i>') == '效果甲。'
+    assert strip('效果甲。\\n\\n【饭店星级】：<variable name=X format=i>') == '效果甲。'
+    assert strip('效果甲。\n\n【饭店星级】：') == '效果甲。'
+    assert strip('每局游戏中，总星级计为【饭店星级】。效果甲。') == '每局游戏中，总星级计为【饭店星级】。效果甲。'
+    assert strip('【饭店星级】：提升效果。') == '【饭店星级】：提升效果。'
+
+
 def test_registry_templates_follow_rules_and_match_icon_library() -> None:
     """真实注册表对真实图标库:自己一张图的条目模板 = 第一个别名或装备名;共用一张图的几条里恰好一条类别不带角标、
     其余各带不同的角标,每一条的模板都写那一条的;图标库里的图和注册表的模板一一对应。版本更新重跑生成器以后
