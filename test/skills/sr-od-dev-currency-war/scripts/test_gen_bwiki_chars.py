@@ -75,8 +75,10 @@ class TestParseRealPages:
         result = _parse('瓦尔特', FIXTURE_WALTER)
         assert result['violations'] == []
         assert result['gap'] is None
-        entry = result['entry']
-        assert entry is not None and result['untitled'] is False
+        assert len(result['entries']) == 1
+        entry = result['entries'][0]
+        assert entry['cost'] == 1
+        assert result['untitled'] is False
         assert [s['title'] for s in entry['sides']] == ['前台', '后台']
         front = entry['sides'][0]['skills']
         assert [sk['name'] for sk in front] == ['虚空断界', '拟似黑洞', '时空扭曲']
@@ -98,8 +100,9 @@ class TestParseRealPages:
             {'back': '行动时攻击敌人，施放终结技会降低敌人防御。'}, {2}, 'back')
         assert result['violations'] == []
         assert result['untitled'] is True  # 无赛季标题分支
-        entry = result['entry']
-        assert entry is not None
+        assert len(result['entries']) == 1
+        entry = result['entries'][0]
+        assert entry['cost'] == 2
         assert [s['title'] for s in entry['sides']] == ['后台']
         assert len(entry['sides'][0]['skills']) == 2
         assert entry['light_cone_name'] == ''  # 光锥模板有但无「专光名称」参数
@@ -110,7 +113,7 @@ class TestParseRealPages:
         assert result['violations'] == []
         assert result['gap'] == '空壳'
         assert result['untitled'] is True  # 只有注释态标题,剥注释后无赛季标题
-        assert result['entry'] is None
+        assert result['entries'] == []
 
     def test_season_section_shell_is_shell(self) -> None:
         """丹恒•饮月式:目标节在但组全空(半脚手架)→ 空壳,不吃旧赛季数据。"""
@@ -125,7 +128,7 @@ class TestParseRealPages:
         result = _g.parse_page(
             '丹恒·饮月', '丹恒•饮月', scaffold, _official_anchor('丹恒·饮月'), {5}, 'front')
         assert result['gap'] == '空壳'
-        assert result['entry'] is None
+        assert result['entries'] == []
 
 
 # ===== 守卫矩阵 =====
@@ -140,27 +143,38 @@ class TestGuards:
         result = _parse('瓦尔特', '没有任何模板的页面')
         assert any('守卫①' in v for v in result['violations'])
 
-    def test_multi_main_same_payload_takes_first_with_warning(self) -> None:
-        """多费用档页结构形态(星神★阿哈式):各档组内容全同 → 取首见记警告,不违规。"""
-        body = '费用=1|技能组标题1=前台|技能组描述1=文字|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}'
-        result = _g.parse_page('测试员', '测试员', _main_template(body) + '\n' + _main_template(body),
-                               {'front': '文字'}, {1}, 'common')
+    def test_multi_cost_tiers_parsed_individually(self) -> None:
+        """多费用档页(星神★阿哈切换板形态):按主模板起止切块,每档独立产出各自技能与详情属性。"""
+        block_4 = (
+            _main_template('费用=4|技能组标题1=前台|技能组描述1=文字'
+                           '|技能组1={{货币战争/角色/技能|名称=甲|标签=欢愉技|描述=70%伤害}}')
+            + '\n{{货币战争/角色/详情|生命增幅=45%/88%/132%}}\n'
+        )
+        block_7 = (
+            _main_template('费用=7|技能组标题1=前台|技能组描述1=文字'
+                           '|技能组1={{货币战争/角色/技能|名称=甲|标签=欢愉技|描述=105%/131%/875%伤害}}')
+            + '\n{{货币战争/角色/详情|生命增幅=75%/90%/700%}}\n'
+        )
+        result = _g.parse_page('测试员', '测试员', block_7 + block_4, {'front': '文字'}, {4, 7}, 'front')
         assert result['violations'] == []
-        assert result['entry'] is not None
-        assert any('多费用档主模板' in w for w in result['warnings'])
+        assert [e['cost'] for e in result['entries']] == [4, 7]  # 按费用升序
+        assert '70%伤害' in result['entries'][0]['sides'][0]['skills'][0]['desc']
+        assert ('生命增幅', '45%/88%/132%') in result['entries'][0]['stats']
+        assert '105%/131%/875%伤害' in result['entries'][1]['sides'][0]['skills'][0]['desc']
+        assert ('生命增幅', '75%/90%/700%') in result['entries'][1]['stats']
 
-    def test_multi_main_differing_tiers_become_gap(self) -> None:
-        """多费用档且各档数值不同(星神★阿哈实抓形态,每档一张逐星表)→ 转缺口:
-        单块数据模型不承载,取首见会把低费数值误导到高费场景。"""
-        skill_a = '{{货币战争/角色/技能|名称=甲|标签=战技|描述=70%伤害}}'
-        skill_b = '{{货币战争/角色/技能|名称=甲|标签=战技|描述=87%伤害}}'
-        body_a = '费用=1|技能组标题1=前台|技能组描述1=文字|技能组1=' + skill_a
-        body_b = '费用=1|技能组标题1=前台|技能组描述1=文字|技能组1=' + skill_b
-        result = _g.parse_page('测试员', '测试员', _main_template(body_a) + '\n' + _main_template(body_b),
-                               {'front': '文字'}, {1}, 'common')
-        assert result['violations'] == []
-        assert result['entry'] is None
-        assert result['gap'] == '多费用档各档数值不同(2 块主模板,单块模型不承载)'
+    def test_multi_main_duplicate_or_out_of_range_cost_violates(self) -> None:
+        """多主模板页费用重复或不在注册表费用档内 → 守卫①违规,不静默覆盖。"""
+        body = '费用=4|技能组标题1=前台|技能组描述1=文字|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}'
+        dup = _g.parse_page('测试员', '测试员', _main_template(body) + '\n' + _main_template(body),
+                            {'front': '文字'}, {4, 5}, 'front')
+        assert any('主模板重复' in v for v in dup['violations'])
+
+        bad_cost = _g.parse_page(
+            '测试员', '测试员',
+            _main_template(body) + '\n' + _main_template(body.replace('费用=4', '费用=6')),
+            {'front': '文字'}, {4, 5}, 'front')
+        assert any('不在注册表费用档' in v for v in bad_cost['violations'])
 
     def test_duplicate_detail_template(self) -> None:
         page = _main_template('费用=1') + '\n{{货币战争/角色/详情|生命增幅=1%}}\n{{货币战争/角色/详情|生命增幅=2%}}'
@@ -226,7 +240,7 @@ class TestGuards:
             '|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}')
         result = _g.parse_page('测试员', '测试员', page, {'front': '官方原文'}, {1}, 'common')
         assert result['violations'] == []
-        assert result['entry'] is not None
+        assert len(result['entries']) == 1
         assert any('动态尾缀' in w for w in result['warnings'])
 
     def test_anchor_base_tail_passes_with_warning(self) -> None:
@@ -236,10 +250,11 @@ class TestGuards:
             '|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}')
         result = _g.parse_page('测试员', '测试员', page, {'front': '官方原文'}, {1}, 'common')
         assert result['violations'] == []
+        assert len(result['entries']) == 1
         assert any('动态尾缀' in w for w in result['warnings'])
 
     def test_anchor_exception_matches_verbatim(self) -> None:
-        """守卫⑥出入例外:页面原文与登记例外逐字相等 → 不违规,记例外警告(出入已人工核对)。"""
+        """守卫⑥出入例外:页面原文与登记例外逐字相等 → 不违规,记例外警告且必须产出该侧(防静默吞侧)。"""
         page_text = '行动时，使前台单体立即行动。为前台单体恢复能量，使其成为【蒙福者】。基础【连击率】：15%。'
         page = _main_template(
             '费用=1|技能组标题1=后台|技能组描述1=' + page_text
@@ -252,6 +267,8 @@ class TestGuards:
             del _g.ANCHOR_DESC_EXCEPTIONS['测试员']
         assert result['violations'] == []
         assert any('出入例外' in w for w in result['warnings'])
+        assert len(result['entries']) == 1
+        assert [s['title'] for s in result['entries'][0]['sides']] == ['后台']
 
     def test_anchor_exception_stale_page_still_violates(self) -> None:
         """例外过期:页面文字再变(与登记例外不再逐字相等)→ 守卫⑥违规重裁。"""
@@ -275,8 +292,8 @@ class TestGuards:
             '|技能组标题输出2=后台')
         result = _g.parse_page('测试员', '测试员', page, {'front': '文字', 'back': '文字'}, {1}, 'common')
         assert result['violations'] == []
-        assert result['entry'] is not None
-        assert [s['title'] for s in result['entry']['sides']] == ['前台', '后台']
+        assert len(result['entries']) == 1
+        assert [s['title'] for s in result['entries'][0]['sides']] == ['前台', '后台']
         assert any('参数名变体' in w for w in result['warnings'])
 
     def test_nested_known_template_cleaned_innermost_first(self) -> None:
@@ -306,9 +323,8 @@ class TestGuards:
         result = _g.parse_page('测试员', '测试员', page, {'front': '文字'}, {1}, 'common')
         assert result['violations'] == []
         assert result['partial'] is True
-        entry = result['entry']
-        assert entry is not None
-        assert [s['title'] for s in entry['sides']] == ['前台']
+        assert len(result['entries']) == 1
+        assert [s['title'] for s in result['entries'][0]['sides']] == ['前台']
 
     def test_violations_collected_across_groups(self) -> None:
         """全量收集:同页两个已填组各自违规(②值域 + ⑥锚)互不吞;违规组不产出。"""
@@ -319,7 +335,7 @@ class TestGuards:
         r = _g.parse_page('测试员', '测试员', page, {'front': '文字'}, {1}, 'common')
         assert any('守卫②' in v for v in r['violations'])
         assert any('守卫⑥' in v for v in r['violations'])
-        assert r['entry'] is None  # 违规组不产出,已填组清空 → 空壳
+        assert r['entries'] == []  # 违规组不产出,已填组清空 → 空壳
 
 
 # ===== 赛季节选择 =====

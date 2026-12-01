@@ -99,24 +99,27 @@ def test_char_skills_with_sides_on_every_path() -> None:
 
 
 def test_char_bwiki_block_joined_on_every_path() -> None:
-    """bwiki 数值块随条目返回:瓦尔特两侧带逐星百分数;GAPS 角色(克拉拉)与系统单位(佩佩)为 None;
-    list_all 条目恒带;星神★阿哈(多费用档,各档逐星表不同)为 None。出处 = cw_lookup_tools 模块 docstring 三块口径。"""
+    """bwiki 数值块列表随条目返回:瓦尔特单档含两侧逐星百分数;GAPS 角色(克拉拉)与系统单位(佩佩)为空列表;
+    星神★阿哈按 4/5/7 费各带一块且各自数值不同;list_all 条目恒带。出处 = cw_lookup_tools 模块 docstring 三块口径。"""
     walter = lookup_cw_char('瓦尔特').matches[0]
-    assert walter.bwiki is not None
-    assert [s.title for s in walter.bwiki.sides] == ['前台', '后台']
-    assert '72%/90%/130%/202%' in walter.bwiki.sides[0].skills[0].desc
-    assert walter.bwiki.page == '瓦尔特'
+    assert len(walter.bwiki) == 1
+    assert walter.bwiki[0].cost == 1
+    assert [s.title for s in walter.bwiki[0].sides] == ['前台', '后台']
+    assert '72%/90%/130%/202%' in walter.bwiki[0].sides[0].skills[0].desc
+    assert walter.bwiki[0].page == '瓦尔特'
 
-    assert lookup_cw_char('克拉拉').matches[0].bwiki is None  # GAPS 名单
-    assert lookup_cw_char('佩佩').matches[0].bwiki is None  # 系统赠送单位
+    assert lookup_cw_char('克拉拉').matches[0].bwiki == []  # GAPS 名单
+    assert lookup_cw_char('佩佩').matches[0].bwiki == []  # 系统赠送单位
 
     aha = lookup_cw_char('星神★阿哈')
     assert len(aha.matches) == 1
-    # 多费用档页(4/5/7 费各一张逐星表)与单块数据模型不承载 → 首跑裁定转 GAPS(2026-12-01)
-    assert aha.matches[0].bwiki is None
+    assert [b.cost for b in aha.matches[0].bwiki] == [4, 5, 7]
+    assert '70%' in aha.matches[0].bwiki[0].sides[0].skills[1].desc
+    assert '87%' in aha.matches[0].bwiki[1].sides[0].skills[1].desc
+    assert '105%/131%/875%' in aha.matches[0].bwiki[2].sides[0].skills[1].desc
 
     all_4cost = lookup_cw_char(cost=4, list_all=True).matches
-    assert all(m.bwiki is None or m.bwiki.sides for m in all_4cost)  # 恒带:非 None 必有内容
+    assert all(all(b.sides for b in m.bwiki) for m in all_4cost)  # 恒带:非空列表每块必有内容
 
 
 def test_char_fuzzy_ambiguous_and_not_found() -> None:
