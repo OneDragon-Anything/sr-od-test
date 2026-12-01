@@ -33,3 +33,9 @@ class CwFixtureController(FixtureController):
         start_pt = ((int(start.x), int(start.y)) if start is not None
                     else None)
         self.recorded_drags.append((start_pt, (int(end.x), int(end.y))))
+        # 剧本推进:on_action 的 phase 任意动作(含拖拽)都推进——基类只在
+        # click/input 路径上推进,CwSelectProtagonist 的拖角色/微距确认
+        # 都走 drag_to,缺它则拖后帧永远不切换(判效帧错位)。
+        exit_spec = self._current_exit()
+        if exit_spec is not None and exit_spec[0] == 'on_action':
+            self._advance_phase()

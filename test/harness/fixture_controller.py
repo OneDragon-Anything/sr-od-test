@@ -109,7 +109,8 @@ class _FakeGameWin:
 # exit_spec 取值:
 #   ('on_click_in', screen_name, area_name)   # click 落在 area 的 pc_rect 内才推进
 #   ('on_click_in', [x1, y1, x2, y2])         # click 落在显式坐标矩形内才推进
-#   ('on_action',)                            # 任意 click/input 都推进(仅无恢复 click 的 phase)
+#   ('on_action',)                            # 任意 click/input 都推进(仅无恢复 click 的 phase;
+#                                             #  drag_to 的推进由 CW 扩展控制器补)
 #   ('on_polls', n)                           # screenshot() 调用 n 次后推进(游戏自动流转)
 
 

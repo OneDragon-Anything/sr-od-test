@@ -3,16 +3,18 @@ tasks 3.4,design §2.3 op4):
 
 - 剧本 1 = 三步链成功:观察走底层函数(report 落 aura_select_opts 标准名)→
   按前后台下标寻址拖拽源(首发前排槽 1,坐标由 CwSelectProtagonist 从画面档
-  槽位 area 现读)→ CwSelectProtagonist 三步链(点卡/拖拽/微距确认)→ 判效
-  双锚过(回备战)→ success;拖拽源坐标断言;
-- 剧本 2 = 判效 miss 不重试:三步链只发一次(源恒前排槽 1),miss 即 fail;
-- 剧本 3 = 目标角色带光环:确认后弹替换确认弹窗,底层 op 第四步固定位置普通点击
-  点掉(不识别——弹窗没出来时该位置是备战角色卡,普通点击无害)→ 回备战判效过。
+  槽位 area 现读)→ CwSelectProtagonist 四步链(入口锚定/点卡/拖拽/微距确认,
+  各步画面证据判效)→ 判效双锚过(回备战)→ success;拖拽源坐标断言;
+- 剧本 2 = 判效 miss 不重试:点卡无画面证据(横幅仍是双缺文案)即 fail,
+  拖拽零发出(源恒前排槽 1,不换抓点、不换角色——换抓点重试是给拖拽缺陷
+  打的补丁,缺陷归底层 op 的拖拽时序统一口径);选择记账零写;
+- 剧本 3 = 目标角色带光环:确认后弹替换确认弹窗,底层 op 认弹窗在场后点掉
+  它的确认键(弹窗标记文案消失才算点掉)→ 回备战判效过。
   标准化门纯函数的用例在 obs/test_cw_aura_select_obs.py。
 
-帧资产 = 光环屏归档帧(205441:富翁的梦泡/闪耀蓝星双卡);备战帧 =
-现役存档。CwSelectProtagonist 原样消费(点卡点击推进帧序列,拖拽/
-微距走 mock 记录)。
+帧资产 = 光环屏三态归档帧(双缺态 both_unselected = 局 52 f24 实证帧;
+幸运勇者/四维狂潮双卡;预览卡前排 4 后排 6);备战帧 = 现役存档。
+CwSelectProtagonist 原样消费(判效帧序列:点卡点击/拖拽/微距确认逐帧推进)。
 """
 
 from __future__ import annotations
@@ -39,11 +41,22 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select i
 )
 
 _AURA: str = '货币战争-主角光环选择'
-#: 光环屏归档帧(左=富翁的梦泡,右=闪耀蓝星;预览卡前排 4 后排 6)。
-_F_AURA: tuple[str, str] = (_AURA, 'default')
+#: 双缺态帧(横幅 = 「尚未选择主角角色和光环」,中央槽空;点卡推进)。
+_F_AURA: tuple[str, str] = (_AURA, 'both_unselected')
+#: 选卡态帧(横幅 = 「尚未选择角色作为主角」;拖拽推进)。
+_F_CARD_SELECTED: tuple[str, str] = (_AURA, 'left_selected_slot_empty')
+#: 拖入态帧(中央槽占用;微距确认推进)。
+_F_SLOT_FILLED: tuple[str, str] = (_AURA, 'nakexia_selected_left')
 #: 备战帧(判效的落点:普通 / 满级——等级满 10 级,左下显示「满级」)。
 _F_PREP: tuple[str, str] = ('货币战争-备战', 'deployed_2star')
 _F_PREP_MAX_LEVEL: tuple[str, str] = ('货币战争-备战', '奇兽花园横幅-后台9格满编')
+
+#: 判效帧序列:双缺 → 选卡(点卡推进)→ 入槽(拖拽推进)→ 备战(微距确认推进)。
+_AURA_CHAIN: list[dict] = [
+    {'frame': _F_AURA, 'exit': ('on_click_in', _AURA, '卡-左光环')},
+    {'frame': _F_CARD_SELECTED, 'exit': ('on_action',)},
+    {'frame': _F_SLOT_FILLED, 'exit': ('on_action',)},
+]
 
 
 def _require_frames(test_context: SrTestContext, *frames: tuple[str, str]) -> None:
@@ -73,25 +86,21 @@ def _run_op(test_context: SrTestContext, op: CwScreenAuraSelect):
 def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         prep_frame: tuple[str, str]) -> None:
-    """剧本 1 三步链成功:标准化 report → idx 0 拖拽源 → 三步链 →
+    """剧本 1 三步链成功:标准化 report → idx 0 拖拽源 → 三步链(逐步判效)→
     判效过(落点是备战画面,框架画面判定)交回。"""
-    _require_frames(test_context, _F_AURA, prep_frame)
+    _require_frames(test_context, _F_AURA, _F_CARD_SELECTED, _F_SLOT_FILLED,
+                    prep_frame)
     _attach_gs(test_context, monkeypatch)
     ctrl = CwFixtureController(test_context)
     monkeypatch.setattr(test_context, 'controller', ctrl)
-    ctrl.set_phases([
-        # 光环屏帧:CwSelectProtagonist 点卡(卡-左光环 area 内)推进到备战帧
-        {'frame': _F_AURA,
-         'exit': ('on_click_in', _AURA, '卡-左光环')},
-        {'frame': prep_frame},
-    ])
+    ctrl.set_phases(_AURA_CHAIN + [{'frame': prep_frame}])
     op = CwScreenAuraSelect(test_context)
     result = _run_op(test_context, op)
 
     assert result.success, f'三步链成功应 success,实际 {result.status!r}'
     # —— report:标准化标准名 + 中心/拖拽源伴随域
     gs = game_state_of(test_context.cw_match.session)
-    assert list(gs.aura_select_opts.value or []) == ['富翁的梦泡', '闪耀蓝星'], \
+    assert list(gs.aura_select_opts.value or []) == ['幸运勇者', '四维狂潮'], \
         (f'光环名应标准化后写入,实际 '
          f'{gs.aura_select_opts.value!r}')
     preview = read_preview_slot_points(test_context, 6)
@@ -106,8 +115,8 @@ def test_three_step_chain_reports_then_grabs_idx0_and_verifies(
         f'选择记账应为逻辑态,实际 {gs.aura_slot.source!r}'
     # —— 选中光环名同拍记账(chosen_aura):名字按序号取自 aura_select_opts
     #    单一源(v1 固定 left = idx 0);消费点 = 上阵规模占用派生
-    assert gs.chosen_aura.value == '富翁的梦泡', \
-        f'选中光环应记左卡标准名,实际 {gs.chosen_aura.value!r}'
+    assert gs.chosen_aura.value == '幸运勇者', \
+        f'选中光环应记左卡标准名(f24 双缺态帧左 = 幸运勇者),实际 {gs.chosen_aura.value!r}'
     assert gs.chosen_aura.source == 'logic'
     # —— 拖拽源 = 画面档前排槽 1 产点(前后台下标寻址,v1 固定前排第一)
     assert len(ctrl.recorded_drags) >= 1, \
@@ -128,14 +137,15 @@ def _char_drags(ctrl: CwFixtureController) -> list[tuple[int, int] | None]:
 
 def test_verify_miss_fails_without_retry(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """剧本 2 判效 miss 不重试:三步链只发一次(拖拽源恒前排槽 1,不换抓点、
-    不换角色),miss 即 fail 交外环;选择记账零写。换抓点重试是给拖拽缺陷打的
-    补丁,缺陷在底层 op 修(拖拽时序按货币战争拖拽统一口径)。"""
+    """剧本 2 判效 miss 不重试:点卡判效 miss(帧停留双缺态,横幅仍含「光环」)
+    即 fail,拖拽零发出(源恒前排槽 1,不换抓点、不换角色);选择记账零写。
+    换抓点重试是给拖拽缺陷打的补丁,缺陷在底层 op 修(拖拽时序按货币战争
+    拖拽统一口径)。"""
     _require_frames(test_context)
     _attach_gs(test_context, monkeypatch)
     ctrl = CwFixtureController(test_context)
     monkeypatch.setattr(test_context, 'controller', ctrl)
-    ctrl.set_phases([{'frame': _F_AURA}])   # 无 exit:判效恒 miss
+    ctrl.set_phases([{'frame': _F_AURA}])   # 无 exit:点卡判效恒 miss
     op = CwScreenAuraSelect(test_context)
     result = _run_op(test_context, op)
 
@@ -145,27 +155,26 @@ def test_verify_miss_fails_without_retry(
     assert gs.aura_slot.value is None and gs.chosen_aura.value is None, \
         '判效未过不应写选择记账'
     grabs = _char_drags(ctrl)
-    front = read_preview_slot_points(test_context, 6)['front']
-    assert grabs == [front[0]], \
-        f'应只拖一次且源 = 前排槽 1,实际 {grabs!r}'
+    assert grabs == [], \
+        f'点卡判效 miss 应拖拽零发出,实际 {grabs!r}'
 
 
 def test_replace_popup_is_clicked_away_then_back_to_prep(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """剧本 3 目标角色带光环:确认后弹替换确认弹窗,底层 op 第四步固定位置点掉它
-    (不识别弹窗在不在——弹窗没出来时该位置是备战角色卡,普通点击无害),回备战
-    判效双锚过 → success。全程只拖一次,弹窗确认位被普通点击一次。"""
+    """剧本 3 目标角色带光环:确认后弹替换确认弹窗,底层 op 认弹窗在场后
+    普通点击点掉它的确认键(判效 = 弹窗标记文案消失),回备战判效双锚过 →
+    success。全程只拖一次,弹窗确认位被普通点击一次。"""
     f_popup = ('货币战争-主角光环选择-替换确认', 'nakexia_aura_keep')
-    _require_frames(test_context)
+    _require_frames(test_context, _F_AURA, _F_CARD_SELECTED, _F_SLOT_FILLED)
     if not test_context.has_screen(*f_popup):
         pytest.skip(f'存档截图缺失:screens/{f_popup[0]}/{f_popup[1]}.webp')
     _attach_gs(test_context, monkeypatch)
     ctrl = CwFixtureController(test_context)
     monkeypatch.setattr(test_context, 'controller', ctrl)
-    # 光环帧(观察 / 点卡 / 拖角色 / 确认)→ 弹窗帧(第四步截图)→ 点弹窗确认位后切备战帧(判效)
-    ctrl.set_phases([
-        {'frame': _F_AURA, 'exit': ('on_polls', 5)},
-        {'frame': f_popup, 'exit': ('on_action',)},
+    # 双缺(点卡)→ 选卡(拖)→ 入槽(微距确认)→ 弹窗帧(点弹窗确认位推进)
+    # → 备战帧(外环判效)
+    ctrl.set_phases(_AURA_CHAIN + [
+        {'frame': f_popup, 'exit': ('on_click_in', f_popup[0], '按钮-确认')},
         {'frame': _F_PREP},
     ])
     op = CwScreenAuraSelect(test_context)
@@ -185,4 +194,3 @@ def test_replace_popup_is_clicked_away_then_back_to_prep(
                 if d[1][1] <= popup_confirm.y + 1 and d[1][1] >= popup_confirm.y - 1
                 and abs(d[1][0] - popup_confirm.x) <= 6], \
         '弹窗确认位不该用拖拽(备战态下会拖到角色卡)'
-
