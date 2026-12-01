@@ -140,10 +140,27 @@ class TestGuards:
         result = _parse('瓦尔特', '没有任何模板的页面')
         assert any('守卫①' in v for v in result['violations'])
 
-    def test_duplicate_main_template(self) -> None:
-        body = '模板内容'
-        result = _parse('瓦尔特', _main_template(body) + '\n' + _main_template(body))
-        assert any('守卫①' in v for v in result['violations'])
+    def test_multi_main_same_payload_takes_first_with_warning(self) -> None:
+        """多费用档页结构形态(星神★阿哈式):各档组内容全同 → 取首见记警告,不违规。"""
+        body = '费用=1|技能组标题1=前台|技能组描述1=文字|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}'
+        result = _g.parse_page('测试员', '测试员', _main_template(body) + '\n' + _main_template(body),
+                               {'front': '文字'}, {1}, 'common')
+        assert result['violations'] == []
+        assert result['entry'] is not None
+        assert any('多费用档主模板' in w for w in result['warnings'])
+
+    def test_multi_main_differing_tiers_become_gap(self) -> None:
+        """多费用档且各档数值不同(星神★阿哈实抓形态,每档一张逐星表)→ 转缺口:
+        单块数据模型不承载,取首见会把低费数值误导到高费场景。"""
+        skill_a = '{{货币战争/角色/技能|名称=甲|标签=战技|描述=70%伤害}}'
+        skill_b = '{{货币战争/角色/技能|名称=甲|标签=战技|描述=87%伤害}}'
+        body_a = '费用=1|技能组标题1=前台|技能组描述1=文字|技能组1=' + skill_a
+        body_b = '费用=1|技能组标题1=前台|技能组描述1=文字|技能组1=' + skill_b
+        result = _g.parse_page('测试员', '测试员', _main_template(body_a) + '\n' + _main_template(body_b),
+                               {'front': '文字'}, {1}, 'common')
+        assert result['violations'] == []
+        assert result['entry'] is None
+        assert result['gap'] == '多费用档各档数值不同(2 块主模板,单块模型不承载)'
 
     def test_duplicate_detail_template(self) -> None:
         page = _main_template('费用=1') + '\n{{货币战争/角色/详情|生命增幅=1%}}\n{{货币战争/角色/详情|生命增幅=2%}}'
@@ -203,6 +220,62 @@ class TestGuards:
         assert result['violations'] == []
         assert result['entry'] is not None
         assert any('动态尾缀' in w for w in result['warnings'])
+
+    def test_anchor_base_tail_passes_with_warning(self) -> None:
+        """动态尾缀第二形态:「基础【…】：…」型行(星期日页实抓形态)同走白名单。"""
+        page = _main_template(
+            '费用=1|技能组标题1=前台|技能组描述1=官方原文\n基础【连击率】：15%。'
+            '|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}')
+        result = _g.parse_page('测试员', '测试员', page, {'front': '官方原文'}, {1}, 'common')
+        assert result['violations'] == []
+        assert any('动态尾缀' in w for w in result['warnings'])
+
+    def test_anchor_exception_matches_verbatim(self) -> None:
+        """守卫⑥出入例外:页面原文与登记例外逐字相等 → 不违规,记例外警告(出入已人工核对)。"""
+        page_text = '行动时，使前台单体立即行动。为前台单体恢复能量，使其成为【蒙福者】。基础【连击率】：15%。'
+        page = _main_template(
+            '费用=1|技能组标题1=后台|技能组描述1=' + page_text
+            + '|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}')
+        official = '行动时，使前台单体立即行动。可为前台单体恢复能量，使其成为【蒙福者】。'
+        _g.ANCHOR_DESC_EXCEPTIONS['测试员'] = {'后台': page_text}  # 临时登记,测毕删除
+        try:
+            result = _g.parse_page('测试员', '测试员', page, {'back': official}, {1}, 'common')
+        finally:
+            del _g.ANCHOR_DESC_EXCEPTIONS['测试员']
+        assert result['violations'] == []
+        assert any('出入例外' in w for w in result['warnings'])
+
+    def test_anchor_exception_stale_page_still_violates(self) -> None:
+        """例外过期:页面文字再变(与登记例外不再逐字相等)→ 守卫⑥违规重裁。"""
+        page_text = '行动时，使前台单体立即行动。为前台单体恢复能量，使其成为【蒙福者】。基础【连击率】：15%。'
+        page = _main_template(
+            '费用=1|技能组标题1=后台|技能组描述1=' + page_text.replace('恢复能量', '回复能量')
+            + '|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}')
+        official = '行动时，使前台单体立即行动。可为前台单体恢复能量，使其成为【蒙福者】。'
+        _g.ANCHOR_DESC_EXCEPTIONS['测试员'] = {'后台': page_text}
+        try:
+            result = _g.parse_page('测试员', '测试员', page, {'back': official}, {1}, 'common')
+        finally:
+            del _g.ANCHOR_DESC_EXCEPTIONS['测试员']
+        assert any('守卫⑥' in v for v in result['violations'])
+
+    def test_title_variant_key_recovers_with_warning(self) -> None:
+        """组标题参数名笔误变体(云璃页「技能组标题输出2」形态):单变体键可确定恢复,记警告。"""
+        page = _main_template(
+            '费用=1|技能组标题1=前台|技能组描述1=文字|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}'
+            '|技能组描述2=文字|技能组2={{货币战争/角色/技能|名称=乙|标签=战技|描述=效果}}'
+            '|技能组标题输出2=后台')
+        result = _g.parse_page('测试员', '测试员', page, {'front': '文字', 'back': '文字'}, {1}, 'common')
+        assert result['violations'] == []
+        assert result['entry'] is not None
+        assert [s['title'] for s in result['entry']['sides']] == ['前台', '后台']
+        assert any('参数名变体' in w for w in result['warnings'])
+
+    def test_nested_known_template_cleaned_innermost_first(self) -> None:
+        """嵌套已知模板由内向外剥净(托帕&账账页实抓坑例):贪婪跨嵌套会留下半截残迹。"""
+        cleaned = _g.clean_rich('使其{{颜色|受到的{{效果说明|追加攻击}}伤害提高描述2|50%}}。')
+        assert cleaned == '使其50%。'
+        assert '{{' not in cleaned and '}}' not in cleaned
 
     def test_partial_eidolons(self) -> None:
         page = _main_template(
@@ -341,10 +414,9 @@ class TestCheckOnlyLoop:
         """守卫违规轮:退出码 1 且不落数据文件(键/GAPS 不变式 = 数据文件恒为干净轮产物)。"""
         snap = _build_snapshot(tmp_path)
         bad = json.loads((snap / '瓦尔特.json').read_text(encoding='utf-8'))
-        # 双主模板 → 守卫①;插进目标赛季节内(追加到页尾会落在旧赛季区,选节后不进解析)
-        marker = '==入画奇航=='
-        assert marker in bad['wikitext']
-        bad['wikitext'] = bad['wikitext'].replace(marker, marker + '\n{{货币战争/角色|重复|费用=1}}', 1)
+        # 组标题改出值域 → 守卫②;只动首个命中(目标赛季节在前,旧赛季节不受影响)
+        assert '|技能组标题1=前台' in bad['wikitext']
+        bad['wikitext'] = bad['wikitext'].replace('|技能组标题1=前台', '|技能组标题1=前排', 1)
         (snap / '瓦尔特.json').write_text(json.dumps(bad, ensure_ascii=False), encoding='utf-8')
         out_file = tmp_path / 'out.py'
         monkeypatch.setattr(_g, 'OUT_DATA', out_file)

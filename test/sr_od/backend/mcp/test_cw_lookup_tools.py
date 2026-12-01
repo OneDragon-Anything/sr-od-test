@@ -4,7 +4,9 @@
 
 - 角色域:精确命中(瓦尔特=开拓银轨成员)、同名多档合并(星神★阿哈 costs=[4,5,7]
   单条)、系统赠送单位(costs=[0]+来源说明)、模糊多命中 ambiguous、not_found、
-  技能原文(双技能一 front 一 back、各星级只给一份;系统单位空;list_all 同带);
+  技能原文(双技能一 front 一 back、各星级只给一份;系统单位空;list_all 同带)、
+  常规技能 base_skills 随条目返回(内容归 test_cw_char_base_skills,这里只锁接上了:
+  普通角色有、系统单位空、list_all 同带);
 - 羁绊域:精确(欢愉逐档效果)、计数方式特例(千星商会 STAR3)、阵营过滤 list_all;
 - 装备域:精确(配方拼接)、星徽类效果文本、分类过滤 list_all、多命中 ambiguous;
 - 道具域:精确命中透传注册表条目(效果原文与注册表一致)、别名与圆点写法归一
@@ -74,11 +76,13 @@ def test_char_system_unit_and_hidden() -> None:
     assert peipei.matches[0].costs == [0]
     assert peipei.matches[0].system_note != ''
     assert peipei.matches[0].skills == []
+    assert peipei.matches[0].base_skills == []
 
     tenghuang = lookup_cw_char('丹恒·腾荒')
     assert tenghuang.status == 'success'
     assert tenghuang.matches[0].is_hide is True
     assert tenghuang.matches[0].skills
+    assert tenghuang.matches[0].base_skills
 
 
 def test_char_skills_with_sides_on_every_path() -> None:
@@ -89,7 +93,30 @@ def test_char_skills_with_sides_on_every_path() -> None:
     assert len({s.name for s in walter.skills}) == 1  # 前后台两技能常同名,靠 front_back 区分
     assert all(s.desc and s.category_tags for s in walter.skills)
 
-    assert all(m.skills for m in lookup_cw_char(cost=4, list_all=True).matches)
+    all_4cost = lookup_cw_char(cost=4, list_all=True).matches
+    assert all(m.skills for m in all_4cost)
+    assert all(m.base_skills for m in all_4cost)
+
+
+def test_char_bwiki_block_joined_on_every_path() -> None:
+    """bwiki 数值块随条目返回:瓦尔特两侧带逐星百分数;GAPS 角色(克拉拉)与系统单位(佩佩)为 None;
+    list_all 条目恒带;星神★阿哈(多档)合并后一条 bwiki。出处 = design §2.3/§2.4(2026-12-01-cw-bwiki-charskills)。"""
+    walter = lookup_cw_char('瓦尔特').matches[0]
+    assert walter.bwiki is not None
+    assert [s.title for s in walter.bwiki.sides] == ['前台', '后台']
+    assert '72%/90%/130%/202%' in walter.bwiki.sides[0].skills[0].desc
+    assert walter.bwiki.page == '瓦尔特'
+
+    assert lookup_cw_char('克拉拉').matches[0].bwiki is None  # GAPS 名单
+    assert lookup_cw_char('佩佩').matches[0].bwiki is None  # 系统赠送单位
+
+    aha = lookup_cw_char('星神★阿哈')
+    assert len(aha.matches) == 1
+    # 多费用档页(4/5/7 费各一张逐星表)与单块数据模型不承载 → 首跑裁定转 GAPS(2026-12-01)
+    assert aha.matches[0].bwiki is None
+
+    all_4cost = lookup_cw_char(cost=4, list_all=True).matches
+    assert all(m.bwiki is None or m.bwiki.sides for m in all_4cost)  # 恒带:非 None 必有内容
 
 
 def test_char_fuzzy_ambiguous_and_not_found() -> None:
