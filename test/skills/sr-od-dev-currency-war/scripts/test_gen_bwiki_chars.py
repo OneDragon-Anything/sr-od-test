@@ -297,10 +297,25 @@ class TestGuards:
         assert any('参数名变体' in w for w in result['warnings'])
 
     def test_nested_known_template_cleaned_innermost_first(self) -> None:
-        """嵌套已知模板由内向外剥净(托帕&账账页实抓坑例):贪婪跨嵌套会留下半截残迹。"""
+        """嵌套已知模板由内向外剥净(托帕&账账页实抓坑例):贪婪跨嵌套会留下半截残迹;
+        坏形(文案误写进颜色参数1、色名挂尾)剥色名尾缀还原文案与数值,不丢效果正文。"""
         cleaned = _g.clean_rich('使其{{颜色|受到的{{效果说明|追加攻击}}伤害提高描述2|50%}}。')
-        assert cleaned == '使其50%。'
+        assert cleaned == '使其受到的追加攻击伤害提高50%。'
         assert '{{' not in cleaned and '}}' not in cleaned
+
+    def test_color_template_standard_forms_keep_value(self) -> None:
+        """标准形(色名参数1)取参数2;单参效果说明取参数;未知色名按标准形取值不猜测。"""
+        assert _g.clean_rich('{{颜色|描述2|72%/90%}}') == '72%/90%'
+        assert _g.clean_rich('{{颜色|描述|负面状态}}') == '负面状态'
+        assert _g.clean_rich('{{颜色|description2|8}}次') == '8次'
+        assert _g.clean_rich('{{效果说明|基础概率}}') == '基础概率'
+        assert _g.clean_rich('{{颜色|新色名|50%}}') == '50%'
+
+    def test_file_link_restores_property_name_with_suffix_dedup(self) -> None:
+        """文件链接按文件名还原属性名(公式变量不丢);后缀已带同名文案时不补,防重复。"""
+        assert _g.clean_rich('{{颜色|描述2|15%}}*[[文件:货币战争-身高.png|class=inline-icon|link=]])') == '15%*身高)'
+        assert _g.clean_rich('{{颜色|描述2|6%}}*[[文件:货币战争-身高.png|class=inline-icon|link=]]身高)') == '6%*身高)'
+        assert _g.clean_rich('的基础[[文件:货币战争-连击率.png|class=inline-icon|link=]]【连击率】。') == '的基础连击率【连击率】。'
 
     def test_partial_eidolons(self) -> None:
         page = _main_template(
