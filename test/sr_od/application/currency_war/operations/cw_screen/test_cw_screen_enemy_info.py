@@ -42,7 +42,8 @@ class _WatchedEnemyInfo(WatchdogOperationMixin, CwScreenEnemyInfo):
 
 def _run_op(test_context: SrTestContext,
             monkeypatch: pytest.MonkeyPatch,
-            phases: list[dict]) -> tuple[FixtureController, OperationResult]:
+            phases: list[dict],
+            screen_name: str = '货币战争-敌人信息浮层') -> tuple[FixtureController, OperationResult]:
     """装假控制器 + 跑完整 execute(),返回(控制器, 结果)供断言。"""
     ctrl = FixtureController(
         ctx=test_context,
@@ -51,7 +52,7 @@ def _run_op(test_context: SrTestContext,
     )
     monkeypatch.setattr(test_context, 'controller', ctrl)
     ctrl.set_phases(phases)
-    op = _WatchedEnemyInfo(test_context)
+    op = _WatchedEnemyInfo(test_context, screen_name=screen_name)
     op._init_watchdog()  # type: ignore[attr-defined]
     enter_running_state(test_context)
     try:
@@ -126,3 +127,22 @@ def test_close_pending_reentry_success(test_context: SrTestContext,
     )
     assert ctrl.click_hit_area(_OVERLAY_FRAME[0], '按钮-关闭')
     assert ctrl.phase_idx == 1, f'应推进到交回帧:phase_idx={ctrl.phase_idx}'
+
+
+def test_encounter_enemy_info_closes_cleanly(test_context: SrTestContext,
+                                             monkeypatch: pytest.MonkeyPatch) -> None:
+    """遭遇敌人信息分支:传 screen_name='货币战争-遭遇敌人信息' 能识别、点关闭并交回。"""
+    enc_frame = ('货币战争-遭遇敌人信息', '遭遇其二-其三')
+    for screen_name, state in (enc_frame, _OTHER_FRAME):
+        if not test_context.has_screen(screen_name, state):
+            pytest.skip(f'存档截图缺失:screens/{screen_name}/{state}.webp')
+    phases = [
+        {'frame': enc_frame, 'exit': ('on_click_in', enc_frame[0], '按钮-关闭')},
+        {'frame': _OTHER_FRAME},
+    ]
+    ctrl, result = _run_op(test_context, monkeypatch, phases, screen_name=enc_frame[0])
+
+    assert result.success, f'遭遇敌人信息关闭失败:status={result.status}'
+    assert len(ctrl.recorded_clicks) == 1
+    assert ctrl.click_hit_area(enc_frame[0], '按钮-关闭')
+    assert ctrl.phase_idx == 1

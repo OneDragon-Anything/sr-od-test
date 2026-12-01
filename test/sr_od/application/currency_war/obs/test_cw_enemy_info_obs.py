@@ -25,6 +25,7 @@ from sr_od.application.currency_war.obs.cw_enemy_info_obs import (
     DIFFICULTY_AREA,
     ENCOUNTER_ENEMY_INFO_SCREEN,
     ENEMY_INFO_SCREEN,
+    canonicalize_affix_per_item,
     parse_enemy_difficulty_pair,
     parse_selected_enemy_name,
     read_enemy_info_frame,
@@ -93,27 +94,44 @@ def test_encounter_legacy_frame(test_context: SrTestContext) -> None:
     assert str_utils.find_by_lcs('破晓战队·赤焰', reading.selected_enemy or '', percent=0.85), reading
 
 
-def test_non_encounter_cw_and_moc_frames(test_context: SrTestContext) -> None:
-    """非遭遇敌人信息浮层:货币战争备战帧有难度和四词缀;逐光捡金帧无底部栏、有选中敌人名。"""
-    if test_context.has_screen(ENEMY_INFO_SCREEN, '敌人信息浮层'):
-        cw_screen = test_context.load_screen(ENEMY_INFO_SCREEN, '敌人信息浮层')
-        cw_reading = read_enemy_info_frame(test_context, cw_screen, screen_name=ENEMY_INFO_SCREEN)
-        assert cw_reading.areas_missing == []
-        assert cw_reading.tabs == []
-        assert cw_reading.enemy_difficulty == 108
-        assert cw_reading.enemy_difficulty_bonus is None
-        assert len(cw_reading.affixes) == 4
-        assert str_utils.find_by_lcs('鸣雷造物', cw_reading.selected_enemy or '', percent=0.9)
+def test_canonicalize_affix_per_item() -> None:
+    """词缀逐条纠名:精确命中、LCS 纠错、侵蚀前缀(含漏读间隔号)不折叠、未知保留原文。"""
+    assert canonicalize_affix_per_item(['时间刺客', '随从強化']) == ['时间刺客', '随从强化']
+    assert canonicalize_affix_per_item(['侵蚀·第三位面强化', '侵蚀第三位面强化']) == [
+        '侵蚀·第三位面强化', '侵蚀第三位面强化',
+    ]
+    assert canonicalize_affix_per_item(['根本不存在的词缀']) == ['根本不存在的词缀']
+    assert canonicalize_affix_per_item([]) == []
 
-    if test_context.has_screen(ENEMY_INFO_SCREEN, '敌方信息-逐光捡金物竞天择其十'):
-        moc_screen = test_context.load_screen(ENEMY_INFO_SCREEN, '敌方信息-逐光捡金物竞天择其十')
-        moc_reading = read_enemy_info_frame(test_context, moc_screen, screen_name=ENEMY_INFO_SCREEN)
-        assert moc_reading.areas_missing == []
-        assert moc_reading.tabs == []
-        assert moc_reading.enemy_difficulty is None
-        assert moc_reading.enemy_difficulty_bonus is None
-        assert moc_reading.affixes == []
-        assert str_utils.find_by_lcs('身陷樊笼的往昔', moc_reading.selected_enemy or '', percent=0.85)
+
+def test_non_encounter_cw_frame(test_context: SrTestContext) -> None:
+    """非遭遇敌人信息浮层(货币战争备战帧):无页签、108、四词缀、鸣雷造物。"""
+    state = '敌人信息浮层'
+    if not test_context.has_screen(ENEMY_INFO_SCREEN, state):
+        pytest.skip(f'存档截图缺失:screens/{ENEMY_INFO_SCREEN}/{state}.webp')
+    cw_screen = test_context.load_screen(ENEMY_INFO_SCREEN, state)
+    cw_reading = read_enemy_info_frame(test_context, cw_screen, screen_name=ENEMY_INFO_SCREEN)
+    assert cw_reading.areas_missing == []
+    assert cw_reading.tabs == []
+    assert cw_reading.enemy_difficulty == 108
+    assert cw_reading.enemy_difficulty_bonus is None
+    assert cw_reading.affixes == ['第三位面强化', '后台熄火', '灼热轰炸', '忍无可忍']
+    assert str_utils.find_by_lcs('鸣雷造物', cw_reading.selected_enemy or '', percent=0.9)
+
+
+def test_non_encounter_moc_frame(test_context: SrTestContext) -> None:
+    """非遭遇敌人信息浮层(逐光捡金帧):无底部栏(难度 None、词缀空)、选敌「身陷樊笼的往昔」。"""
+    state = '敌方信息-逐光捡金物竞天择其十'
+    if not test_context.has_screen(ENEMY_INFO_SCREEN, state):
+        pytest.skip(f'存档截图缺失:screens/{ENEMY_INFO_SCREEN}/{state}.webp')
+    moc_screen = test_context.load_screen(ENEMY_INFO_SCREEN, state)
+    moc_reading = read_enemy_info_frame(test_context, moc_screen, screen_name=ENEMY_INFO_SCREEN)
+    assert moc_reading.areas_missing == []
+    assert moc_reading.tabs == []
+    assert moc_reading.enemy_difficulty is None
+    assert moc_reading.enemy_difficulty_bonus is None
+    assert moc_reading.affixes == []
+    assert str_utils.find_by_lcs('身陷樊笼的往昔', moc_reading.selected_enemy or '', percent=0.85)
 
 
 def test_blank_frame_and_missing_area(test_context: SrTestContext,
