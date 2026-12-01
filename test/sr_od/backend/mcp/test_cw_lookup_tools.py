@@ -100,7 +100,7 @@ def test_char_skills_with_sides_on_every_path() -> None:
 
 def test_char_bwiki_block_joined_on_every_path() -> None:
     """bwiki 数值块随条目返回:瓦尔特两侧带逐星百分数;GAPS 角色(克拉拉)与系统单位(佩佩)为 None;
-    list_all 条目恒带;星神★阿哈(多档)合并后一条 bwiki。出处 = design §2.3/§2.4(2026-12-01-cw-bwiki-charskills)。"""
+    list_all 条目恒带;星神★阿哈(多费用档,各档逐星表不同)为 None。出处 = cw_lookup_tools 模块 docstring 三块口径。"""
     walter = lookup_cw_char('瓦尔特').matches[0]
     assert walter.bwiki is not None
     assert [s.title for s in walter.bwiki.sides] == ['前台', '后台']

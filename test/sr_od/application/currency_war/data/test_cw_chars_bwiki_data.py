@@ -1,6 +1,6 @@
 """cw_chars_bwiki_data 数据互恰:键集 ⊆ 名册 / 站位相容 / 键集与 GAPS 分打名册 / 抓取日期非空。
 
-出处 = 迭代 2026-12-01-cw-bwiki-charskills design §2.4;锁的是查询返回 `bwiki=None`
+出处 = 生成器 gen_bwiki_chars.py 的键/GAPS 语义(数据文件模块头同源);锁的是查询返回 `bwiki=None`
 的语义承诺「名单见 GAPS」的全集性(键集 ∪ GAPS == 名册且互斥,防解析遗漏静默丢名)。
 """
 

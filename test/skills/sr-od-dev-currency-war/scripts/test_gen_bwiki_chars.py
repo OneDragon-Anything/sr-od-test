@@ -1,7 +1,7 @@
 """gen_bwiki_chars 生成器单测:页面解析 / 守卫矩阵 / 赛季与页名解析 / 对拍闭环。
 
-出处 = skills/sr-od-dev-currency-war/scripts/gen_bwiki_chars.py 模块头与 design §2.2/§2.4
-(迭代 .temp/changes/active/2026-12-01-cw-bwiki-charskills/design.md;口径单一源)。
+口径单一源 = skills/sr-od-dev-currency-war/scripts/gen_bwiki_chars.py 模块头;
+BWIKI 接口与页面形态正本 = sr-od-official-api 的 references/米游社/货币战争.md「BWIKI 的角色页」节。
 fixture wikitext = BWIKI 实抓原文(2026-12-01 取证:瓦尔特多行排版 / 佩拉无标题单行排版 /
 帕姆王全空脚手架),以模块内字符串常量入库;守卫矩阵用合成模板;测试运行零网络零真实落盘
 (落盘常量重定向 tmp_path)。
@@ -193,6 +193,14 @@ class TestGuards:
         result = _g.parse_page('测试员', '测试员', page, {'front': '文字'}, {1}, 'common')
         assert any('剥净残留' in v for v in result['violations'])
 
+    def test_unclosed_html_tag_residue(self) -> None:
+        """未闭合 HTML 标签(<br 无 >)剥不净 → 残留守卫拦下,不静默吞正文。"""
+        page = _main_template(
+            '费用=1|技能组标题1=前台|技能组描述1=文字'
+            '|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果<br 未闭合}}')
+        result = _g.parse_page('测试员', '测试员', page, {'front': '文字'}, {1}, 'common')
+        assert any('剥净残留' in v for v in result['violations'])
+
     def test_position_incompatible_side(self) -> None:
         """front 角色页面只有后台已填组 → 守卫④。"""
         page = _main_template(
@@ -290,7 +298,7 @@ class TestGuards:
         assert any('星魂光锥模板 2 个' in v for v in result['violations'])
 
     def test_partial_fill_marks_partial(self) -> None:
-        """一已填组 + 一在场但全空组 → partial 标记,只透传已填侧(design §2.4 部分填写口径)。"""
+        """一已填组 + 一在场但全空组 → partial 标记,只透传已填侧(部分填写口径:已填侧透传、未填组不产出)。"""
         page = _main_template(
             '费用=1'
             '|技能组标题1=前台|技能组描述1=文字|技能组1={{货币战争/角色/技能|名称=甲|标签=战技|描述=效果}}'
@@ -340,6 +348,17 @@ class TestSeasonSelect:
         text, branch = _g.select_season_text(wikitext)
         assert branch == 'stale'
         assert text == ''
+
+    def test_multiple_target_sections_take_first(self) -> None:
+        """同页多个目标赛季节取首个(确定性;多节属异常形态)。"""
+        wikitext = (
+            '==入画奇航==\n{{货币战争/角色|费用=1|技能组标题1=前台|技能组描述1=第一节}}\n'
+            '==入画奇航==\n{{货币战争/角色|费用=1|技能组标题1=前台|技能组描述1=第二节}}\n'
+        )
+        text, branch = _g.select_season_text(wikitext)
+        assert branch == 'season'
+        assert '第一节' in text
+        assert '第二节' not in text
 
 
 # ===== 页名解析 =====
