@@ -23,13 +23,13 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     GameState,
 )
-from sr_od.application.currency_war.operations.cw_loop import CwLoop
-from sr_od.application.currency_war.operations.cw_screen import (
-    cw_screen_machinist_module_observer as mod,
-)
 from sr_od.application.currency_war.obs.cw_machinist_module_obs import (
     MACHINIST_MODULE_SCREEN,
     MachinistModuleFrameReading,
+)
+from sr_od.application.currency_war.operations.cw_loop import CwLoop
+from sr_od.application.currency_war.operations.cw_screen import (
+    cw_screen_machinist_module_observer as mod,
 )
 from sr_od.context.frame_source import offline_frame
 
@@ -69,16 +69,16 @@ def test_report_writes_and_two_sides_agree(test_context: SrTestContext,
     assert gs.machinist_module_selected_idx.value == 0
     assert gs.machinist_module_ready.value is True
     extras = mod.MachinistModuleObserver().extras_of(obs)
-    assert set(extras) == {'candidates', 'ready', 'selected_idx', 'detail_count',
+    assert set(extras) == {'candidates', 'ready', 'selected_slot', 'detail_count',
                            'border_orphan'}
     assert set(mod.MACHINIST_MODULE_EXTRAS_DOC) == set(extras), \
         '字段说明键集应与结果键集一致'
     for i, cand in enumerate(extras['candidates']):
-        assert cand['idx'] == i
+        assert cand['slot'] == i + 1
         assert (cand['cx'], cand['cy']) == opts[i].xy, \
             '状态容器与给 agent 的坐标应同值'
         assert cand['cost'] == opts[i].cost
-    assert extras['selected_idx'] == 0
+    assert extras['selected_slot'] == 1
     assert extras['detail_count'] == 4 and extras['border_orphan'] is False
 
 

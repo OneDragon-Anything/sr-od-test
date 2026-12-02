@@ -92,7 +92,7 @@ def test_unlisted_name_writes_nothing(
     assert obs.names_unlisted is True and obs.box_pick is None
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == NAMES_UNLISTED_REASON
-    assert receipt['extras'] == {'card_names': [], 'points': []}
+    assert receipt['extras'] == {'cards': []}
 
 
 def test_unread_cards_writes_nothing(

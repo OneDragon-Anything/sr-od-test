@@ -38,11 +38,11 @@ from sr_od.context.frame_source import offline_frame
 #: 手造的读数样本(不是真帧读数;真帧上的读数由 ``obs/test_cw_black_market_obs.py`` 锁)。
 _CARDS_JSON = [
     {'zone': 'rotation', 'slot': 1, 'name': '好运令牌', 'cost': 15,
-     'x': 901, 'y': 322, 'detail_x': 903, 'detail_y': 481},
+     'cx': 901, 'cy': 322, 'detail_cx': 903, 'detail_cy': 481},
 ]
 _SIGNATURE_JSON = [
     {'zone': 'signature', 'slot': 1, 'name': '星徽秘典', 'cost': 15,
-     'x': 1177, 'y': 322, 'detail_x': 1177, 'detail_y': 482},
+     'cx': 1177, 'cy': 322, 'detail_cx': 1177, 'detail_cy': 482},
 ]
 _EXTRAS = {'gold': 3, 'rotation': _CARDS_JSON, 'signature': _SIGNATURE_JSON}
 

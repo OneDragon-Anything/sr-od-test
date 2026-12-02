@@ -47,6 +47,20 @@ _PANEL = {
     'refresh_slot': 1,
     'showcase_card': None,
 }
+#: 出口形状(观察器拼给 agent 的结果):shop_cards 外层补 1 基 slot,内层卡的 x → cx。
+_EXTRAS = {
+    'mode': 'slots',
+    'shop_cards': [
+        {'slot': 1, 'kind': 'refresh', 'card': None},
+        {'slot': 2, 'kind': 'content', 'card': {'slot': 2, 'cx': 800, 'name': '三月七', 'faction': '?',
+                                                'cost': 15, 'star': None, 'trial': False,
+                                                'item_type': 'char'}},
+        {'slot': 3, 'kind': 'unknown', 'card': None},
+        {'slot': 4, 'kind': 'unknown', 'card': None},
+    ],
+    'refresh_slot': 1,
+    'showcase_card': None,
+}
 
 
 def _install_reading(monkeypatch: pytest.MonkeyPatch, reading: TrainShopFrameReading,
@@ -73,7 +87,7 @@ def test_observe_reads_once_gives_extras_and_writes_nothing(
     assert ledger == ['读']
     assert receipt['written'] is False and receipt['reason'] == NOT_IN_STATE_REASON
     assert match.gs.write_seq == writes_before
-    assert receipt['extras'] == {**_PANEL, 'balance': 20, 'pam_progress': [15, 500]}
+    assert receipt['extras'] == {**_EXTRAS, 'balance': 20, 'pam_progress': [15, 500]}
     json.dumps(receipt['extras'])
     assert set(receipt['extras']) == set(TrainShopObserver.extras_doc)
 
@@ -105,4 +119,4 @@ def test_observer_without_match_or_on_historical_image_gives_extras(
 
     assert receipt['written'] is False and receipt['reason'] == NO_MANUAL_MATCH_REASON
     assert historical['written'] is False and historical['reason'] == OFFLINE_FRAME_REASON
-    assert receipt['extras'] == historical['extras'] == {**_PANEL, 'balance': 20, 'pam_progress': [15, 500]}
+    assert receipt['extras'] == historical['extras'] == {**_EXTRAS, 'balance': 20, 'pam_progress': [15, 500]}

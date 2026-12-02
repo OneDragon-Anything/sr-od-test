@@ -70,9 +70,8 @@ def test_observe_reads_frame_once_and_writes_both_cards(
     assert [o.text for o in match.gs.planner_opts.value] == [_READING.options[0].text, _UPGRADE]
     assert receipt['written'] is True and receipt['reason'] is None
     assert receipt['extras'] == {
-        'options': [{'idx': 0, 'text': '敌人有概率变成扑满。 扑满病毒'},
-                    {'idx': 1, 'text': _UPGRADE}],
-        'option_points': [(795, 375), (1305, 375)],
+        'options': [{'slot': 1, 'text': '敌人有概率变成扑满。 扑满病毒', 'cx': 795, 'cy': 375},
+                    {'slot': 2, 'text': _UPGRADE, 'cx': 1305, 'cy': 375}],
     }
     assert set(receipt['extras']) == set(PLANNER_EXTRAS_DOC)
 
@@ -97,7 +96,7 @@ def test_cards_unarchived_writes_nothing(
     assert obs.cards_missing is True and obs.planner is None
     assert match.gs.planner_opts.value is None
     assert receipt['written'] is False and receipt['reason'] == CARDS_UNARCHIVED_REASON
-    assert receipt['extras'] == {'options': [], 'option_points': [(795, 375), None]}
+    assert receipt['extras'] == {'options': []}
 
 
 def test_without_match_context_or_on_historical_image_writes_nothing(
@@ -116,5 +115,5 @@ def test_without_match_context_or_on_historical_image_writes_nothing(
     assert no_match['written'] is False and no_match['reason'] == NO_MANUAL_MATCH_REASON
     assert historical['written'] is False and historical['reason'] == OFFLINE_FRAME_REASON
     assert historical['extras'] == no_match['extras']
-    assert historical['extras']['option_points'] == [(795, 375), (1305, 375)]
+    assert [(o['cx'], o['cy']) for o in historical['extras']['options']] == [(795, 375), (1305, 375)]
     assert match.gs.planner_opts.value is None

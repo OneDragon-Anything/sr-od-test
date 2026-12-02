@@ -78,9 +78,9 @@ def test_dialog_page_writes_partner_and_card_page_writes_options(
     assert len(opts) == 3 and len(pts) == 3, (opts, pts)
     extras = card_receipt['extras']
     assert extras['substate'] == 'card' and extras['advance_point'] is None
-    assert [o['idx'] for o in extras['card_options']] == [0, 1, 2]
+    assert [o['slot'] for o in extras['card_options']] == [1, 2, 3]
     assert [o['text'] for o in extras['card_options']] == opts
-    assert [o['point'] for o in extras['card_options']] == [tuple(p) for p in pts], \
+    assert [(o['cx'], o['cy']) for o in extras['card_options']] == [tuple(p) for p in pts], \
         '给 agent 的点卡坐标和写进状态容器的坐标是同一组'
     assert card_receipt['written'] is True and card_receipt['reason'] is None
 

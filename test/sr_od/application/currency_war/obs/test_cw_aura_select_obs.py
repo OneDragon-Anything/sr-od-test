@@ -64,9 +64,13 @@ def test_archive_frame_reads_names_centers_and_points_from_one_reading(
     assert reading.preview_points == read_preview_slot_points(test_context)
     assert reading.center_occupied is True and reading.center_char is not None
     extras = aura_select_extras_of(reading)
+    expected_slot_points = {
+        row: [{'slot': s, 'cx': pt[0], 'cy': pt[1]} for s, pt in enumerate(pts, 1)]
+        for row, pts in reading.preview_points.items()
+    }
     assert extras == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
                       'protagonist': reading.center_char,
-                      'slot_points': reading.preview_points}
+                      'slot_points': expected_slot_points}
 
 
 _CENTER_READINGS: dict[str, tuple[bool | None, str | None] | None] = {}

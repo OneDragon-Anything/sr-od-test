@@ -86,8 +86,8 @@ def test_guard_rejects_zero_declaration(drag_ctx) -> None:
     """涉 back 零声明(两参数均缺省)→ 构造期 ValueError,文案带指引
     (零声明静默落基线 = 布局骑界事故形态,响亮拒绝即修法本体)。"""
     with pytest.raises(ValueError) as exc_info:
-        DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                   to_row='back', to_idx=2)
+        DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                   to_row='back', to_slot=2)
     msg = str(exc_info.value)
     assert '零声明' in msg
     assert 'back_slot_count' in msg
@@ -101,16 +101,16 @@ def test_guard_rejects_slot_count_out_of_domain(drag_ctx) -> None:
     """仅传 back_slot_count → 键域(6-9)校验,域外构造期 ValueError。"""
     for bad in (5, 10):
         with pytest.raises(ValueError) as exc_info:
-            DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                       to_row='back', to_idx=2, back_slot_count=bad)
+            DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                       to_row='back', to_slot=2, back_slot_count=bad)
         assert '域外' in str(exc_info.value)
 
 
 def test_guard_back_centers_alone_is_exempt(drag_ctx) -> None:
     """仅传 back_centers(slot_count 缺省)→ 豁免放行(显式几何覆盖,
     存量直调形态兼容,E2 复现形态保真)。"""
-    op = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                    to_row='back', to_idx=2,
+    op = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                    to_row='back', to_slot=2,
                     back_centers=[[100, 600], [200, 600]])
     assert op.back_slot_count is None
     assert op.back_centers is not None
@@ -119,16 +119,16 @@ def test_guard_back_centers_alone_is_exempt(drag_ctx) -> None:
 def test_guard_both_declared_passes(drag_ctx) -> None:
     """双传(档 + 实测中心)→ 放行;几何消费 back_centers 优先(覆盖测试
     见 test_back_centers_override_priority)。"""
-    op = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                    to_row='back', to_idx=2, back_slot_count=7,
+    op = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                    to_row='back', to_slot=2, back_slot_count=7,
                     back_centers=[[100, 600], [200, 600]])
     assert op.back_slot_count == 7
 
 
 def test_guard_no_back_row_all_default_ok(drag_ctx) -> None:
     """不涉 back 全缺省 → 构造成功(None 合法,守卫只辖涉 back 拖拽)。"""
-    op = DragCwChar(drag_ctx, from_row='bench', from_idx=9,
-                    to_row='front', to_idx=1)
+    op = DragCwChar(drag_ctx, from_row='bench', from_slot=9,
+                    to_row='front', to_slot=1)
     assert op.back_slot_count is None
     assert op.back_centers is None
 
@@ -138,16 +138,16 @@ def test_guard_no_back_row_all_default_ok(drag_ctx) -> None:
 def test_back_slot_count_7_resolves_expanded_archive(drag_ctx) -> None:
     """7 格档解析:back_slot_count=7 → 后排7槽档 area 表(真建档派生断言,
     期望值从 screen_info 现算)。"""
-    op = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                    to_row='back', to_idx=2, back_slot_count=7)
+    op = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                    to_row='back', to_slot=2, back_slot_count=7)
     assert _pt_tuple(op._slot_center('back', 2)) == \
         _expected_center(drag_ctx, '后排7槽-2')
 
 
 def test_back_slot_count_6_resolves_baseline_archive(drag_ctx) -> None:
     """6 格基线回归:back_slot_count=6 → 基线「后排-N」档(防档表错接)。"""
-    op = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                    to_row='back', to_idx=2, back_slot_count=6)
+    op = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                    to_row='back', to_slot=2, back_slot_count=6)
     assert _pt_tuple(op._slot_center('back', 2)) == \
         _expected_center(drag_ctx, '后排-2')
 
@@ -155,8 +155,8 @@ def test_back_slot_count_6_resolves_baseline_archive(drag_ctx) -> None:
 def test_drag_points_are_bare_rect_centers(drag_ctx) -> None:
     """拖点权威分域回归:bench→front 拖拽双端 = area rect 裸中心(角色
     拖动族;装备族 +21 派生式在此必不相等,锁分域不被串)。"""
-    op = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                    to_row='front', to_idx=2)
+    op = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                    to_row='front', to_slot=2)
     with fast_sleep(op):
         result = op.drag()
     expected_start = _expected_center(drag_ctx, '备战栏-1')
@@ -171,10 +171,10 @@ def test_back_centers_override_priority(drag_ctx) -> None:
     """覆盖优先序:仅传 / 双传 back_centers 时 back 解析 = 传入实测中心
     (显式几何覆盖压过声明档与基线档)。"""
     centers = [[111, 601], [222, 602], [333, 603], [444, 604]]
-    alone = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                       to_row='back', to_idx=2, back_centers=centers)
-    both = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                      to_row='back', to_idx=2, back_slot_count=7,
+    alone = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                       to_row='back', to_slot=2, back_centers=centers)
+    both = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                      to_row='back', to_slot=2, back_slot_count=7,
                       back_centers=centers)
     assert _pt_tuple(alone._slot_center('back', 2)) == (222, 602)
     assert _pt_tuple(both._slot_center('back', 2)) == (222, 602)
@@ -182,8 +182,8 @@ def test_back_centers_override_priority(drag_ctx) -> None:
 
 def test_back_centers_out_of_range_idx_fails_closed(drag_ctx) -> None:
     """back_centers 数组越界 idx → None → STATUS_BAD_SLOT fail(零拖拽)。"""
-    op = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                    to_row='back', to_idx=5,
+    op = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                    to_row='back', to_slot=5,
                     back_centers=[[100, 600], [200, 600]])
     assert op._slot_center('back', 5) is None
     with fast_sleep(op):
@@ -201,8 +201,8 @@ def test_focus_guard_activates_on_blur(drag_ctx) -> None:
     for is_win_active, expect_activate in ((False, 1), (True, 0)):
         game_win = _FakeGameWinFocus(is_win_active)
         drag_ctx.controller.game_win = game_win
-        op = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                        to_row='front', to_idx=1)
+        op = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                        to_row='front', to_slot=1)
         drag_ctx.controller.recorded_drags.clear()
         drag_ctx.controller.recorded_mouse_moves.clear()
         with fast_sleep(op):
@@ -222,8 +222,8 @@ def test_sim_backend_installed_mechanical_silent(drag_ctx, monkeypatch) -> None:
     sim_backend_installed。"""
     monkeypatch.setattr(cw_sim_ports, 'mechanical_io_allowed', lambda: False)
     monkeypatch.setattr(cw_sim_ports, 'sim_backend_installed', lambda: True)
-    op = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                    to_row='front', to_idx=1)
+    op = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                    to_row='front', to_slot=1)
     with fast_sleep(op):
         result = op.drag()
     assert result.is_success
@@ -235,8 +235,8 @@ def test_production_drag_primitive_untouched(drag_ctx) -> None:
     """静态原语 drag_char 直调形态(生产 deploy/sell 消费面)行为不变:
     零守卫零 sim 分支,坐标直拖(宿主迁移只改 op 节点,不动原语本体)。"""
     from one_dragon.base.geometry.point import Point
-    op = DragCwChar(drag_ctx, from_row='bench', from_idx=1,
-                    to_row='front', to_idx=1)
+    op = DragCwChar(drag_ctx, from_row='bench', from_slot=1,
+                    to_row='front', to_slot=1)
     DragCwChar.drag_char(op, Point(100, 200), Point(300, 400))
     assert drag_ctx.controller.recorded_drags == [((100, 200), (300, 400))]
 

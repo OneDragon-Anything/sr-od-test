@@ -85,17 +85,17 @@ def test_pick_requires_exactly_one_locator(test_context: SrTestContext) -> None:
     with pytest.raises(ValueError, match='二选一'):
         CwChimeraPanelPick(test_context)
     with pytest.raises(ValueError, match='二选一'):
-        CwChimeraPanelPick(test_context, idx=0, card_cx=100, card_cy=200)
+        CwChimeraPanelPick(test_context, slot=1, card_cx=100, card_cy=200)
     with pytest.raises(ValueError, match='画面内'):
         CwChimeraPanelPick(test_context, card_cx=5000, card_cy=200)
 
 
 def test_pick_idx_path_and_xy_path_click_candidate_then_confirm(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """本画面:idx 路径点「选项卡-2」中心 → 确认;坐标路径点传入坐标 → 确认;非本画面 → fail 零点击。"""
-    # idx 路径(招聘面板帧)
+    """本画面:slot 路径点「选项卡-2」中心 → 确认;坐标路径点传入坐标 → 确认;非本画面 → fail 零点击。"""
+    # slot 路径(招聘面板帧,1 基 slot=2 → 选项卡-2)
     result, ctrl = _run(test_context, monkeypatch, (_SCREEN, '3档-未选择'),
-                        CwChimeraPanelPick(test_context, idx=1))
+                        CwChimeraPanelPick(test_context, slot=2))
     assert result.success, result.status
     assert ctrl.events[:2] == [('mouse_move', (1050, 305)), ('click', (1050, 305))], ctrl.events
     assert len(ctrl.recorded_clicks) == 2 and ctrl.click_hit_area(_SCREEN, '按钮-确认选择')
@@ -107,7 +107,7 @@ def test_pick_idx_path_and_xy_path_click_candidate_then_confirm(
     assert ctrl.click_hit_area(_SCREEN, '按钮-确认选择')
     # 非本画面:round_fail 带画面名,零点击
     result, ctrl = _run(test_context, monkeypatch, _PREP_FRAME,
-                        CwChimeraPanelPick(test_context, idx=0))
+                        CwChimeraPanelPick(test_context, slot=1))
     assert not result.success and '不在奇兽花园选择画面' in result.status, result.status
     assert ctrl.recorded_clicks == []
 

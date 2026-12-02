@@ -64,7 +64,7 @@ def test_report_writes_and_two_sides_agree(test_context: SrTestContext,
     assert set(extras) == {'panel_kind', 'title', 'candidates', 'selected', 'refresh_left'}
     assert set(mod.CHIMERA_SELECT_EXTRAS_DOC) == set(extras), '字段说明键集应与结果键集一致'
     for i, cand in enumerate(extras['candidates']):
-        assert cand['idx'] == i
+        assert cand['slot'] == i + 1
         assert (cand['cx'], cand['cy']) == opts[i].xy, '状态容器与给 agent 的坐标应同值'
 
 

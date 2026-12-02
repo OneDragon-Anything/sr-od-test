@@ -92,7 +92,11 @@ def test_unlisted_names_write_nothing(test_context: SrTestContext,
     assert obs.names_unlisted is True and obs.invest_env is None
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == ENV_NAMES_UNLISTED_REASON
-    assert receipt['extras']['env_names'] == ['小小巨人邀请', '二手市场', '过剩经费']
+    assert receipt['extras']['envs'] == [
+        {'slot': 1, 'name': '小小巨人邀请'},
+        {'slot': 2, 'name': '二手市场'},
+        {'slot': 3, 'name': '过剩经费'},
+    ]
 
 
 def test_unread_names_write_nothing_and_hand_back_empty_options(
@@ -110,7 +114,7 @@ def test_unread_names_write_nothing_and_hand_back_empty_options(
     assert obs.invest_env.options == [] and obs.names_unread is True
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == ENV_NAMES_UNREAD_REASON
-    assert receipt['extras'] == {'env_names': [], 'refresh_left': 1}
+    assert receipt['extras'] == {'envs': [], 'refresh_left': 1}
 
 
 def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext,

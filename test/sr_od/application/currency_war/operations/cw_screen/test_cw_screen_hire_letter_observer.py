@@ -37,10 +37,10 @@ from sr_od.context.frame_source import offline_frame
 
 #: 手造的读数样本(不是真帧读数;真帧上的读数由 ``obs/test_cw_hire_letter_obs.py`` 锁)。
 _CARDS_JSON = [
-    {'idx': 1, 'name': '卡芙卡', 'traits': ['持续伤害', '星核猎手'], 'trial': False,
-     'x': 619, 'y': 275},
-    {'idx': 2, 'name': '白厄', 'traits': ['盗火行者', '黄金大饭店'], 'trial': True,
-     'x': 891, 'y': 275},
+    {'slot': 1, 'name': '卡芙卡', 'traits': ['持续伤害', '星核猎手'], 'trial': False,
+     'cx': 619, 'cy': 275},
+    {'slot': 2, 'name': '白厄', 'traits': ['盗火行者', '黄金大饭店'], 'trial': True,
+     'cx': 891, 'cy': 275},
 ]
 _EXTRAS = {'cost_tier': 5, 'cards': _CARDS_JSON}
 

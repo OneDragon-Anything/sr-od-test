@@ -44,6 +44,10 @@ _RAW = ('富翁的梦泡', '闪耀蓝星')
 _CANON = ('富翁的梦泡', '闪耀蓝星')
 _CENTERS = [(420, 485), (1500, 492)]
 _POINTS = {'front': [(810, 621)], 'back': [(715, 760)]}
+_EXTRAS_POINTS = {
+    'front': [{'slot': 1, 'cx': 810, 'cy': 621}],
+    'back': [{'slot': 1, 'cx': 715, 'cy': 760}],
+}
 
 
 def _reading(**overrides) -> AuraSelectFrameReading:
@@ -126,7 +130,7 @@ def test_unlisted_name_writes_nothing(test_context: SrTestContext,
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == AURA_NAMES_UNLISTED_REASON
     assert receipt['extras'] == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
-                                 'protagonist': '那刻夏', 'slot_points': _POINTS}
+                                 'protagonist': '那刻夏', 'slot_points': _EXTRAS_POINTS}
 
 
 def test_unread_name_writes_nothing(test_context: SrTestContext,
@@ -145,7 +149,7 @@ def test_unread_name_writes_nothing(test_context: SrTestContext,
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == AURA_NAMES_UNREAD_REASON
     assert receipt['extras'] == {'aura_left': None, 'aura_right': '闪耀蓝星',
-                                 'protagonist': '那刻夏', 'slot_points': _POINTS}
+                                 'protagonist': '那刻夏', 'slot_points': _EXTRAS_POINTS}
 
 
 def test_missing_centers_writes_nothing(test_context: SrTestContext,
@@ -163,7 +167,7 @@ def test_missing_centers_writes_nothing(test_context: SrTestContext,
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == AURA_CENTERS_UNARCHIVED_REASON
     assert receipt['extras'] == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
-                                 'protagonist': '那刻夏', 'slot_points': _POINTS}
+                                 'protagonist': '那刻夏', 'slot_points': _EXTRAS_POINTS}
 
 
 def test_missing_slots_writes_nothing(test_context: SrTestContext,

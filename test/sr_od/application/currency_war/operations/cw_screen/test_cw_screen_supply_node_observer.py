@@ -46,11 +46,10 @@ _READING = SupplyFrameReading(
 )
 _EXTRAS = {
     'options': [
-        {'idx': 0, 'char': '灵砂', 'equip': '和平手枪', 'has_diamond': False,
-         'extra_equips': ('折叠小刀',), 'kind': 'char', 'anchor_text': '灵砂'},
-        {'idx': 1, 'char': '万敌', 'equip': '轮滑鞋', 'has_diamond': False,
-         'extra_equips': (), 'kind': 'char', 'anchor_text': '万敌'}],
-    'option_points': [(256, 550), (1673, 550)],
+        {'slot': 1, 'char': '灵砂', 'equip': '和平手枪', 'has_diamond': False,
+         'extra_equips': ('折叠小刀',), 'kind': 'char', 'anchor_text': '灵砂', 'cx': 256, 'cy': 550},
+        {'slot': 2, 'char': '万敌', 'equip': '轮滑鞋', 'has_diamond': False,
+         'extra_equips': (), 'kind': 'char', 'anchor_text': '万敌', 'cx': 1673, 'cy': 550}],
     'refresh_left': 1,
     'refresh_point': (1315, 982),
     'node_pos': [1, 5],

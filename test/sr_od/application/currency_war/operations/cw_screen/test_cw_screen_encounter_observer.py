@@ -45,9 +45,8 @@ _READING = EncounterFrameReading(
     refresh_point=(771, 897),
 )
 _EXTRAS = {
-    'options': [{'idx': 0, 'difficulty': 1, 'rewards': ['金币']},
-                {'idx': 1, 'difficulty': 2, 'rewards': ['员工投影仪']}],
-    'option_points': [(622, 530), (1257, 530)],
+    'options': [{'slot': 1, 'difficulty': 1, 'rewards': ['金币'], 'cx': 622, 'cy': 530},
+                {'slot': 2, 'difficulty': 2, 'rewards': ['员工投影仪'], 'cx': 1257, 'cy': 530}],
     'refresh_left': 1,
     'refresh_point': (671, 897),
 }
@@ -117,7 +116,7 @@ def test_options_unread_writes_nothing_but_payload_kept(
     assert obs.options_unread is True and obs.encounter is not None and obs.encounter.options == []
     assert match.gs.encounter.value is None
     assert receipt['written'] is False and receipt['reason'] == OPTIONS_UNREAD_REASON
-    assert receipt['extras']['options'] == [] and receipt['extras']['option_points'] == []
+    assert receipt['extras']['options'] == []
 
 
 def test_without_match_context_or_on_historical_image_writes_nothing(

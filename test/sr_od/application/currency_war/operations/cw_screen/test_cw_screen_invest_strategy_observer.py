@@ -100,7 +100,11 @@ def test_unlisted_names_write_nothing(test_context: SrTestContext,
     assert obs.names_unlisted is True and obs.invest_strategy is None
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == STRATEGY_NAMES_UNLISTED_REASON
-    assert receipt['extras']['strategies'] == ['固定理财', '退化', '爆晶矿•金']
+    assert receipt['extras']['strategies'] == [
+        {'slot': 1, 'name': '固定理财', 'refresh_count': 1},
+        {'slot': 2, 'name': '退化', 'refresh_count': 1},
+        {'slot': 3, 'name': '爆晶矿•金', 'refresh_count': 0},
+    ]
 
 
 def test_unread_names_write_nothing_and_hand_back_empty_options(
@@ -119,7 +123,7 @@ def test_unread_names_write_nothing_and_hand_back_empty_options(
     assert obs.invest_strategy.options == [] and obs.names_unread is True
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == STRATEGY_NAMES_UNREAD_REASON
-    assert receipt['extras'] == {'strategies': [], 'refresh_counts': []}
+    assert receipt['extras'] == {'strategies': []}
 
 
 def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext,

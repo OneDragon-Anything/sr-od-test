@@ -165,7 +165,7 @@ def test_without_match_context_or_on_historical_image_writes_nothing(
     assert no_match['written'] is False and no_match['reason'] == NO_MANUAL_MATCH_REASON
     assert historical['written'] is False and historical['reason'] == OFFLINE_FRAME_REASON
     assert no_match['extras'] == historical['extras'] == {
-        'plane': 2, 'nodes': [{'idx': 0, 'cx': 0, 'cy': 0, 'passed': False, 'icon': 'battle', 'score': 0.9, 'boss': None}],
+        'plane': 2, 'nodes': [{'slot': 1, 'cx': 0, 'cy': 0, 'passed': False, 'icon': 'battle', 'score': 0.9, 'boss': None}],
         'chain': None, 'continue_point': None}
     assert match.gs.node_path.value is None and get_node_ledger(match.session).seq_by_plane == {}
 

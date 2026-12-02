@@ -67,7 +67,8 @@ def test_archive_frame_reads_names_and_extras_from_one_reading(
     assert reading.options_canonical is None
     assert reading.refresh is not None and reading.refresh[0] == 1
     assert set(extras) == set(INVEST_ENV_EXTRAS_DOC)
-    assert extras['env_names'] == [n for n, _ in reading.options]
+    assert extras['envs'] == [{'slot': i, 'name': n}
+                              for i, (n, _) in enumerate(reading.options, 1)]
     assert extras['refresh_left'] == 1
 
 

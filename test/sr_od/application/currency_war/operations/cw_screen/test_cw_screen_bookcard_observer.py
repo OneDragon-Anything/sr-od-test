@@ -95,7 +95,7 @@ def test_unlisted_faction_writes_nothing(
     assert obs.factions_unlisted is True and obs.bookcard is None
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == FACTIONS_UNLISTED_REASON
-    assert receipt['extras'] == {'options': [], 'option_points': []}
+    assert receipt['extras'] == {'options': []}
 
 
 def test_missing_card_areas_writes_nothing(
@@ -112,7 +112,10 @@ def test_missing_card_areas_writes_nothing(
     assert obs.cards_missing is True and obs.bookcard is None
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == CARDS_UNARCHIVED_REASON
-    assert receipt['extras'] == {'options': [c[0] for c in _CARDS], 'option_points': None}
+    assert receipt['extras'] == {
+        'options': [{'slot': i, 'text': c[0], 'cx': None, 'cy': None}
+                    for i, c in enumerate(_CARDS, 1)],
+    }
 
 
 def test_no_cards_read_is_not_a_failure_for_the_op(
@@ -130,7 +133,7 @@ def test_no_cards_read_is_not_a_failure_for_the_op(
     assert obs.cards_unread is True and obs.factions_unlisted is False
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == CARDS_UNREAD_REASON
-    assert receipt['extras'] == {'options': [], 'option_points': []}
+    assert receipt['extras'] == {'options': []}
 
 
 def test_unarchived_cards_outrank_unread_in_receipt_reason(

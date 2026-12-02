@@ -71,8 +71,9 @@ def test_observe_reads_frame_once_and_writes_options(
     assert list(match.gs.tea_break_opts.value) == ['回复20小队生命值', '返回']
     assert list(match.gs.tea_break_opts_xy.value) == [(1466, 443), (1172, 604)]
     assert receipt['written'] is True
-    assert receipt['extras'] == {'kind': 'branch', 'options': ['回复20小队生命值', '返回'],
-                                 'option_points': [(1466, 443), (1172, 604)]}
+    assert receipt['extras'] == {'kind': 'branch', 'options': [
+        {'slot': 1, 'text': '回复20小队生命值', 'cx': 1466, 'cy': 443},
+        {'slot': 2, 'text': '返回', 'cx': 1172, 'cy': 604}]}
 
 
 @pytest.mark.parametrize('reading, reason', [

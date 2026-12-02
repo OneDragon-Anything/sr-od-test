@@ -64,8 +64,10 @@ def test_current_season_frame_names_resolve_to_registry_names(
                         [n for n, _x, _y in reading.options])
     assert [n for n, _x, _y in reading.options_canonical] == ['固定理财', '退化', '爆晶矿·金']
     assert [slot[0] if slot else None for slot in reading.refresh_slots] == [1, 1, 1]
-    assert extras['strategies'] == [n for n, _x, _y in reading.options]
-    assert extras['refresh_counts'] == [1, 1, 1]
+    assert extras['strategies'] == [
+        {'slot': i, 'name': n, 'refresh_count': 1}
+        for i, (n, _x, _y) in enumerate(reading.options, 1)
+    ]
 
 
 def test_standardize_guesses_nothing_between_near_names() -> None:

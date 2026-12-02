@@ -81,7 +81,7 @@ def test_encounter_observer_reads_once_writes_nothing(
     assert match.gs.write_seq == writes_before
     json.dumps(receipt['extras'])
     assert set(receipt['extras']) == set(EncounterEnemyInfoObserver.extras_doc)
-    assert receipt['extras']['tabs'][0] == {'label': '遭遇其二', 'active': True, 'x': 770, 'y': 121}
+    assert receipt['extras']['tabs'][0] == {'slot': 1, 'label': '遭遇其二', 'active': True, 'cx': 770, 'cy': 121}
 
 
 def test_plain_enemy_info_observer_and_generic_reasons(

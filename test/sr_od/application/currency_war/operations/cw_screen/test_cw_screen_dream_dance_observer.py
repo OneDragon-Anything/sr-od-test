@@ -21,13 +21,13 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     GameState,
 )
-from sr_od.application.currency_war.operations.cw_loop import CwLoop
-from sr_od.application.currency_war.operations.cw_screen import (
-    cw_screen_dream_dance_observer as mod,
-)
 from sr_od.application.currency_war.obs.cw_dream_dance_obs import (
     DREAM_DANCE_SCREEN,
     DreamDanceFrameReading,
+)
+from sr_od.application.currency_war.operations.cw_loop import CwLoop
+from sr_od.application.currency_war.operations.cw_screen import (
+    cw_screen_dream_dance_observer as mod,
 )
 from sr_od.context.frame_source import offline_frame
 
@@ -66,14 +66,14 @@ def test_report_writes_and_two_sides_agree(test_context: SrTestContext,
     assert gs.dream_dance_selected_idx.value == (0,)
     assert gs.dream_dance_ready.value is False
     extras = mod.DreamDanceObserver().extras_of(obs)
-    assert set(extras) == {'candidates', 'ready', 'selected_idx', 'detail_count',
+    assert set(extras) == {'candidates', 'ready', 'selected_slots', 'detail_count',
                            'orphan_marks'}
     assert set(mod.DREAM_DANCE_EXTRAS_DOC) == set(extras), '字段说明键集应与结果键集一致'
     for i, cand in enumerate(extras['candidates']):
-        assert cand['idx'] == i
+        assert cand['slot'] == i + 1
         assert cand['selected'] == opts[i].selected
         assert (cand['cx'], cand['cy']) == opts[i].xy, '状态容器与给 agent 的坐标应同值'
-    assert extras['selected_idx'] == [i for i, o in enumerate(opts) if o.selected]
+    assert extras['selected_slots'] == [i + 1 for i, o in enumerate(opts) if o.selected]
     assert extras['detail_count'] == 2 and extras['orphan_marks'] == 0
 
 

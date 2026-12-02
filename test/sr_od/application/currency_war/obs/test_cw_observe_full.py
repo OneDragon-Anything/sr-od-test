@@ -153,8 +153,12 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=0, y1=0, x2=10, y2=10))
     monkeypatch.setattr(mod, 'read_node_sequence', rec.stub('node', [{'idx': 0}]))
     monkeypatch.setattr(mod, 'find_giftbox_sight', lambda *_a: (3,))
-    owned_hits = [('和平手枪', (1740, 210), 50, '', ()), ('和平手枪', (1700, 300), 48, '欢愉', ())]
-    monkeypatch.setattr(mod, 'read_equips_cached', rec.stub('owned', owned_hits))
+    owned_cells = [
+        cw_equipment.EquipCell(row=1, col=2, cx=1740, cy=210, name='和平手枪', score=0.50, slot=4),
+        cw_equipment.EquipCell(row=2, col=2, cx=1700, cy=300, name='和平手枪', score=0.48, badge='欢愉', slot=5),
+    ]
+    owned_hits = cw_equipment._hits(owned_cells)
+    monkeypatch.setattr(mod, 'read_equip_cells_cached', rec.stub('owned', owned_cells))
     monkeypatch.setattr(mod, 'read_rail_shop', rec.stub('rail', {'present': False}))
     monkeypatch.setattr(mod, 'read_moon_game', rec.stub('moon', None))
     monkeypatch.setattr(mod, 'read_elation_banner', rec.stub('elation', {'present': True}))
@@ -248,7 +252,7 @@ def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.
     monkeypatch.setattr(mod, '_read_synthesis_overlay', lambda *_a: (None, None))
     monkeypatch.setattr(mod, '_read_overflow_card', lambda *_a: '')
     monkeypatch.setattr(mod, 'read_node_sequence', lambda *_a: None)
-    monkeypatch.setattr(mod, 'read_owned_equips_hits', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_owned_equips_cells', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_rail_shop', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_moon_game', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_elation_banner', lambda *_a: None)
@@ -408,13 +412,13 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
         {'kind': 'empty', 'slot': 3, 'unit': None}, {'kind': 'empty', 'slot': 4, 'unit': None}]
     assert [e['slot'] for e in full['back_line']] == list(range(1, 8))
     assert full['back_line'][6]['unit']['char_id'] == '佩佩' and full['back_line'][0]['unit']['equips'] == ['掩体生成枪']
-    assert full['owned_equips'] == [{'name': '和平手枪', 'category': full['owned_equips'][0]['category'],
+    assert full['owned_equips'] == [{'slot': 1, 'name': '和平手枪', 'category': full['owned_equips'][0]['category'],
                                      'cx': 1740, 'cy': 210, 'inliers': 50, 'advanced': False, 'badge': '',
                                      'may_be': [],
                                      'basic_names': ['简易装备'], 'wear_only_by': [], 'wearable': True}]
     assert full['armory_boxes'] == [{'slot': 8, 'name': '特权武装箱', 'cx': 1312, 'cy': 912}]
     assert full['reward_ores'] == [{'color': 'gray', 'cx': 1316, 'cy': 284, 'r': 18}]
-    assert full['bench']['slots'][1] == {'kind': 'supply_box', 'unit': None, 'item': '特权武装箱'}
+    assert full['bench']['slots'][1] == {'slot': 2, 'kind': 'supply_box', 'unit': None, 'item': '特权武装箱'}
 
     marked = mod.prep_extras_of(_reading(owned_hits=[
         ('和平手枪', (1740, 210), 50, '', ()), ('随便骰子', (1700, 300), 48, '欢愉', ()),
@@ -480,7 +484,7 @@ def test_extras_shop_open_keys_come_from_receipt() -> None:
     reading = _reading(light=mod.PrepFrameLight(shop_open=True),
                        read_receipt=_receipt(shop=slots, refresh_probs={1: 30.0, 2: 4.0}, refresh_btn=btn))
     extra = mod.shop_open_extras_of(reading)
-    assert extra['shop_cards'] == [{'kind': 'empty', 'card': None}] * 5
+    assert extra['shop_cards'] == [{'slot': i, 'kind': 'empty', 'card': None} for i in range(1, 6)]
     assert extra['refresh_probs'] == {'1': 30.0, '2': 4.0}
     assert extra['refresh_free_count'] == 0
     assert set(mod.SHOP_OPEN_EXTRAS_DOC) == set(extra)
@@ -495,14 +499,19 @@ def test_owned_dual_key_derived_from_one_read(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: object())
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=1620, y1=90, x2=1918, y2=710))
     reads: list = []
-    hits = [('量产型装甲', (1740, 210), 50, '', ()), ('量产型装甲', (1700, 300), 48, '欢愉', ()),
-            (cw_equipment.EQUIP_UNKNOWN, (1760, 350), 37, '月牙', ()), ('折叠小刀', (1760, 400), 47, '', ())]
+    cells = [
+        cw_equipment.EquipCell(row=1, col=2, cx=1740, cy=210, name='量产型装甲', score=0.50, slot=4),
+        cw_equipment.EquipCell(row=2, col=2, cx=1700, cy=300, name='量产型装甲', score=0.48, badge='欢愉', slot=5),
+        cw_equipment.EquipCell(row=3, col=2, cx=1760, cy=350, name=cw_equipment.EQUIP_UNKNOWN, score=0.37, badge='月牙', slot=6),
+        cw_equipment.EquipCell(row=4, col=2, cx=1760, cy=400, name='折叠小刀', score=0.47, slot=7),
+    ]
+    hits = cw_equipment._hits(cells)
 
     def fake_read(_ctx, _frame, _templates):
         reads.append(1)
-        return hits
+        return cells
 
-    monkeypatch.setattr(mod, 'read_equips_cached', fake_read)
+    monkeypatch.setattr(mod, 'read_equip_cells_cached', fake_read)
     names, xy = mod.read_owned_equips_dual_key(None, object())
     assert names == ['量产型装甲', '量产型装甲', '折叠小刀']
     assert xy == {'量产型装甲': [(1740, 210), (1700, 300)], '折叠小刀': [(1760, 400)]}
@@ -516,7 +525,7 @@ def test_owned_not_ready_gives_none(monkeypatch: pytest.MonkeyPatch, sift_ready:
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: object() if sift_ready else None)
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: None)
     calls: list = []
-    monkeypatch.setattr(mod, 'read_equips_cached', lambda *_a: calls.append(1))
+    monkeypatch.setattr(mod, 'read_equip_cells_cached', lambda *_a: calls.append(1))
 
     assert mod.read_owned_equips_dual_key(None, object()) is None
     assert calls == []
