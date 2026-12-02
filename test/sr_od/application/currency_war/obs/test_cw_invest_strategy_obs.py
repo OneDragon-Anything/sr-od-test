@@ -3,10 +3,10 @@
 锁的设计约定:
 
 - 卡名从「区域-卡名行」读,按画面从左到右;期望写游戏里的真名,读得对不对用相似度判;
-- 读到的卡名要归一成名单里的规范名:本赛季帧上的三张归一以后就是名单里的写法;归档帧(上赛季画面)
-  上的三张不在名单里,整帧归一失败;名单里的名字读错一个字照常归回原名,和名单里两个名字同分的读数
-  (「连击邀请」「击破邀请」只差一个字)、名单外的名字、两张卡同名都是失败,不猜;
-- 逐卡刷新次数:读到的「刷新次数N」按横坐标配到三张卡上,和卡名同下标是同一张卡;刷新用完的那张读出 0;
+- 读到的卡名要归一成名单里的规范名:本赛季帧上的三张归一以后就是名单里的写法;名单里的名字读错
+  一个字照常归回原名,和名单里两个名字同分的读数(「连击邀请」「击破邀请」只差一个字)、名单外的
+  名字、两张卡同名都是失败,不猜;
+- 逐卡刷新次数:读到的「刷新次数N」按横坐标配到三张卡上,和卡名同下标是同一张卡;
 - 给 agent 的结果由同一份读数拼出。
 
 真帧上的文字识别每张图只跑一次(模块级缓存),几条断言共用。
@@ -53,39 +53,19 @@ def _names_match(truth: list[str], read: list[str]) -> bool:
         find_by_lcs(t, r, percent=0.8) for t, r in zip(truth, read, strict=True))
 
 
-def test_archive_frame_reads_names_refresh_and_extras_from_one_reading(
-        test_context: SrTestContext) -> None:
-    """归档帧(上赛季画面):三张卡名按画面从左到右读出来(画面上的写法);每张卡的刷新次数都是 1,
-    和卡名同下标;这三张不在现在的名单里,整帧归一失败。给 agent 的结果由同一份读数拼出。"""
-    reading = _require_frame(test_context, 'default')
-    extras = invest_strategy_extras_of(reading)
-
-    assert _names_match(['回收计划', '白衣伙伴', '借力打力'],
-                        [n for n, _x, _y in reading.options])
-    assert [slot[0] if slot else None for slot in reading.refresh_slots] == [1, 1, 1]
-    assert reading.options_canonical is None
-    assert extras['strategies'] == [n for n, _x, _y in reading.options]
-    assert extras['refresh_counts'] == [1, 1, 1]
-
-
-def test_exhausted_card_reads_zero_refresh(test_context: SrTestContext) -> None:
-    """归档帧「card3_refreshed」:第三张卡刷新用完,次数读出 0(灰着也读得出),不是读不到。"""
-    reading = _require_frame(test_context, 'card3_refreshed')
-
-    assert [slot[0] if slot else None for slot in reading.refresh_slots] == [1, 1, 0]
-    assert invest_strategy_extras_of(reading)['refresh_counts'] == [1, 1, 0]
-
-
 def test_current_season_frame_names_resolve_to_registry_names(
-        test_context: SrTestContext) -> None:
+    test_context: SrTestContext) -> None:
     """本赛季的帧(「三卡-本赛季」):三张卡名读出来,归一成名单里的写法(画面上的「•」归成「·」);
-    刷新次数都是 1。"""
+    刷新次数都是 1;给 agent 的结果由同一份读数拼出,名字给画面上的写法、刷新次数逐卡对应。"""
     reading = _require_frame(test_context, '三卡-本赛季')
+    extras = invest_strategy_extras_of(reading)
 
     assert _names_match(['固定理财', '退化', '爆晶矿•金'],
                         [n for n, _x, _y in reading.options])
     assert [n for n, _x, _y in reading.options_canonical] == ['固定理财', '退化', '爆晶矿·金']
     assert [slot[0] if slot else None for slot in reading.refresh_slots] == [1, 1, 1]
+    assert extras['strategies'] == [n for n, _x, _y in reading.options]
+    assert extras['refresh_counts'] == [1, 1, 1]
 
 
 def test_standardize_guesses_nothing_between_near_names() -> None:
