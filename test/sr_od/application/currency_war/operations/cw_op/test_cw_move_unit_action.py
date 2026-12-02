@@ -227,3 +227,69 @@ def test_sim_shape_mechanical_silent_report_walks(move_ctx, monkeypatch
     assert controller.recorded_mouse_moves == []
     assert gs.deployed.value.front_slots[0] is not None
     assert gs.bench.value.slots[0].kind == 'empty'
+
+
+def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
+    """默认 force=False 时，仅前台角色拖到后台直接返回失败且不拖拽；force=True 放行。"""
+    from sr_od.application.currency_war.data.cw_chars import CHARACTERS
+
+    front_only = next(c.name for c in CHARACTERS if c.position == 'front')
+    gs = _attach_match_gs(
+        move_ctx, monkeypatch,
+        bench_slots=[BenchSlot(kind='unit', unit=_unit(front_only))]
+        + [BenchSlot(kind='empty')] * 8)
+
+    # 默认拦截：失败、零拖拽、状态不变
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+                                  dst_domain='back', dst_slot=1)
+    op, controller = _make_op(move_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert not result.is_success
+    assert '站位不匹配' in (result.status or '')
+    assert front_only in (result.status or '')
+    assert controller.recorded_drags == []
+    assert gs.bench.value.slots[0].kind == 'unit'
+    assert gs.deployed.value.back_slots[0] is None
+
+    # force=True 放行：正常拖拽并记账
+    force_param = CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+                                        dst_domain='back', dst_slot=1,
+                                        force=True)
+    op2, controller2 = _make_op(move_ctx, force_param)
+    with fast_sleep(op2):
+        result2 = op2.run()
+    assert result2.is_success
+    assert len(controller2.recorded_drags) == 1
+    assert gs.deployed.value.back_slots[0] is not None
+    assert gs.deployed.value.back_slots[0].char_id == front_only
+
+
+def test_position_mismatch_on_swap_blocked(move_ctx, monkeypatch) -> None:
+    """互换时同时检查被换到另一排的角色：前排↔后排互换任一方违例即拦截。"""
+    from sr_od.application.currency_war.data.cw_chars import CHARACTERS
+
+    front_only = next(c.name for c in CHARACTERS if c.position == 'front')
+    common_char = next(c.name for c in CHARACTERS if c.position == 'common')
+    gs = _attach_match_gs(
+        move_ctx, monkeypatch,
+        bench_slots=[BenchSlot(kind='empty')] * 9)
+    gs.observe(
+        gs.deployed,
+        DeployedView(
+            front_slots=[_unit(front_only), None, None, None],
+            back_slots=[_unit(common_char), None, None, None, None, None],
+        ),
+        sig=_OBS,
+    )
+
+    # common 角色从后排拖到前排，但前排的仅前台角色会被换到后排 → 拦截
+    param = CwActionMoveUnitParam(src_domain='back', src_slot=1,
+                                  dst_domain='front', dst_slot=1)
+    op, controller = _make_op(move_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert not result.is_success
+    assert front_only in (result.status or '')
+    assert controller.recorded_drags == []
+
