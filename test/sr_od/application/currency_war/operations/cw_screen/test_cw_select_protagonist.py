@@ -1,4 +1,4 @@
-"""CwSelectProtagonist 契约测试(文件镜像 src actions/cw_select_protagonist.py)。
+"""CwSelectProtagonist 契约测试(文件镜像 src cw_screen/cw_select_protagonist.py)。
 
 锁的设计约定:
 - 入口锚定 fail-closed:首节点限定 {货币战争-主角光环选择, 货币战争-备战-选择主角}
@@ -32,7 +32,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
 from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     read_preview_slot_points,
 )
-from sr_od.application.currency_war.operations.actions.cw_select_protagonist import (
+from sr_od.application.currency_war.operations.cw_screen.cw_select_protagonist import (
     CwSelectProtagonist,
 )
 from sr_od.application.currency_war.prep_actions import (
