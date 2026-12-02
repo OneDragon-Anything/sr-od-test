@@ -282,8 +282,9 @@ def test_boss_library_matches_boss_registry() -> None:
     """
     from sr_od.application.currency_war.data.cw_enemy_data import BOSS_MECHANICS
     # 注册表已收录、头像模板库尚缺的公司(机制待实采;缺模板 = 节点条/位面
-    # 详情大图标 SIFT 认不出该公司,简报读数链不受影响)。
-    pending_templates: frozenset[str] = frozenset({'赤月狩猎集团', '金筹博弈资本'})
+    # 详情大图标 SIFT 认不出该公司,简报读数链不受影响)。当前无缺库公司,
+    # 名单留空占位——后续新公司先注册机制表、头像后补时在此登记。
+    pending_templates: frozenset[str] = frozenset()
     base = get_project_root() / 'assets' / 'template' / 'cw_boss_avatar'
     tpls = _boss_templates()
     assert set(tpls) | pending_templates == set(BOSS_MECHANICS), \
