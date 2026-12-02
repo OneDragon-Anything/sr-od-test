@@ -16,14 +16,18 @@ reward_panel_empty、reward_panel_invite_overlay。缺帧/缺模板 → skip。
 src cw_identity_obs.resolve_char_name):fixture 在 货币战争-备战-开拓商店/
 (bench6_momojie_r13 / bench6_empty_r13,入席帧与购买前对照帧),
 bench-6 裁片走生产同款 SIFT+resolve 链。
+
+**星级读数段**(文件镜像 src cw_identity_obs.read_star):槽位裁片 fixture 在 star_slots/,
+光环持有者卡(白芯蓝边星)1/2/3 星各锁真实颗数,普通卡锁「没有金星才走蓝白星路径」;
+每张锁的规则见 ``_STAR_CASES`` 行尾。缺帧 → skip。
 """
 from __future__ import annotations
 
+import logging
+import types
 from collections import OrderedDict
 from functools import cache
 from pathlib import Path
-import logging
-import types
 
 import cv2
 import numpy as np
@@ -660,3 +664,40 @@ def test_summon_hook_ledger_same_on_repeated_reads(
     identity_mod._summon_unknown_hook(ctx, frame, hits=[])
     assert len(stops) == 1, '第二次按内容去重,不再停机'
     assert first_reason == core_mod.stop_hook_fired_on(frame) == 'summon_unknown'
+
+
+# ===== 星级读数(文件镜像 src cw_identity_obs.read_star)=====
+
+#: 槽位裁片 fixture 目录。目录名不带「货币战争-」前缀:按该前缀通配的测试会把子目录当成画面帧去扫。
+_STAR_SLOTS_DIR = 'star_slots'
+
+#: (裁片名, 真实星级)。裁片 = 画面档「货币战争-备战」对应槽位 pc_rect 的裁片,入画奇航赛季实机帧,
+#: 颗数按放大裁片人工确认。前六张是光环持有者卡——卡上的星是白芯蓝边、不是金色,只会认金星的
+#: 实现在这些卡上一律兜底读 1。各张锁的规则写在行尾(「没有会读 N」= 去掉那条规则时的实测读数)。
+_STAR_CASES: list[tuple[str, int]] = [
+    ('光环持有者1星-前排', 1),
+    ('光环持有者1星-横幅弹出帧-前排', 1),       # 卡边衣服亮色过形状门:靠星组居中校验挡住(没有会读 2)
+    ('光环持有者1星-衣领亮色贴星行-前排', 1),    # 贴着星的亮色块轮廓面积 80:靠蓝白星路径面积下限 100(没有会读 2)
+    ('光环持有者2星-前排', 2),
+    ('光环持有者3星-后排', 3),                  # 卡框底边亮带那一行覆盖率 0.86:靠去行门槛 0.80(没有会读 2)
+    ('光环持有者3星-前排', 3),                  # 左星圆度 0.22:靠蓝白星路径圆度门槛 0.15(没有会读 2)
+    ('普通卡1星-备战', 1),                      # 金星的白芯加衣服亮色在蓝白星掩码下会数成 2:锁「没有金星才走蓝白星路径」
+]
+
+
+def _load_star_crop(name: str) -> np.ndarray | None:
+    """读槽位裁片 fixture(RGB 口径);缺失 → None。"""
+    f = _screens_dir() / _STAR_SLOTS_DIR / f'{name}.webp'
+    if not f.is_file():
+        return None
+    img = cv2.imdecode(np.fromfile(str(f), dtype=np.uint8), cv2.IMREAD_COLOR)
+    return None if img is None else cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+
+@pytest.mark.parametrize('name, expected', _STAR_CASES, ids=[c[0] for c in _STAR_CASES])
+def test_read_star_on_slot_crops(name: str, expected: int) -> None:
+    """槽位裁片的星级读数 = 真实颗数(每张锁的规则见 ``_STAR_CASES`` 行尾)。"""
+    crop = _load_star_crop(name)
+    if crop is None:
+        pytest.skip(f'裁片缺失:screens/{_STAR_SLOTS_DIR}/{name}.webp')
+    assert identity_mod.read_star(crop) == expected
