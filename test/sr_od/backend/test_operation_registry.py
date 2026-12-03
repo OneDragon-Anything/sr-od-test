@@ -10,7 +10,7 @@
 import sys
 import types
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
@@ -149,6 +149,66 @@ def test_describe_flags_after_unified_coercing() -> None:
     # Optional[普通自定义类]:两旗皆 False(明确不可传)
     assert params['opt_plain']['json_serializable'] is False
     assert params['opt_plain']['coercible'] is False
+
+
+# ===== 多分支联合(两个及以上「数据类 + from_dict」分支)按 __type__ 选分支 =====
+
+@dataclass
+class _ProbeAlt:
+    """与 ``_ProbeItem`` 必填字段相同、类不同的探针数据类:靠字典内容分不开选哪个。"""
+
+    name: str
+    #: 最近一次 ``from_dict`` 收到的字典(验 ``__type__`` 键没有传进去)。
+    seen: ClassVar[dict] = {}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> '_ProbeAlt':
+        cls.seen = dict(d)
+        return cls(name=d.get('name', ''))
+
+
+class _TaggedUnionProbeOp(Operation):
+    """联合类型参数探针:两个数据类分支(要带 ``__type__``);带 None 的三分支同理。"""
+
+    def __init__(self, ctx: 'SrContext', choice: '_ProbeItem | _ProbeAlt',
+                 opt_choice: '_ProbeItem | _ProbeAlt | None' = None):
+        super().__init__(ctx, op_name='tagged union probe')
+
+
+def test_tagged_union_picks_branch_by_type_tag() -> None:
+    """字典带 ``__type__`` → 做成它写明的那个类(写成第二个分支也做得对);``__type__`` 只是
+    选分支用,不进 ``from_dict``;带 None 的三分支同样处理。"""
+    args = {'choice': {'__type__': '_ProbeAlt', 'name': 'b'},
+            'opt_choice': {'__type__': '_ProbeItem', 'name': 'c', 'num': 3}}
+    assert validate_args(_TaggedUnionProbeOp, args) is None
+
+    coerced = coerce_params(_TaggedUnionProbeOp, args)
+
+    assert type(coerced['choice']) is _ProbeAlt and coerced['choice'].name == 'b'
+    assert _ProbeAlt.seen == {'name': 'b'}
+    assert type(coerced['opt_choice']) is _ProbeItem and coerced['opt_choice'].num == 3
+
+
+def test_tagged_union_requires_type_tag() -> None:
+    """不带 ``__type__`` → 校验拒,文案列出两个类名;写了不在分支里的类名 → 拒;None 值照旧放行。"""
+    err = validate_args(_TaggedUnionProbeOp, {'choice': {'name': 'a'}})
+    assert err is not None and '_ProbeItem' in err and '_ProbeAlt' in err and '__type__' in err
+
+    err = validate_args(_TaggedUnionProbeOp,
+                        {'choice': {'__type__': 'NotABranch', 'name': 'a'}})
+    assert err is not None and '_ProbeAlt' in err
+
+    assert validate_args(_TaggedUnionProbeOp,
+                         {'choice': {'__type__': '_ProbeAlt', 'name': 'a'},
+                          'opt_choice': None}) is None
+
+
+def test_describe_lists_tagged_union_branches() -> None:
+    """describe 的参数类型列出可选的参数类名与传法(不再只显示别名或第一个分支)。"""
+    params = {p['name']: p for p in _describe_single(_TaggedUnionProbeOp)['params']}
+    assert '_ProbeItem' in params['choice']['annotation']
+    assert '_ProbeAlt' in params['choice']['annotation']
+    assert params['choice']['coercible'] is True
 
 
 def test_forward_ref_only_falls_back_self_param() -> None:
