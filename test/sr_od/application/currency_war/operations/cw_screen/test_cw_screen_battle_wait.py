@@ -103,3 +103,102 @@ def test_completion_anchor_by_framework_identity(
     image = test_context.load_screen(*frame)
 
     assert hit_settle_completion_anchor(op, image) is expected
+
+
+#: 测试里的结算帧替身:桩按「帧是不是它」答「继续挑战」在不在。
+_SETTLE = object()
+
+
+def _settle_host(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch):
+    """战斗等待 op + 一套桩,用来跑结算分支的进入序列。
+
+    帧是 ``_SETTLE`` = 结算屏(有「继续挑战」);别的对象 = 非结算帧(其余查找一律不命中,
+    落到战斗宽限分支返回)。记录口:委托结算确认 op 时的长按标志、读结算数据的次数、
+    存帧次数、等待时长。结算确认 op 换成记录型替身,阈值沿用真类的常量。
+    """
+    from sr_od.application.currency_war.operations import settle_collect_hooks
+    from sr_od.application.currency_war.operations.cw_op import cw_op_settle_confirm
+
+    rec = SimpleNamespace(long_press=[], reads=[], collects=[], sleeps=[])
+
+    def _sleep(seconds: float) -> None:
+        # 等待轮自带的 0.5 秒节拍也走 time.sleep,不记——只记读段自己的等待。
+        if seconds != 0.5:
+            rec.sleeps.append(seconds)
+
+    def _find(self, screen, screen_name, area_name, **kwargs):
+        hit = (screen is _SETTLE
+               and (screen_name, area_name) == ('货币战争-结算', '按钮-继续挑战'))
+        return SimpleNamespace(is_success=hit)
+
+    class _Confirm(cw_op_settle_confirm.CwOpSettleConfirm):
+
+        def __init__(self, ctx, long_press: bool = False) -> None:
+            rec.long_press.append(long_press)
+
+        def execute(self):
+            return SimpleNamespace(success=True, status='')
+
+    monkeypatch.setattr(CwScreenBattleWait, 'round_by_find_area', _find)
+    monkeypatch.setattr(CwScreenBattleWait, 'round_by_ocr',
+                        lambda self, *a, **k: SimpleNamespace(is_success=False))
+    monkeypatch.setattr(CwScreenBattleWait, '_record_round_outcome',
+                        lambda self, screen, telemetry_only=False: rec.reads.append(screen))
+    monkeypatch.setattr(settle_collect_hooks, 'settle_frame_collect',
+                        lambda screen: rec.collects.append(screen))
+    monkeypatch.setattr(bmod.time, 'sleep', _sleep)
+    monkeypatch.setattr(test_context.ocr_service, 'get_ocr_result_list',
+                        lambda **kwargs: [])
+    monkeypatch.setattr(cw_op_settle_confirm, 'CwOpSettleConfirm', _Confirm)
+    op = CwScreenBattleWait.__new__(CwScreenBattleWait)
+    op.ctx = test_context
+    op._st = SettlementState(battle_ts=bmod.time.monotonic())
+    op._unknown_streak = 0
+    monkeypatch.setattr(op, 'screenshot', lambda: 'shot')
+    return op, rec
+
+
+def test_settle_stay_reads_once_then_delegates_with_long_press(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一次停留连续进入结算分支 4 次:第 1 次读结算数据(存帧、等 1.5 秒重截、记一行,结算观察
+    记录与残留首见标志都在这一步里,所以只做一次);之后每次只委托点击、不再等不再读;第 3 次
+    起都以长按委托,计数不归零。"""
+    op, rec = _settle_host(test_context, monkeypatch)
+
+    for _ in range(4):
+        # 结算分支点完交回等待轮(回 wait() 顶重判),不是成功轮也不是失败轮。
+        assert not op._dispatch_frame(_SETTLE).is_fail
+
+    assert rec.reads == ['shot']
+    assert rec.collects == [_SETTLE]
+    assert rec.sleeps == [1.5, 0.2]
+    assert rec.long_press == [False, False, True, True]
+    assert op._st.settle_stay_rounds == 4
+    assert op._st.rounds_done == 1
+
+
+def test_settle_stay_resets_after_settle_screen_left(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """中间出现非结算帧:计数归零,下一次进结算分支算新的一次停留(重新读结算数据、短点击委托)。
+    经出口判定离开(认出完成判据)也归零——这条路不经过分支链,不归零的话下一场战斗的第一次
+    进入会被当成重入、漏读结算数据。"""
+    op, rec = _settle_host(test_context, monkeypatch)
+    for _ in range(3):
+        op._dispatch_frame(_SETTLE)
+    assert rec.long_press == [False, False, True]
+
+    assert not op._dispatch_frame(object()).is_fail
+    assert op._st.settle_stay_rounds == 0
+    assert len(rec.long_press) == 3
+
+    op._dispatch_frame(_SETTLE)
+    assert rec.long_press[-1] is False
+    assert len(rec.reads) == 2
+    assert rec.sleeps == [1.5, 0.2, 1.5, 0.2]
+    assert op._st.settle_stay_rounds == 1
+
+    monkeypatch.setattr(CwScreenBattleWait, '_hit_completion_anchor',
+                        lambda self, screen: True)
+    op.last_screenshot = _SETTLE
+    assert op.wait().status == 'back_to_loop'
+    assert op._st.settle_stay_rounds == 0
