@@ -1,0 +1,151 @@
+"""screen_recognizer_scan 扫描器单元测试(镜像 operation_registry 测法)。
+
+扫描真实 import ``sr_od.operations`` + ``sr_od.application`` 承载包,验证发现 / 过滤 / 容错 / 缓存。
+用 MagicMock 伪造 SrContext(扫描纯反射,ctx 仅占位)。
+"""
+import importlib
+from unittest.mock import MagicMock
+
+import pytest
+
+import sr_od.backend.screen_recognizer_scan as _scan
+from one_dragon.base.screen.screen_recognizer import ScreenRecognizer
+from sr_od.backend.screen_recognizer_scan import (
+    _is_recognizer,
+    get_recognizer,
+    scan_recognizers,
+)
+
+
+@pytest.fixture
+def mock_ctx() -> MagicMock:
+    """mock SrContext:扫描纯反射,ctx 仅作 API 占位。"""
+    return MagicMock(name='SrContext')
+
+
+# ---------- _is_recognizer 过滤 ----------
+
+def test_is_recognizer_true_for_subclass() -> None:
+    """ScreenRecognizer 子类(同模块定义)→ True。"""
+
+    class _R(ScreenRecognizer):
+        screen_name: str = 'x'
+
+        def recognize(self, ctx, image, screen_info) -> None:  # noqa: ANN001
+            return None
+
+    assert _is_recognizer(_R.__module__, _R) is True
+
+
+def test_is_recognizer_false_for_base() -> None:
+    """基类 ScreenRecognizer 本身 → False。"""
+    assert _is_recognizer('one_dragon.base.screen.screen_recognizer', ScreenRecognizer) is False
+
+
+def test_is_recognizer_false_for_base_suffix() -> None:
+    """*Base 后缀 → False(抽象兜底)。"""
+
+    class _RBase(ScreenRecognizer):
+        screen_name: str = 'x'
+
+        def recognize(self, ctx, image, screen_info) -> None:  # noqa: ANN001
+            return None
+
+    assert _is_recognizer(_RBase.__module__, _RBase) is False
+
+
+def test_is_recognizer_false_for_non_recognizer() -> None:
+    """非 ScreenRecognizer 类 → False。"""
+    assert _is_recognizer(__name__, int) is False
+    assert _is_recognizer(__name__, MagicMock) is False
+
+
+def test_is_recognizer_false_for_rexport() -> None:
+    """__module__ 守卫:从别处 import 进来的类(__module__ ≠ 当前模块)→ False。"""
+    # ScreenRecognizer 定义在 one_dragon.base.screen.screen_recognizer,不是本测试模块
+    assert _is_recognizer(__name__, ScreenRecognizer) is False
+
+
+# ---------- scan_recognizers 发现 ----------
+
+def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
+    """统一成画面观察器的画面不登记识别器:这些画面的读数都由画面观察器负责(开拓商店的读数不进
+    对局状态,其余画面连写状态也归观察器;观察器那一面由 ``test_screen_observer_scan.py`` 锁),
+    这里不再有第二份识别。
+    画面清单 = 备战家族(含开商店画面、开拓商店画面)+ 简报 + 投资环境 + 投资策略 + 结算三个画面
+    + 位面详情。"""
+    from sr_od.application.currency_war.kernel.cw_obs_core import (
+        BRIEFING_SCREEN,
+        PIONEER_SHOP_SCREEN_NAME,
+        PREP_FAMILY_SCREENS,
+        SHOP_SCREEN_NAME,
+    )
+    from sr_od.application.currency_war.obs.cw_invest_env_obs import INVEST_ENV_SCREEN
+    from sr_od.application.currency_war.obs.cw_invest_strategy_obs import (
+        INVEST_STRATEGY_SCREEN,
+    )
+    from sr_od.application.currency_war.obs.cw_plane_detail_obs import (
+        PLANE_DETAIL_SCREEN_NAME,
+    )
+    from sr_od.application.currency_war.obs.cw_settlement_obs import (
+        CHALLENGE_FAILED_SCREEN,
+        SETTLEMENT_FAIL_SCREEN,
+        SETTLEMENT_SCREEN,
+    )
+
+    result = scan_recognizers(mock_ctx, refresh=True)
+
+    assert {result.registry.get(name) for name in
+            (*PREP_FAMILY_SCREENS, SHOP_SCREEN_NAME, PIONEER_SHOP_SCREEN_NAME,
+             BRIEFING_SCREEN, INVEST_ENV_SCREEN, INVEST_STRATEGY_SCREEN, SETTLEMENT_SCREEN,
+             SETTLEMENT_FAIL_SCREEN, CHALLENGE_FAILED_SCREEN, PLANE_DETAIL_SCREEN_NAME)} == {None}
+
+
+#: 逐光捡金「末日幻影-编队」画面:识别器扫描那几条通用用例拿它当「一定登记着的识别器」
+#: (和货币战争这边的统一进度无关,不会跟着变)。
+_ANY_RECOGNIZER_SCREEN: str = '末日幻影-编队'
+
+
+def test_scan_excludes_base_class(mock_ctx: MagicMock) -> None:
+    """基类 ScreenRecognizer 不进注册表。"""
+    result = scan_recognizers(mock_ctx, refresh=True)
+    # 没有哪个注册项的实例类型是基类本身
+    for name in result.registry.screen_names():
+        assert type(result.registry.get(name)) is not ScreenRecognizer
+
+
+def test_scan_import_failure_tolerant(mock_ctx: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
+    """单模块 import 失败不中断扫描,记入 failures,已知 recognizer 仍出现。"""
+    real_import = importlib.import_module
+
+    def flaky_import(name: str):  # noqa: ANN202
+        # 挑一个真实存在的子模块制造失败
+        if name == 'sr_od.application.currency_war.data.cw_synthesis':
+            raise RuntimeError('模拟 import 失败')
+        return real_import(name)
+
+    monkeypatch.setattr(_scan.importlib, 'import_module', flaky_import)
+    result = scan_recognizers(mock_ctx, refresh=True)
+    assert any('cw_synthesis' in f for f in result.failures)
+    # 扫描未中断,别的模块的 recognizer 仍出现
+    assert result.registry.get(_ANY_RECOGNIZER_SCREEN) is not None
+
+
+def test_scan_caches_and_refresh(mock_ctx: MagicMock) -> None:
+    """无 refresh 复用缓存(同一对象);refresh=True 重扫(对象可不同、内容一致)。"""
+    r1 = scan_recognizers(mock_ctx, refresh=True)
+    r2 = scan_recognizers(mock_ctx)              # 命中缓存
+    assert r1 is r2
+    r3 = scan_recognizers(mock_ctx, refresh=True)   # 强制重扫
+    assert r1 is not r3
+    # 内容一致(screen_name 集合相同)
+    assert r1.registry.screen_names() == r3.registry.screen_names()
+
+
+# ---------- get_recognizer ----------
+
+def test_get_recognizer_hit_and_miss(mock_ctx: MagicMock) -> None:
+    """get_recognizer 命中已注册画面;未注册返 None。"""
+    scan_recognizers(mock_ctx, refresh=True)     # 填缓存
+    assert get_recognizer(mock_ctx, _ANY_RECOGNIZER_SCREEN) is not None
+    assert get_recognizer(mock_ctx, '不存在的画面') is None
