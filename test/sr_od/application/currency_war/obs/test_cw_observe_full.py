@@ -268,6 +268,60 @@ def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.
     assert reading.substate == {'node_seq': False, 'shop_cards': False}
 
 
+def test_read_prep_frame_skips_occluded_reads_when_shop_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    """商店开着时跳过被面板遮挡或压移的区域：不读前排/后排、前后排穿戴装备、右侧装备栏、后排格数、
+    晶矿、前后排占用、节点行、光环光标、奇兽花园；只认备战席、武装箱、左侧横幅与开店阶段的数字读数。"""
+    rec = _Recorder()
+    receipt = _receipt()
+    monkeypatch.setattr(mod, 'start_gold_probe', rec.stub('probe', object()))
+    monkeypatch.setattr(mod, 'read_phase_round', rec.stub('phase', (1, 1)))
+    monkeypatch.setattr(mod, 'read_level', rec.stub('level', 4))
+    monkeypatch.setattr(mod, 'resolve_back_slots', rec.stub('resolve', dict(_LAYOUT)))
+    monkeypatch.setattr(mod, 'read_game_state', rec.stub('game_state', receipt))
+    monkeypatch.setattr(mod, 'ensure_portrait_templates', rec.stub('portraits', {'t': object()}))
+    monkeypatch.setattr(mod, 'ensure_equip_tm_templates', rec.stub('equip_grays', {'g': object()}))
+    monkeypatch.setattr(mod, 'select_back_layout', rec.stub('pick_layout', (7, '后排7槽')))
+    monkeypatch.setattr(mod, 'identify_bench_row', rec.stub('bench_row', [(1, Unit('爻光', star=1))]))
+    monkeypatch.setattr(mod, 'identify_deployed_row', rec.stub('deployed_row', ([], [], None)))
+    monkeypatch.setattr(mod, 'read_row_equipped', rec.stub('worn', {}))
+    monkeypatch.setattr(mod, 'read_ore_sights', rec.stub('ores', []))
+    monkeypatch.setattr(mod, '_row_occupied', rec.stub('occupied', frozenset({1})))
+    monkeypatch.setattr(mod, 'read_armory_boxes', rec.stub('boxes', []))
+    monkeypatch.setattr(mod, 'write_equipped_logs', rec.stub('write_logs'))
+    monkeypatch.setattr(mod, 'after_bench_row_read', rec.stub('after_bench', BenchView()))
+    monkeypatch.setattr(mod, 'after_deployed_row_read', rec.stub('after_deployed'))
+    monkeypatch.setattr(mod, 'is_merge_effect_window', lambda _s: False)
+    monkeypatch.setattr(mod, 'read_front_aura_slot', rec.stub('aura', 1))
+    monkeypatch.setattr(mod, 'read_owned_equips_cells', rec.stub('owned', []))
+    monkeypatch.setattr(mod, 'read_node_sequence', rec.stub('node', []))
+    monkeypatch.setattr(mod, 'read_rail_shop', rec.stub('rail', {'present': False}))
+    monkeypatch.setattr(mod, 'read_moon_game', rec.stub('moon', None))
+    monkeypatch.setattr(mod, 'read_elation_banner', rec.stub('elation', {'present': False}))
+    monkeypatch.setattr(mod, 'read_chimera_banner_cv', rec.stub('chimera_cv', None))
+    monkeypatch.setattr(mod, 'read_chimera_energy_text', rec.stub('chimera_text', None))
+
+    reading = mod.read_prep_frame(
+        SimpleNamespace(), object(), session=None, find_area=lambda *_a: False,
+        light=mod.PrepFrameLight(shop_open=True), parallel=False)
+
+    names = [c[0] for c in rec.calls]
+    for skipped in ('phase', 'level', 'resolve', 'equip_grays', 'pick_layout',
+                    'deployed_row', 'worn', 'ores', 'occupied', 'write_logs',
+                    'after_deployed', 'aura', 'owned', 'node', 'chimera_cv',
+                    'chimera_text'):
+        assert skipped not in names, f'商店开着时不该调用 {skipped}'
+    for kept in ('probe', 'game_state', 'portraits', 'bench_row', 'boxes',
+                 'after_bench', 'rail', 'moon', 'elation'):
+        assert names.count(kept) == 1, f'商店开着时仍应调用 {kept}'
+    game_state_kwargs = next(c[2] for c in rec.calls if c[0] == 'game_state')
+    assert game_state_kwargs['phase'] == mod.PHASE_PREP_SHOP_OPEN
+    assert game_state_kwargs['screen_name'] == mod.SHOP_SCREEN_NAME
+    assert reading.front_hits == [] and reading.back_hits == []
+    assert reading.back_layout_slots is None
+    assert reading.owned_hits is None and reading.occupied_equips is None
+    assert reading.node_slots is None and reading.substate == {'node_seq': False, 'shop_cards': True}
+
+
 def test_overflow_card_takes_unit_from_slot_hit(monkeypatch: pytest.MonkeyPatch) -> None:
     """「备战席已满」横幅在场时认溢出位角色：识别函数交回的是「（槽号, 角色）」对，角色取第二项；横幅不在场不认。"""
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: object())

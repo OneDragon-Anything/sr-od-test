@@ -446,11 +446,68 @@ def test_shop_open_observer_gives_shop_keys(monkeypatch: pytest.MonkeyPatch) -> 
     assert observer.screen_name == '货币战争-备战-开商店' and seen[0]['heavy'] is True
     assert (receipt['written'], receipt['reason']) == (True, None)
     extras = receipt['extras']
-    assert set(extras) == set(observer.extras_doc)
+    assert set(observer.extras_doc) == set(extras) | {'state_note'}
+    assert '不识别前排' in observer.extras_doc['state_note']
     assert set(extras) == (set(full_mod.PREP_EXTRAS_DOC) - full_mod._SHOP_OPEN_OMIT_KEYS
                            | {'shop_cards', 'refresh_probs', 'refresh_free_count'})
     assert len(extras['shop_cards']) == 5 and extras['refresh_probs'] == {'1': 30.0}
     assert extras['refresh_free_count'] == 2
+
+
+def test_shop_open_observe_preserves_occluded_game_state(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """商店开着时做 heavy 观察：不覆盖对局状态里已有的前排/后排阵容、已穿装备、右侧装备栏与晶矿，
+    备战席照常更新。"""
+    session = types.SimpleNamespace()
+    gs = game_state_of(session)
+    init_sig = cw_game_state.ChannelSig(
+        family='obs', actor='CwScreenPrep', screen='货币战争-备战', mode='read')
+    init_deployed = cw_game_state.DeployedView(
+        front_slots=[Unit('绯英', star=2), None, None, None],
+        back_slots=[Unit('火花', star=2)] + [None] * 5,
+    )
+    init_equips = ['和平手枪']
+    init_occupied = {'front:1': ['随便骰子']}
+    init_spheres = cw_game_state.OreSight(count=1, colors=('gold',), points=(('gold', 1300, 280, 18),))
+    gs.observe(gs.deployed, init_deployed, sig=init_sig)
+    gs.observe(gs.equips, init_equips, sig=init_sig)
+    gs.observe(gs.occupied_equips, init_occupied, sig=init_sig)
+    gs.observe(gs.spheres, init_spheres, sig=init_sig)
+
+    new_bench = BenchView(
+        slots=[cw_game_state.BenchSlot(kind='unit', unit=Unit('卡芙卡', star=1))]
+        + [cw_game_state.BenchSlot(kind='empty')] * 8)
+    light = full_mod.PrepFrameLight(
+        ores_raw=[], shop_open=True, event_overlay=None,
+        front_occupied=frozenset(), back_occupied=frozenset())
+    reading = full_mod.PrepFrameReading(
+        light=light,
+        read_receipt=GameStateReadReceipt(gold=20, gold_readable=True, level=5, plane=1, round_num=4),
+        portraits_loaded=True,
+        front_hits=[],
+        back_hits=[],
+        bench_hits=[(1, Unit('卡芙卡', star=1))],
+        bench_view=new_bench,
+        back_layout_slots=None,
+        owned_hits=None,
+        owned_cells=None,
+        owned_equip_xy=None,
+        occupied_equips=None,
+        node_slots=None,
+        substate={'node_seq': False, 'shop_cards': True},
+    )
+    monkeypatch.setattr(full_mod, 'read_prep_frame_light', lambda *_a, **_k: light)
+    monkeypatch.setattr(full_mod, 'read_prep_frame', lambda *_a, **_k: reading)
+
+    pmod.observe_prep_screen(
+        types.SimpleNamespace(), object(), heavy=True, session=session,
+        find_area=lambda *_a: False)
+
+    assert gs.deployed.value == init_deployed, '商店开着不能清空或覆盖上场阵容'
+    assert gs.equips.value == init_equips, '商店开着不能覆盖右侧装备栏'
+    assert gs.occupied_equips.value == init_occupied, '商店开着不能清空已穿装备'
+    assert gs.spheres.value == init_spheres, '商店开着不能清零奖励晶矿'
+    assert gs.bench.value.slots[0].unit.char_id == '卡芙卡', '备战席照常更新'
 
 
 @pytest.mark.parametrize(('observer_type', 'screen_name'), [
