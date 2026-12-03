@@ -7,7 +7,7 @@
 - 名字对不上名单、读空 = 该槽归一失败(''),调用方据此判整帧观察失败;
 - 光环卡中心 = 档 area 中心(画面物理序:左, 右);
 - 预览槽拖拽源点 = 槽位档 area 中心排表(键 'front'/'back',排内从左到右),
-  产点含右半部抓取偏移;布局按后台格数选档(基线 6 / 9 档已建档;7、8 档等素材);
+  产点含右半部抓取偏移;布局按后台格数选档(基线 6 / 7 / 9 档已建档;8 档等素材);
 - 中央主角槽:先判有没有卡(占用判定),有卡认身份(备战认角色同一条 SIFT 链);空槽读空、
   不得被认成任何角色;有卡帧认出拖进去的角色;
 - 给 agent 的结果由同一份读数拼出(纠不回的槽给画面上的原样名)。
@@ -130,10 +130,23 @@ def test_preview_slot_points_rows_with_grab_offset(
 def test_slot_points_follow_back_layout_and_unarchived_fails(
         test_context: SrTestContext) -> None:
     """后台格数选布局档:无对局上下文 = 6 基线(game state back_layout 开局
-    种子同值),读「后排-N」;格数 7 选「后排7槽-」前缀,该档没建档 = 读出
+    种子同值),读「后排-N」;格数 8 选「后排8槽-」前缀,该档没建档 = 读出
     None,不回退 6 格基线(错档坐标骑真实槽边界,备战基线骑界事故同款)。"""
     assert back_slot_count(test_context) == 6
-    assert read_preview_slot_points(test_context, 7) is None
+    assert read_preview_slot_points(test_context, 8) is None
+
+
+def test_seven_slot_layout_points_land_in_cards(
+        test_context: SrTestContext) -> None:
+    """后台 7 格档(存档帧 back7):选「后排7槽-」前缀出 7 点,每点落在对应卡内
+    (档中心 + 右半部抓取偏移);前排仍是 4 点且与 6 档同位(前排布局不随后台格数变)。"""
+    if not test_context.has_screen(AURA_SELECT_SCREEN, 'back7'):
+        pytest.skip(f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/back7.webp')
+    pts = read_preview_slot_points(test_context, 7)
+    assert pts is not None
+    assert pts['front'] == [(810, 621), (910, 621), (1010, 621), (1110, 621)]
+    assert pts['back'] == [(682, 760), (781, 760), (880, 760), (980, 760),
+                           (1079, 760), (1177, 760), (1276, 760)]
 
 
 def test_nine_slot_layout_points_land_in_cards(
