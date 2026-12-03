@@ -283,7 +283,7 @@ def test_jizi_board_read_on_p1r9_fixture() -> None:
 
 @_char_tpl_skip
 def test_pepe_back_row_rightmost_slot_reads() -> None:
-    """佩佩(投资/策略召唤族 SystemUnit,模板 = 实拍采集)7 槽布局最右格读出。
+    """佩佩(投资/策略召唤族 SystemUnit)7 槽布局最右格读出。
 
     fixture 后排7槽-佩佩(2-2 新版帧):火花/真珠/瓦尔特占槽 1-3,槽 4-6 空,
     佩佩占槽 7(召唤族恒占布局最右格,cw_chars SystemUnit 注册表既有结论)。
@@ -292,6 +292,27 @@ def test_pepe_back_row_rightmost_slot_reads() -> None:
     """
     by_slot = _back_row_hits('后排7槽-佩佩', _BACK7_SLOTS)
     assert by_slot == {1: '火花', 2: '真珠', 3: '瓦尔特', 7: '佩佩'}
+
+
+@_char_tpl_skip
+def test_system_unit_multivariant_not_rejected_by_live_only() -> None:
+    """系统单位多变体(如狸职狸狸 3 张同族透明原图)均属同域棋盘头像:
+    1. 全部 15 个特殊单位(含 11 位奇遇伙伴)加载后均有足够 SIFT 关键点;
+    2. 系统单位不进 live_only 的 _full_variant_keys 拒收集,防止命中主档被误拒。
+    """
+    from sr_od.application.currency_war.data.cw_chars import SYSTEM_UNIT_ROSTER
+    from sr_od.application.currency_war.obs.cw_identity_obs import _full_variant_keys
+
+    tmpls = _char_templates()
+    for name in ('佩佩', '杨叔', '狸小虎', '狸小龙', '狸职狸狸',
+                 '三月兔', '汪汪丹', '姬奇猫', '周天鸽', '菇菇兔',
+                 '不死狼', '泡泡狼', '绯绯狐', '绷带猫', '珠珠鱼'):
+        assert name in tmpls, f'缺少模板: {name}'
+        _g, kp, desc = tmpls[name]
+        assert desc is not None and len(kp) >= 30, f'{name} 关键点不足: {len(kp)}'
+    assert '狸职狸狸#1' in tmpls and '狸职狸狸#2' in tmpls
+    vkeys = _full_variant_keys(tmpls)
+    assert not (vkeys & SYSTEM_UNIT_ROSTER), f'系统单位不应进 live_only 拒收集: {vkeys & SYSTEM_UNIT_ROSTER}'
 
 
 # ===== 武装箱模板分型回归(find_armory_boxes_typed;特权箱/阿哈箱接入批) =====
