@@ -93,11 +93,11 @@ _YUNLI = [Unit(char_id='云璃', star=1)]
 
 
 @pytest.mark.parametrize('cards, front, back, expected', [
-    pytest.param(['仙舟舰队', '千星商会', None, '欢愉'], _MERCHANTS_3, _YUNLI, 1,
+    pytest.param(['仙舟舰队', '千星商会', None, '欢愉'], _MERCHANTS_3, _YUNLI, 2,
                  id='①主力阵营的卡优先,排在它前面的在场阵营卡不抢'),
-    pytest.param(['仙舟舰队', '欢愉', None, '公司'], _MERCHANTS_3, _YUNLI, 0,
+    pytest.param(['仙舟舰队', '欢愉', None, '公司'], _MERCHANTS_3, _YUNLI, 1,
                  id='②主力阵营没有卡,选任意在场阵营的卡'),
-    pytest.param(['欢愉', '公司', '存护', None], _MERCHANTS_3, _YUNLI, -1,
+    pytest.param(['欢愉', '公司', '存护', None], _MERCHANTS_3, _YUNLI, 0,
                  id='③卡上没有在场阵营,现金为王'),
 ])
 def test_pick_result_follows_three_level_criterion(
@@ -105,7 +105,7 @@ def test_pick_result_follows_three_level_criterion(
         cards: list, front: list, back: list, expected: int) -> None:
     """容器的上阵行给定 → 观察节点把计算值上报进载荷 → 策略入口选卡,
     结果与三级判据一致。三级 = ①主力阵营(在场计数最大)的卡;②任意在场
-    阵营的卡;③都不在,现金为王(-1)。"""
+    阵营的卡;③都不在,现金为王(0)。"""
     monkeypatch.setattr(test_context, 'controller', FixtureController(test_context))
     monkeypatch.setattr(CwScreenExpertInvite, 'round_by_find_area',
                         lambda self, *a, **k: SimpleNamespace(is_success=True))
@@ -128,4 +128,4 @@ def test_pick_result_follows_three_level_criterion(
         pick = MandateV1Strategy(gs, SimpleNamespace()).decide_expert_invite()
     finally:
         reset_decision_tag()
-    assert pick.idx == expected
+    assert pick.slot == expected

@@ -137,7 +137,7 @@ def test_tome_transient_window_zero_andon_chain(andon_rows: list[dict]) -> None:
     assert andon_rows == []
 
     pick = report_action_pick_star_tome_param(
-        gs, CwActionPickStarTomeParam(idx=0), _SIG_LOGIC)
+        gs, CwActionPickStarTomeParam(slot=1), _SIG_LOGIC)
     assert pick.applied is True
     assert gs.screen_changes.pending == []                       # 登记被消费
     assert gs.bench.value.slots[2].kind == 'empty'               # 被点开槽清
@@ -162,7 +162,7 @@ def test_clear_only_opened_slot_dual_tome() -> None:
     gs.observe(gs.bench, BenchView(slots=slots, capacity=9), sig=_SIG_OBS)
     report_action_open_tome_param(gs, CwActionOpenTomeParam(slot=3), _SIG_LOGIC)
     report_action_pick_star_tome_param(
-        gs, CwActionPickStarTomeParam(idx=0), _SIG_LOGIC)
+        gs, CwActionPickStarTomeParam(slot=1), _SIG_LOGIC)
     assert gs.bench.value.slots[0].kind == 'tome'      # 未点开的一枚留席
     assert gs.bench.value.slots[2].kind == 'empty'
     assert gs.bench.value.slots[8] == _unit()          # 角色槽不动
@@ -201,7 +201,7 @@ def test_uncleared_exits_disclose_without_write(case: str, suffix: str) -> None:
     value_before = gs.bench.value
 
     outcome = report_action_pick_star_tome_param(
-        gs, CwActionPickStarTomeParam(idx=0), _SIG_LOGIC)
+        gs, CwActionPickStarTomeParam(slot=1), _SIG_LOGIC)
     assert outcome.applied is True                        # 语义申报非拒绝
     assert gs.bench is before and gs.bench.value == value_before   # 零写
     rows = consume_defect_sink()
@@ -223,7 +223,7 @@ def test_overflow_in_play_live_no_write_then_reads_absorb(
 
     report_action_open_tome_param(gs, CwActionOpenTomeParam(slot=_K + 1), _SIG_LOGIC)
     outcome = report_action_pick_star_tome_param(
-        gs, CwActionPickStarTomeParam(idx=0), _SIG_LOGIC)
+        gs, CwActionPickStarTomeParam(slot=1), _SIG_LOGIC)
     assert outcome.applied is True
     assert gs.bench.source == 'observation'              # 零写留原源
     assert gs.bench.value.slots[_K].kind == 'tome'       # 典籍仍留席
@@ -249,7 +249,7 @@ def test_overflow_in_play_live_no_write_then_reads_absorb(
     gs2.observe(gs2.overflow_card, _OVERFLOW_CARD, sig=_SIG_OBS)
     report_action_open_tome_param(gs2, CwActionOpenTomeParam(slot=_K + 1), _SIG_LOGIC)
     report_action_pick_star_tome_param(
-        gs2, CwActionPickStarTomeParam(idx=0), _SIG_LOGIC)
+        gs2, CwActionPickStarTomeParam(slot=1), _SIG_LOGIC)
     consume_defect_sink()
     kept = list(full.slots)
     kept[_K] = BenchSlot(kind='empty')
@@ -271,7 +271,7 @@ def test_overflow_in_play_sim_writes_empty(andon_rows: list[dict]) -> None:
         assert overflow_pick_resolver(gs) == BenchSlot(kind='empty')
         report_action_open_tome_param(gs, CwActionOpenTomeParam(slot=_K + 1), _SIG_LOGIC)
         report_action_pick_star_tome_param(
-            gs, CwActionPickStarTomeParam(idx=0), _SIG_LOGIC)
+            gs, CwActionPickStarTomeParam(slot=1), _SIG_LOGIC)
     finally:
         set_overflow_pick_resolver(None)
     assert overflow_pick_resolver(gs) is None            # 卸载 = 实机口径
@@ -305,7 +305,7 @@ def test_open_box_isomorphic_chain(andon_rows: list[dict]) -> None:
     assert outcome.world_decl.slots == (2,)
 
     pick = report_action_pick_box_card_param(
-        gs, CwActionPickBoxCardParam(idx=0), _SIG_LOGIC)
+        gs, CwActionPickBoxCardParam(slot=1), _SIG_LOGIC)
     assert pick.applied is True
     assert gs.screen_changes.pending == []
     assert gs.bench.value.slots[1].kind == 'empty'
@@ -333,7 +333,7 @@ def test_open_box_overflow_in_play(sim_shape: bool,
         set_overflow_pick_resolver(lambda _gs: BenchSlot(kind='empty'))
     try:
         report_action_pick_box_card_param(
-            gs, CwActionPickBoxCardParam(idx=0), _SIG_LOGIC)
+            gs, CwActionPickBoxCardParam(slot=1), _SIG_LOGIC)
     finally:
         if sim_shape:
             set_overflow_pick_resolver(None)

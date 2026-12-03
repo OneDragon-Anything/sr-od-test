@@ -149,7 +149,7 @@ def test_pick_clears_then_all_empty_read_does_not_stall(
     gs.observe(gs.bench, _tome_only_view(), sig=_OBS_SIG)
     report_action_open_tome_param(gs, CwActionOpenTomeParam(slot=_K + 1), _LOGIC_SIG)
     report_action_pick_star_tome_param(
-        gs, CwActionPickStarTomeParam(idx=0), _LOGIC_SIG)
+        gs, CwActionPickStarTomeParam(slot=1), _LOGIC_SIG)
     assert gs.bench.source == 'logic'
 
     _observe_heavy(prep_env)
