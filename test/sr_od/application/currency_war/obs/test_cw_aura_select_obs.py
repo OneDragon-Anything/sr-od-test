@@ -6,8 +6,9 @@
   归档帧上两卡读得一字不差,归一走①段精确命中(归一结果和读数一致);
 - 名字对不上名单、读空 = 该槽归一失败(''),调用方据此判整帧观察失败;
 - 光环卡中心 = 档 area 中心(画面物理序:左, 右);
-- 预览槽拖拽源点 = 槽位档 area 中心排表(键 'front'/'back',排内从左到右),
-  产点含右半部抓取偏移;布局按后台格数选档(基线 6 / 7 / 9 档已建档;8 档等素材);
+- 预览槽拖拽源点 = 槽位档 area 中心排表(键 'front'/'back',排内从左到右),读法不加任何
+  偏移;布局按后台格数选档(基线 6 / 7 / 9 档已建档;8 档等素材);
+  抓点必须落在存档帧的卡片上(框整体偏出卡片 = 拖拽抓空);
 - 中央主角槽:先判有没有卡(占用判定),有卡认身份(备战认角色同一条 SIFT 链);空槽读空、
   不得被认成任何角色;有卡帧认出拖进去的角色;
 - 给 agent 的结果由同一份读数拼出(纠不回的槽给画面上的原样名)。
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pytest
 
 from sr_od.application.currency_war.obs.cw_aura_select_obs import (
@@ -116,14 +118,14 @@ def test_standardize_two_stage_conversion() -> None:
     assert standardize_aura_name('') == ''
 
 
-def test_preview_slot_points_rows_with_grab_offset(
+def test_preview_slot_points_equal_slot_rect_centers(
         test_context: SrTestContext) -> None:
-    """拖拽源点排表:前排 4 点、后排 6 点(当前基线布局,槽位档 area 中心),
-    每点含右半部抓取偏移 +20;排内从左到右。"""
+    """拖拽源点排表 = 槽位档矩形的中心,读法不加任何偏移:前排 4 点、后排 6 点
+    (基线布局),每点就是存档帧上那张卡的中心;排内从左到右。"""
     assert read_preview_slot_points(test_context) == {
-        'front': [(810, 621), (910, 621), (1010, 621), (1110, 621)],
-        'back': [(715, 760), (815, 760), (915, 760), (1015, 760), (1115, 760),
-                 (1215, 760)],
+        'front': [(806, 621), (908, 621), (1011, 621), (1114, 621)],
+        'back': [(712, 760), (812, 760), (910, 760), (1009, 760), (1108, 760),
+                 (1207, 760)],
     }
 
 
@@ -138,25 +140,62 @@ def test_slot_points_follow_back_layout_and_unarchived_fails(
 
 def test_seven_slot_layout_points_land_in_cards(
         test_context: SrTestContext) -> None:
-    """后台 7 格档(存档帧 back7):选「后排7槽-」前缀出 7 点,每点落在对应卡内
-    (档中心 + 右半部抓取偏移);前排仍是 4 点且与 6 档同位(前排布局不随后台格数变)。"""
+    """后台 7 格档(存档帧 back7):选「后排7槽-」前缀出 7 点,每点 = 该格矩形中心
+    (卡片中部);前排仍是 4 点且与 6 档同位(前排布局不随后台格数变)。"""
     if not test_context.has_screen(AURA_SELECT_SCREEN, 'back7'):
         pytest.skip(f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/back7.webp')
     pts = read_preview_slot_points(test_context, 7)
     assert pts is not None
-    assert pts['front'] == [(810, 621), (910, 621), (1010, 621), (1110, 621)]
-    assert pts['back'] == [(682, 760), (781, 760), (880, 760), (980, 760),
-                           (1079, 760), (1177, 760), (1276, 760)]
+    assert pts['front'] == [(806, 621), (908, 621), (1011, 621), (1114, 621)]
+    assert pts['back'] == [(664, 760), (762, 760), (860, 760), (960, 760),
+                           (1059, 760), (1157, 760), (1256, 760)]
 
 
 def test_nine_slot_layout_points_land_in_cards(
         test_context: SrTestContext) -> None:
-    """后台 9 格档(满员帧 back9_full):选「后排9槽-」前缀出 9 点,每点落在对应卡的
-    右半部(抓取偏移);前排仍是 4 点且与 6 档同位(前排布局不随后台格数变)。"""
+    """后台 9 格档(满员帧 back9_full):选「后排9槽-」前缀出 9 点,每点 = 该格矩形中心
+    (卡片中部);前排仍是 4 点且与 6 档同位(前排布局不随后台格数变)。"""
     if not test_context.has_screen(AURA_SELECT_SCREEN, 'back9_full'):
         pytest.skip(f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/back9_full.webp')
     pts = read_preview_slot_points(test_context, 9)
     assert pts is not None
-    assert pts['front'] == [(810, 621), (910, 621), (1010, 621), (1110, 621)]
-    assert pts['back'] == [(569, 760), (667, 760), (764, 760), (862, 760), (960, 760),
-                           (1057, 760), (1155, 760), (1252, 760), (1350, 760)]
+    assert pts['front'] == [(806, 621), (908, 621), (1011, 621), (1114, 621)]
+    assert pts['back'] == [(565, 760), (664, 760), (762, 760), (860, 760), (960, 760),
+                           (1059, 760), (1157, 760), (1256, 760), (1354, 760)]
+
+
+def _card_span_at(frame, x: int, y: int) -> tuple[int, int]:
+    """存档帧上 ``y`` 行附近、含 ``x`` 列的那一段非舞台背景的左右缘。
+
+    舞台背景是卡间的紫色空隙(蓝通道高、蓝红差大、上下均匀);卡片和空槽
+    的底色都不是它。返回 (左缘 x, 右缘 x)。"""
+    band = frame[y - 10:y + 10, :].astype(np.float32)
+    r, g, b = (band[:, :, k].mean(axis=0) for k in range(3))
+    is_gap = (b > 132) & ((b - r) > 70) & (band.std(axis=0).mean(axis=1) < 10)
+    left = x
+    while left > 0 and not is_gap[left - 1]:
+        left -= 1
+    right = x
+    while right < len(is_gap) - 1 and not is_gap[right + 1]:
+        right += 1
+    return left, right
+
+
+@pytest.mark.parametrize('state, back_count', [('default', 6), ('back7', 7)])
+def test_grab_points_land_on_cards(
+        test_context: SrTestContext, state: str, back_count: int) -> None:
+    """抓点必须落在卡片上:存档帧上每个抓点所在的那段非背景有卡片那么宽,
+    且抓点离左右两缘都留着余量(框整体偏出卡片 = 拖拽抓空)。"""
+    if not test_context.has_screen(AURA_SELECT_SCREEN, state):
+        pytest.skip(f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/{state}.webp')
+    frame = test_context.load_screen(AURA_SELECT_SCREEN, state)
+    pts = read_preview_slot_points(test_context, back_count)
+    assert pts is not None
+    for row, points in pts.items():
+        for slot, (cx, cy) in enumerate(points, 1):
+            left, right = _card_span_at(frame, cx, cy)
+            assert right - left + 1 >= 60, \
+                f'{state} {row} 槽 {slot}: 抓点 ({cx}, {cy}) 不在卡片上(非背景段只有 {left}..{right})'
+            assert cx - left >= 30 and right - cx >= 30, \
+                (f'{state} {row} 槽 {slot}: 抓点 ({cx}, {cy}) 偏离卡片中心'
+                 f'(卡片 {left}..{right},左余 {cx - left} 右余 {right - cx})')
