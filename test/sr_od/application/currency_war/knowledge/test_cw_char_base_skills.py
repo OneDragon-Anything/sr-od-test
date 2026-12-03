@@ -26,6 +26,13 @@ def test_base_skills_come_from_the_matching_form() -> None:
     assert '欢愉技' in {s.tag for s in get_char_base_skills('开拓者')}
 
 
+def test_extra_abilities_are_included() -> None:
+    """额外能力和四个基础技能一起给:卡芙卡的「折磨」改动她终结技的结算范围,
+    只看四个基础技能会把它漏掉。"""
+    kafka = get_char_base_skills('卡芙卡')
+    assert any(s.tag == '额外能力' and s.name == '折磨' for s in kafka)
+
+
 def test_every_cw_char_either_maps_or_is_declared() -> None:
     """取不到常规技能的货币战争角色,必须在模块里登记过(常规玩法里没有的、官方数据缺的)。"""
     declared = chars_declared_without_base_skills()
