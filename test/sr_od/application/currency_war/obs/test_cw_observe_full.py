@@ -2,8 +2,10 @@
 
 锁的设计约定（契约正文 = 各函数 docstring；并行段的线程规矩 = 模块 docstring）:
 
-- **读法只调一次、结果交回各处**：金币探针交给数字类读数（稳定门就不用干等）；后排格数在主线程算一次，
-  交给认角色那一段；穿戴装备的日志攒着、回到主线程才写（写的时候前排在前、后排在后）；节点行和可读性标注各读一次。
+- **读法只调一次、结果交回各处**：金币探针交给数字类读数（稳定门就不用干等）；先认前排、再算后排格数
+  （公式要带上「前排有没有饮月」）、再认后排——前排和后排格数都在主线程算一次，交给认角色那一段；后排
+  格数只算一次，后排角色、后排穿戴装备、写状态三处共用；穿戴装备的日志攒着、回到主线程才写（写的时候
+  前排在先、后排在后）；节点行和可读性标注各读一次。
 - **编排**：数字类读数在主线程做的同时，两个线程在认角色、认图标和图案；哪一路先出了错，都要等全部做完
   才在调用线程里处理。
 - **并行和顺着做的读数完全相同**：同一张帧两种跑法逐字段相同；商店关着的帧，读商店牌只走快路
@@ -120,26 +122,40 @@ _LAYOUT = {'n': 7, 'prefix': '后排7槽', 'n_raw': 7, 'cv_n': 7, 'cap': 8, 'lev
 def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.MonkeyPatch,
                                                           with_session: bool) -> None:
     """顺着做（并行关）跑一遍：每个读法只调一次，读数按约定交给后面的步骤——金币探针交给数字类读数、
-    后排格数交给认角色那一段、穿戴装备的日志攒着回主线程写、对局会话原样传给认角色。
+    前排命中和后排格数交给认角色那一段、穿戴装备的日志攒着回主线程写、对局会话原样传给认角色。
+    顺序是先认前排、再算后排格数、再认后排：算后排格数时收到的「前排召唤物占格」就是前排命中算出来的
+    （前排站了丹恒·饮月 → 1）。
+    后排格数只算一次，三处用的是同一份：认后排角色、认后排穿戴装备、交给写状态的 ``back_layout_slots``。
     后排格数用的等级：有对局上下文时不读画面上的（公式取状态里的）；没有时先读画面上的位面、轮次，
-    再读等级（等级读不到时按位面、轮次估），读到的等级交给后排格数和后排穿戴装备两处。"""
+    再读等级（等级读不到时按位面、轮次估），读到的等级交给后排格数。"""
     rec = _Recorder()
     probe = object()
     receipt = _receipt()
     layout, back_slots = dict(_LAYOUT), [(1, object()), (7, object())]
+    front_hits = [(1, Unit('姬子·启行', star=1)), (3, Unit('丹恒·饮月', star=2))]
     session = object() if with_session else None
     monkeypatch.setattr(mod, 'start_gold_probe', rec.stub('probe', probe))
     monkeypatch.setattr(mod, 'read_phase_round', rec.stub('phase', (2, 5)))
     monkeypatch.setattr(mod, 'read_level', rec.stub('level', 7))
-    monkeypatch.setattr(mod, 'resolve_back_slots', rec.stub('resolve', layout))
+
+    def resolve_stub(*_a, **kwargs):
+        rec.calls.append(('resolve', _a, kwargs))
+        return layout
+
+    monkeypatch.setattr(mod, 'resolve_back_slots', resolve_stub)
+    monkeypatch.setattr(mod, 'front_summon_extra',
+                        rec.stub('front_extra', 1))   # 公式加项本身另有一组测试;这里只锁接线
     monkeypatch.setattr(mod, 'read_game_state', rec.stub('game_state', receipt))
     monkeypatch.setattr(mod, 'ensure_portrait_templates', rec.stub('portraits', {'t': object()}))
     monkeypatch.setattr(mod, 'ensure_equip_tm_templates', rec.stub('equip_grays', {'g': object()}))
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', rec.stub('equip_sift', {'s': object()}))
-    monkeypatch.setattr(mod, 'select_back_layout', rec.stub('pick_layout', (7, '后排7槽')))
     monkeypatch.setattr(mod, 'identify_bench_row', rec.stub('bench_row', [(1, Unit('爻光', star=1))]))
-    monkeypatch.setattr(mod, 'identify_deployed_row', lambda *_a, **_k: ([(1, Unit('绯英', star=1))], [(7, Unit('佩佩', star=1))], back_slots))
-    monkeypatch.setattr(mod, 'read_row_equipped', lambda *_a, **_k: _worn_rows(*_a, **_k))
+    monkeypatch.setattr(mod, 'identify_front_row', rec.stub('front_row', front_hits))
+    monkeypatch.setattr(mod, 'identify_back_row', rec.stub('back_row', ([(7, Unit('佩佩', star=1))], back_slots)))
+    def worn_stub(_ctx, _frame, _grays, prefix, count, **kwargs):
+        rec.calls.append(('worn', (prefix, count), {}))
+        return _worn_rows(_ctx, _frame, _grays, prefix, count, **kwargs)
+    monkeypatch.setattr(mod, 'read_row_equipped', worn_stub)
     monkeypatch.setattr(mod, 'read_ore_sights', rec.stub('ores', []))
     monkeypatch.setattr(mod, '_row_occupied', rec.stub('occupied', frozenset({1})))
     monkeypatch.setattr(mod, 'read_armory_boxes', rec.stub('boxes', []))
@@ -179,12 +195,17 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
                                   light=light, parallel=False)
 
     names = [c[0] for c in rec.calls]
-    for once in ('probe', 'resolve', 'game_state', 'portraits', 'equip_grays', 'equip_sift',
-                 'bench_row', 'ores', 'boxes', 'after_bench', 'after_deployed', 'aura',
-                 'synthesis', 'node', 'owned', 'rail', 'moon', 'elation',
+    for once in ('probe', 'front_row', 'front_extra', 'resolve', 'back_row', 'game_state', 'portraits',
+                 'equip_grays', 'equip_sift', 'bench_row', 'ores', 'boxes', 'after_bench',
+                 'after_deployed', 'aura', 'synthesis', 'node', 'owned', 'rail', 'moon', 'elation',
                  'chimera_cv', 'chimera_text'):
         assert names.count(once) == 1, once
     assert names.count('occupied') == 2, '前后排占用各读一次（轻段没读）'
+    front_row = next(c for c in rec.calls if c[0] == 'front_row')
+    assert front_row[2] == {'session': session}, '对局会话原样传给认前排'
+    assert names.index('portraits') < names.index('front_row') < names.index('resolve') < names.index('back_row'),         '先取头像、认前排，再算后排格数，再认后排'
+    assert rec.calls[names.index('front_extra') - 1][0] == 'front_row' and         rec.calls[names.index('front_extra')][1][0] is front_hits, '加项由刚才认出来的前排命中算出'
+    assert next(c for c in rec.calls if c[0] == 'resolve')[2]['extra_slots'] == 1, '前排有饮月 → 后排格数 +1'
     game_state = next(c for c in rec.calls if c[0] == 'game_state')
     assert game_state[2]['gold_probe'] is probe, '金币探针要交给数字类读数'
     assert game_state[2]['screen_name'] == '货币战争-备战'
@@ -197,7 +218,15 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     assert [r.shot_name for r in flushed[0]] == ['前排-1', '后排7槽-1'], '日志按排的顺序攒（前排先）'
     assert names.index('after_bench') > names.index('boxes'), '认完以后的处理在并行段收完以后'
     assert reading.read_receipt is receipt
+    assert reading.front_hits == front_hits, '主线程认的前排原样交给读数'
     assert reading.back_layout_slots == 7
+    # 后排格数三处同源:认后排、认后排穿戴装备、交给写状态的格数,用的都是算出来的那一份。
+    back_row = next(c for c in rec.calls if c[0] == 'back_row')
+    assert back_row[1][3] is layout, '认后排用的是算出来的那一份'
+    assert names.count('worn') == 2, '前后排穿戴装备各读一次'
+    back_worn = next(c for c in rec.calls if c[0] == 'worn' and c[1][0] == layout['prefix'])
+    assert back_worn[1] == (layout['prefix'], layout['n']), '认后排穿戴装备用的档和格数取自同一份'
+    assert reading.back_layout_slots == layout['n'], '交给写状态的格数也取自同一份'
     # 右侧装备栏:名单和坐标是同一次识别的读数(同名两件按识别命中序);刷新原语用的
     # read_owned_equips_dual_key 走的是同一份派生(见下面「装备栏双键」的用例)。
     assert reading.owned_hits == owned_hits
@@ -209,14 +238,13 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     assert asked == [('货币战争-备战', '告警-备战席已满')], '重段只用 find_area 找备战席已满横幅'
     level_reads = [c for c in rec.calls if c[0] in ('phase', 'level')]
     resolve = next(c for c in rec.calls if c[0] == 'resolve')[2]
-    pick = next(c for c in rec.calls if c[0] == 'pick_layout')[2]
     if with_session:
         assert level_reads == [], '有对局上下文时不读画面上的等级'
-        assert resolve['level'] is None and pick['level'] is None
+        assert resolve['level'] is None
     else:
         assert [c[0] for c in level_reads] == ['phase', 'level'], '先读位面、轮次，再读等级'
         assert level_reads[1][1][2:] == (2, 5), '等级读不到时按画面上的位面、轮次估'
-        assert resolve['level'] == 7 and pick['level'] == 7
+        assert resolve['level'] == 7
         assert resolve['level_trusted'] is None
 
 
@@ -227,7 +255,8 @@ def _worn_rows(_ctx, _frame, _grays, prefix: str, _count, *, deferred_logs: list
 
 
 def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    """后排格数没认出来（两段都没给前缀）：认角色只认前排，后排不采集穿戴装备。"""
+    """后排格数没认出来（公式弃权、像素实测也不可判）：前排照常认，后排不认、也不采集后排穿戴装备；
+    交给写状态的格数是空（没有档可交）。"""
     monkeypatch.setattr(mod, 'start_gold_probe', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_phase_round', lambda *_a, **_k: (1, 1))
     monkeypatch.setattr(mod, 'read_level', lambda *_a, **_k: 3)
@@ -236,9 +265,10 @@ def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.
     monkeypatch.setattr(mod, 'ensure_portrait_templates', lambda _ctx: {'t': object()})
     monkeypatch.setattr(mod, 'ensure_equip_tm_templates', lambda _ctx: {'g': object()})
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: {'s': object()})
-    monkeypatch.setattr(mod, 'select_back_layout', lambda *_a, **_k: (None, ''))
     monkeypatch.setattr(mod, 'identify_bench_row', lambda *_a, **_k: [])
-    monkeypatch.setattr(mod, 'identify_deployed_row', lambda *_a, **_k: ([(2, Unit('万敌', star=1))], [], None))
+    monkeypatch.setattr(mod, 'identify_front_row', lambda *_a, **_k: [(2, Unit('万敌', star=1))])
+    monkeypatch.setattr(mod, 'identify_back_row', lambda *_a, **_k: ([], None))
+    monkeypatch.setattr(mod, 'front_summon_extra', lambda *_a, **_k: 0)
     worn: list = []
     monkeypatch.setattr(mod, 'read_row_equipped', lambda _ctx, _frame, _grays, prefix, _n, **_k: worn.append(prefix) or {})
     monkeypatch.setattr(mod, 'read_ore_sights', lambda *_a: [])
@@ -280,9 +310,10 @@ def test_read_prep_frame_skips_occluded_reads_when_shop_open(monkeypatch: pytest
     monkeypatch.setattr(mod, 'read_game_state', rec.stub('game_state', receipt))
     monkeypatch.setattr(mod, 'ensure_portrait_templates', rec.stub('portraits', {'t': object()}))
     monkeypatch.setattr(mod, 'ensure_equip_tm_templates', rec.stub('equip_grays', {'g': object()}))
-    monkeypatch.setattr(mod, 'select_back_layout', rec.stub('pick_layout', (7, '后排7槽')))
     monkeypatch.setattr(mod, 'identify_bench_row', rec.stub('bench_row', [(1, Unit('爻光', star=1))]))
-    monkeypatch.setattr(mod, 'identify_deployed_row', rec.stub('deployed_row', ([], [], None)))
+    monkeypatch.setattr(mod, 'identify_front_row', rec.stub('front_row', []))
+    monkeypatch.setattr(mod, 'identify_back_row', rec.stub('back_row', ([], None)))
+    monkeypatch.setattr(mod, 'front_summon_extra', rec.stub('front_extra', 0))
     monkeypatch.setattr(mod, 'read_row_equipped', rec.stub('worn', {}))
     monkeypatch.setattr(mod, 'read_ore_sights', rec.stub('ores', []))
     monkeypatch.setattr(mod, '_row_occupied', rec.stub('occupied', frozenset({1})))
@@ -305,8 +336,8 @@ def test_read_prep_frame_skips_occluded_reads_when_shop_open(monkeypatch: pytest
         light=mod.PrepFrameLight(shop_open=True), parallel=False)
 
     names = [c[0] for c in rec.calls]
-    for skipped in ('phase', 'level', 'resolve', 'equip_grays', 'pick_layout',
-                    'deployed_row', 'worn', 'ores', 'occupied', 'write_logs',
+    for skipped in ('phase', 'level', 'resolve', 'equip_grays', 'front_row', 'front_extra',
+                    'back_row', 'worn', 'ores', 'occupied', 'write_logs',
                     'after_deployed', 'aura', 'owned', 'node', 'chimera_cv',
                     'chimera_text'):
         assert skipped not in names, f'商店开着时不该调用 {skipped}'

@@ -80,3 +80,72 @@ def test_cv_confirm_readings_offline_no_sleep(monkeypatch: pytest.MonkeyPatch) -
 
     assert mod._cv_confirm_readings(ctx, object(), 7, 6) == [7, 7, 7]
     assert sleeps == [1.0, 1.0]
+
+
+# ===== 公式的「前排召唤物占格」加项(resolve_back_slots 的 extra_slots / front_summon_extra)=====
+
+def _layout_env(monkeypatch: pytest.MonkeyPatch, *, cap: int, level: int, cv_n) -> types.SimpleNamespace:
+    """公式通道的夹具:上限、等级、像素实测读数全部打桩成定值,只留公式和对账在跑。
+
+    ``ctx`` 上挂一个空会话(等级取状态里的那条路不走,直接把等级传给函数);像素实测读数
+    固定为 ``cv_n``——给 ``None`` = 实测不可判,公式值直接生效。
+    """
+    from sr_od.application.currency_war.obs import cw_observation as obs_mod
+
+    monkeypatch.setattr(obs_mod, 'read_deploy_cap_debounced', lambda *_a, **_k: cap)
+    monkeypatch.setattr(mod, 'cv_back_slots', lambda scr: cv_n)
+    monkeypatch.setattr(mod, '_observe_back_layout_to_container', lambda *_a, **_k: None)
+    return types.SimpleNamespace(cw_match=None)
+
+
+def test_extra_slots_adds_to_formula_and_reports_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    """前排有饮月(``extra_slots=1``)→ 公式格数 +1、选中的档跟着变;新键 ``extra_slots`` 写传入值;
+    ``diff`` 还是「上限 − 等级」不带它;像素实测不可判的帧公式值直接生效。
+
+    证据帧的数:位面 3-6、等级 9、团队规模 10/10,后排实际 8 格(饮月召唤的腾荒占一格、
+    不进团队规模数字)——不传加项算 7 格,7 格档坐标每格偏半张卡,帕姆王被读成杨叔。
+    """
+    ctx = _layout_env(monkeypatch, cap=10, level=9, cv_n=None)
+
+    base = mod.resolve_back_slots(ctx, object(), level=9)
+    assert (base['formula_raw'], base['formula_n'], base['n'], base['prefix']) == (7, 7, 7, '后排7槽')
+    assert base['diff'] == 1 and base['extra_slots'] == 0
+
+    extra = mod.resolve_back_slots(ctx, object(), level=9, extra_slots=1)
+    assert (extra['formula_raw'], extra['formula_n'], extra['n'], extra['prefix']) == (8, 8, 8, '后排8槽')
+    assert extra['diff'] == 1, 'diff 快照是上限比等级多几,不带召唤物占格'
+    assert extra['extra_slots'] == 1
+
+
+def test_extra_slots_capped_and_ignored_when_formula_abstains(monkeypatch: pytest.MonkeyPatch) -> None:
+    """加项加上去以后仍封顶 9;公式整条弃权(等级不可信)时加项不改变结果。"""
+    ctx = _layout_env(monkeypatch, cap=13, level=8, cv_n=None)
+    r = mod.resolve_back_slots(ctx, object(), level=8, extra_slots=1)
+    assert (r['formula_raw'], r['n'], r['prefix']) == (9, 9, '后排9槽')
+    assert r['extra_slots'] == 1
+
+    monkeypatch.setattr(mod, 'cv_back_slots', lambda scr: None)
+    r = mod.resolve_back_slots(ctx, object(), level=8, level_trusted=False, extra_slots=1)
+    assert r['formula_raw'] is None and r['formula_n'] is None
+    assert r['unknown'] is True, '公式弃权 + 实测不可判 = 布局未知态'
+    assert r['extra_slots'] == 1, '未知态那次也把传入值记下,留证判读用'
+
+
+def test_front_summon_extra_counts_only_listed_front_units() -> None:
+    """「前排有没有饮月」:命中对里有丹恒·饮月才加,每份各加 1;空列表、别的角色都是 0。"""
+    from sr_od.application.currency_war.kernel.cw_game_state import Unit
+
+    def hit(slot: int, char_id: str) -> tuple:
+        return (slot, Unit(char_id=char_id, star=1))
+
+    assert mod.front_summon_extra([]) == 0
+    assert mod.front_summon_extra(None) == 0
+    assert mod.front_summon_extra([hit(1, '花火'), hit(3, '丹恒·腾荒')]) == 0, '腾荒本人和别的角色不加'
+    assert mod.front_summon_extra([hit(1, '姬子·启行'), hit(3, '丹恒·饮月'), hit(4, '瓦尔特')]) == 1
+    assert mod.front_summon_extra([hit(2, '丹恒·饮月'), hit(3, '丹恒·饮月')]) == 2, '两份饮月各召一只'
+
+
+def test_back_slots_from_cap_diff_is_the_plain_formula() -> None:
+    """纯公式函数不带加项、封顶 9:加项加在调用它的地方,不并进「上限 − 等级」里。"""
+    assert [mod.back_slots_from_cap_diff(d) for d in (0, 1, 2, 3, 5)] == [6, 7, 8, 9, 9]
+    assert mod.back_slots_from_cap_diff(-1) == 6, '上限比等级小按读错处理,退基线'
