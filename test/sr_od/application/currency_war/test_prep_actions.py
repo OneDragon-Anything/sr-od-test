@@ -177,9 +177,9 @@ def test_armed_deploys_then_battle_click(launch_env,
     match = types.SimpleNamespace(session=types.SimpleNamespace())
     monkeypatch.setattr(test_context, 'cw_match', match)
     moves = [
-        CwActionMoveUnitParam(src_domain='bench', src_slot=0,
-                              dst_domain='front', dst_slot=1),
         CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                              dst_domain='front', dst_slot=1),
+        CwActionMoveUnitParam(src_domain='bench', src_slot=2,
                               dst_domain='front', dst_slot=2),
     ]
     _patch_deploy_plan(monkeypatch, moves)
@@ -215,7 +215,7 @@ def test_resume_sync_once_writes_evidence(launch_env,
                                   locked_sync_done=False)
     monkeypatch.setattr(test_context, 'cw_match', match)
     moves = [
-        CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                               dst_domain='front', dst_slot=1),
     ]
     plan_calls = _patch_deploy_plan(monkeypatch, moves)

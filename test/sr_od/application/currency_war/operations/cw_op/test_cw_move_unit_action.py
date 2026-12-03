@@ -109,24 +109,26 @@ def _attach_match_gs(move_ctx, monkeypatch, bench_slots: list,
 
 
 def test_guard_assertions(move_ctx) -> None:
-    """守卫断言:domain 非法 / slot 越界(三域 + 负下标)/ back_slot_count
+    """守卫断言:domain 非法 / slot 越界(三域 1 基含 0 与负下标)/ back_slot_count
     域外 → AssertionError 且零拖拽。"""
     cases = [
         CwActionMoveUnitParam(src_domain='mid', src_slot=1,
                               dst_domain='front', dst_slot=1),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                               dst_domain='stage', dst_slot=1),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=9,
+        CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+                              dst_domain='front', dst_slot=1),
+        CwActionMoveUnitParam(src_domain='bench', src_slot=10,
                               dst_domain='front', dst_slot=1),
         CwActionMoveUnitParam(src_domain='bench', src_slot=-1,
                               dst_domain='front', dst_slot=1),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                               dst_domain='front', dst_slot=0),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                               dst_domain='front', dst_slot=5),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                               dst_domain='back', dst_slot=7),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                               dst_domain='back', dst_slot=1,
                               back_slot_count=5),
     ]
@@ -139,7 +141,7 @@ def test_guard_assertions(move_ctx) -> None:
 
 def test_live_drag_bench_to_front(move_ctx) -> None:
     """实机形态:拖拽双端 = 备战栏/前排 area 裸中心(角色拖动族权威式)。"""
-    param = CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                   dst_domain='front', dst_slot=2,
                                   reason='deploy_diff_place')
     op, controller = _make_op(move_ctx, param)
@@ -157,7 +159,7 @@ def test_live_drag_bench_to_front(move_ctx) -> None:
 def test_back_expanded_slot_resolves_archive(move_ctx) -> None:
     """后排扩格槽新行为:back_slot_count=7 → 后排7槽档 area 表解析
     (行为修复锁测——旧点表只匹配基线 6 槽形态下 slot 7 必拒)。"""
-    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=2,
                                   dst_domain='back', dst_slot=7,
                                   back_slot_count=7)
     op, controller = _make_op(move_ctx, param)
@@ -172,7 +174,7 @@ def test_back_expanded_slot_resolves_archive(move_ctx) -> None:
 def test_round_detail_carries_reject_code(move_ctx, monkeypatch) -> None:
     """拒单帧 round detail:源槽空 → success + 拒单码段(机械成功语义
     不变,拖拽照发)。"""
-    param = CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                   dst_domain='front', dst_slot=1)
     gs = _attach_match_gs(
         move_ctx, monkeypatch,
@@ -191,7 +193,7 @@ def test_round_detail_carries_reject_code(move_ctx, monkeypatch) -> None:
 def test_round_detail_clean_on_accounted_frame(move_ctx, monkeypatch) -> None:
     """正常记账帧 detail 不含拒单段;推演矩阵直落分支落账(bench 摘件 +
     deployed 直落)。"""
-    param = CwActionMoveUnitParam(src_domain='bench', src_slot=2,
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=3,
                                   dst_domain='front', dst_slot=1)
     gs = _attach_match_gs(
         move_ctx, monkeypatch,
@@ -213,7 +215,7 @@ def test_sim_shape_mechanical_silent_report_walks(move_ctx, monkeypatch
     """sim 形态:port 关闭 → 机械零调用,自上报照走(两执行面同源)。"""
     monkeypatch.setattr(cw_sim_ports, 'mechanical_io_allowed',
                         lambda: False)
-    param = CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                   dst_domain='front', dst_slot=1)
     gs = _attach_match_gs(
         move_ctx, monkeypatch,
@@ -240,7 +242,7 @@ def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
         + [BenchSlot(kind='empty')] * 8)
 
     # 默认拦截：失败、零拖拽、状态不变
-    param = CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                   dst_domain='back', dst_slot=1)
     op, controller = _make_op(move_ctx, param)
     with fast_sleep(op):
@@ -253,7 +255,7 @@ def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
     assert gs.deployed.value.back_slots[0] is None
 
     # force=True 放行：正常拖拽并记账
-    force_param = CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+    force_param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                         dst_domain='back', dst_slot=1,
                                         force=True)
     op2, controller2 = _make_op(move_ctx, force_param)

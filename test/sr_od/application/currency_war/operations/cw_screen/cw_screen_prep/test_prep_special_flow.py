@@ -414,7 +414,7 @@ def test_probe_locked_pair_write_then_sync_battle(
     match = _attach_match(test_context, monkeypatch,
                           opened_via='takeover', probed=False,
                           locked_resume=False, locked_sync_done=True)
-    moves = [CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+    moves = [CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                    dst_domain='front', dst_slot=1)]
     plan_calls = _patch_deploy_plan(monkeypatch, moves)
     calls: list[int] = []
@@ -995,7 +995,7 @@ def test_rebuild_rerun_locked_frame_reprobes_and_completes(
                           opened_via='takeover', probed=False,
                           created_run_id='run-rebuilt',
                           locked_resume=False, locked_sync_done=True)
-    moves = [CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+    moves = [CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                    dst_domain='front', dst_slot=1)]
     plan_calls = _patch_deploy_plan(monkeypatch, moves)
     calls: list[int] = []

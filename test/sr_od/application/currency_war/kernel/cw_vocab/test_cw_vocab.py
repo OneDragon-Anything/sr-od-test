@@ -203,13 +203,13 @@ def test_move_unit_from_dict_full_and_minimal() -> None:
 
     minimal = CwActionMoveUnitParam.from_dict({
         'src_domain': 'front', 'src_slot': 1,
-        'dst_domain': 'bench', 'dst_slot': 0})
+        'dst_domain': 'bench', 'dst_slot': 1})
     assert minimal.back_slot_count == 6
     assert minimal.reason == '' and minimal.expect == ''
     assert minimal.route_tag == ''
 
     p = CwActionMoveUnitParam.from_dict({
-        'src_domain': 'bench', 'src_slot': 0, 'dst_domain': 'front',
+        'src_domain': 'bench', 'src_slot': 1, 'dst_domain': 'front',
         'dst_slot': 1, 'legacy_extra': 'x'})
     assert p.back_slot_count == 6   # 未知键不影响缺省
 
@@ -234,28 +234,30 @@ from sr_od.application.currency_war.kernel.cw_vocab import (  # noqa: E402
 
 
 def test_sell_deployed_from_dict_full_and_minimal() -> None:
-    """卖上阵 from_dict:全字段 dict 逐字段透传;最小 dict(必填 1 项)
+    """卖上阵 from_dict:全字段 dict 逐字段透传;最小 dict(必填 2 项 row/slot)
     落全缺省(back_slot_count 6/income None/reason/expect/route_tag 空);
     未知键忽略。"""
     full = CwActionSellDeployedParam.from_dict({
-        'deployed_idx': 10, 'back_slot_count': 8, 'income': 5,
+        'row': 'back', 'slot': 7, 'back_slot_count': 8, 'income': 5,
         'reason': 'deploy_star_swap', 'expect': '银狼',
         'route_tag': 'yield_plan_sell'})
-    assert full.deployed_idx == 10
+    assert full.row == 'back' and full.slot == 7
     assert full.back_slot_count == 8
     assert full.income == 5
     assert full.reason == 'deploy_star_swap'
     assert full.expect == '银狼'
     assert full.route_tag == 'yield_plan_sell'
 
-    minimal = CwActionSellDeployedParam.from_dict({'deployed_idx': 3})
+    minimal = CwActionSellDeployedParam.from_dict({
+        'row': 'front', 'slot': 4})
+    assert minimal.row == 'front' and minimal.slot == 4
     assert minimal.back_slot_count == 6
     assert minimal.income is None
     assert minimal.reason == '' and minimal.expect == ''
     assert minimal.route_tag == ''
 
     p = CwActionSellDeployedParam.from_dict({
-        'deployed_idx': 0, 'legacy_extra': 'x'})
+        'row': 'front', 'slot': 1, 'legacy_extra': 'x'})
     assert p.back_slot_count == 6   # 未知键不影响缺省
 
 
@@ -263,7 +265,7 @@ def test_sell_deployed_action_key_rules() -> None:
     """卖上阵幂等键:back_slot_count 不同产不同键(同槽位不同布局档 =
     不同拖拽落点,禁共享屏蔽粒度);route_tag 不入键(reason 入键 =
     SellDeployed 现状非 action_key_exclude 字段,零变化不锁测)。"""
-    base = {'deployed_idx': 7}
+    base = {'row': 'back', 'slot': 4}
     k6 = action_key(CwActionSellDeployedParam(**base))
     k8 = action_key(CwActionSellDeployedParam(back_slot_count=8, **base))
     assert k6 != k8
@@ -280,40 +282,41 @@ from sr_od.application.currency_war.kernel.cw_vocab import (  # noqa: E402
 
 def test_sell_bench_from_dict_full_and_minimal() -> None:
     """卖备战席 from_dict:全字段 dict 逐字段透传(含 convert_reason/
-    route_tag);最小 dict(必填 1 项 bench_idx)落全缺省(income None/
+    route_tag);最小 dict(必填 1 项 slot)落全缺省(income None/
     expect/reason/convert_reason/route_tag 空);未知键忽略。"""
     full = CwActionSellBenchParam.from_dict({
-        'bench_idx': 4, 'income': 3, 'reason': 'shop_swap',
+        'slot': 5, 'income': 3, 'reason': 'shop_swap',
         'expect': '银狼', 'convert_reason': 'funding_hold_liquidated',
         'route_tag': 'shop_swap'})
-    assert full.bench_idx == 4
+    assert full.slot == 5
     assert full.income == 3
     assert full.reason == 'shop_swap'
     assert full.expect == '银狼'
     assert full.convert_reason == 'funding_hold_liquidated'
     assert full.route_tag == 'shop_swap'
 
-    minimal = CwActionSellBenchParam.from_dict({'bench_idx': 0})
+    minimal = CwActionSellBenchParam.from_dict({'slot': 1})
+    assert minimal.slot == 1
     assert minimal.income is None
     assert minimal.expect == '' and minimal.reason == ''
     assert minimal.convert_reason == '' and minimal.route_tag == ''
 
     p = CwActionSellBenchParam.from_dict({
-        'bench_idx': 8, 'legacy_extra': 'x'})
-    assert p.bench_idx == 8   # 未知键不影响缺省
+        'slot': 9, 'legacy_extra': 'x'})
+    assert p.slot == 9   # 未知键不影响缺省
     assert p.income is None
 
 
 def test_sell_bench_action_key_rules() -> None:
-    """卖备战席幂等键:bench_idx 不同产不同键;route_tag 不入键
+    """卖备战席幂等键:slot 不同产不同键;route_tag 不入键
     (metadata 既有;reason 入键 = 现状实态,失配归词表域批量契约批,
     零变化不锁测)。"""
-    base = {'bench_idx': 2}
-    k2 = action_key(CwActionSellBenchParam(**base))
-    k5 = action_key(CwActionSellBenchParam(bench_idx=5))
-    assert k2 != k5
+    base = {'slot': 3}
+    k3 = action_key(CwActionSellBenchParam(**base))
+    k6 = action_key(CwActionSellBenchParam(slot=6))
+    assert k3 != k6
     k_tag = action_key(CwActionSellBenchParam(route_tag='x', **base))
-    assert k_tag == k2
+    assert k_tag == k3
 
 
 # ===== 开简易武装箱(slot 必填 None 废除形态;from_dict 经共享 action_param_from_dict)=====

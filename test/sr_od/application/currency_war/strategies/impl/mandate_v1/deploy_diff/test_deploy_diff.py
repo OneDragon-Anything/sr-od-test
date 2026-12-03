@@ -51,11 +51,13 @@ def _seed_gs(back_layout: int | None) -> GameState:
 
 
 def test_back_slot_count_filled_from_back_layout() -> None:
-    """back_layout=8 → 产出动作载荷 back_slot_count == 8(生成期快照)。"""
+    """back_layout=8 → 产出动作载荷 back_slot_count == 8(生成期快照),
+    且 bench src_slot 为 1 基。"""
     actions = deploy_diff_actions(_seed_gs(8), {'银狼': ('front', 2, None)})
     assert len(actions) == 1
     a = actions[0]
-    assert a.src_domain == 'bench' and a.dst_domain == 'front'
+    assert a.src_domain == 'bench' and a.src_slot == 1
+    assert a.dst_domain == 'front' and a.dst_slot == 1
     assert a.reason == 'deploy_diff_place'
     assert a.back_slot_count == 8
 
@@ -71,7 +73,7 @@ def test_back_slot_count_default_six_when_unobserved() -> None:
 
 def _seed_swap_gs(back_layout: int | None) -> GameState:
     """测试种子:板 front 首槽银狼 1 星(target 2 星)+ bench 银狼 2 星
-    → 换星直卖分支产 SellDeployed(deployed_idx=0,front 排内 1 基);
+    → 换星直卖分支产 SellDeployed(row='front', slot=1);
     back_layout None = 字段不写 = 未观察。"""
     gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
     slots = [BenchSlot(kind='unit',
@@ -98,7 +100,7 @@ def test_sell_deployed_back_slot_count_filled_from_back_layout() -> None:
                                   {'银狼': ('front', 2, None)})
     assert isinstance(actions[0], CwActionSellDeployedParam)
     a = actions[0]
-    assert a.deployed_idx == 0 and a.reason == 'deploy_star_swap'
+    assert a.row == 'front' and a.slot == 1 and a.reason == 'deploy_star_swap'
     assert a.back_slot_count == 8
 
 
@@ -109,3 +111,52 @@ def test_sell_deployed_back_slot_count_default_six_when_unobserved() -> None:
                                   {'银狼': ('front', 2, None)})
     assert isinstance(actions[0], CwActionSellDeployedParam)
     assert actions[0].back_slot_count == 6
+
+
+def test_disembark_extra_emits_1based_bench_dst_slot() -> None:
+    """多余者下场(_disembark_extra):bench 首槽占用、第 2 槽空 → 产出
+    MoveUnit(dst_domain='bench', dst_slot=2) 1 基槽号。"""
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    slots = [BenchSlot(kind='unit',
+                       unit=Unit(char_id='刃', star=1, equips=[]))]
+    slots += [BenchSlot(kind='empty')] * 8
+    gs.observe(gs.bench, BenchView(slots=slots,
+                                   capacity=BENCH_CAPACITY_DEFAULT),
+               sig=_OBS)
+    gs.observe(gs.deployed,
+               DeployedView(front_slots=[Unit(char_id='银狼', star=1,
+                                              equips=[]),
+                                         Unit(char_id='卡芙卡', star=1,
+                                              equips=[]),
+                                         None, None],
+                            back_slots=[None] * 6),
+               sig=_OBS)
+    actions = deploy_diff_actions(gs, {'银狼': ('front', 1, None)})
+    assert len(actions) == 1
+    a = actions[0]
+    assert a.src_domain == 'front' and a.src_slot == 2
+    assert a.dst_domain == 'bench' and a.dst_slot == 2
+    assert a.reason == 'deploy_diff_disembark'
+
+
+def test_sell_deployed_back_row_emits_row_and_1based_slot() -> None:
+    """后排换星直卖:后排第 2 槽 1 星银狼 + bench 2 星银狼 → 产出
+    SellDeployed(row='back', slot=2) 排内 1 基槽号。"""
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    slots = [BenchSlot(kind='unit',
+                       unit=Unit(char_id='银狼', star=2, equips=[]))]
+    slots += [BenchSlot(kind='empty')] * 8
+    gs.observe(gs.bench, BenchView(slots=slots,
+                                   capacity=BENCH_CAPACITY_DEFAULT),
+               sig=_OBS)
+    gs.observe(gs.deployed,
+               DeployedView(front_slots=[None] * 4,
+                            back_slots=[None,
+                                        Unit(char_id='银狼', star=1,
+                                             equips=[]),
+                                        None, None, None, None]),
+               sig=_OBS)
+    actions = deploy_diff_actions(gs, {'银狼': ('back', 2, None)})
+    assert isinstance(actions[0], CwActionSellDeployedParam)
+    assert actions[0].row == 'back' and actions[0].slot == 2
+    assert actions[0].reason == 'deploy_star_swap'
