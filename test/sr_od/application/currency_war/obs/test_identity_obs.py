@@ -36,6 +36,7 @@ import pytest
 
 from one_dragon.base.geometry.rectangle import Rect
 from sr_od.application.currency_war.kernel import cw_obs_core as core_mod
+from sr_od.application.currency_war.kernel.cw_game_state import Unit
 from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
 from sr_od.application.currency_war.obs.cw_identity_obs import find_ore_sights
 
@@ -446,7 +447,7 @@ def test_box_typing_regression_with_fourth_template() -> None:
 
 #: 饮月召唤的腾荒占后排一格、不进团队规模数字(位面 3-6、等级 9、10/10 的实机局):
 #: 公式 6 + (10 − 9) 算出 7 格,实际 8 格;7 格档坐标每格偏半张卡,帕姆王被读成杨叔。
-#: 真值由用户 2026-12-04 确认(帕姆王在第 6 格、改件图标在头像左上角),其余逐格看图核对。
+#: 真值由负责人实机确认(帕姆王在第 6 格、改件图标在头像左上角),其余逐格看图核对。
 #: 第 3 格画面上是开拓者的欢愉形态;读数给规范名「开拓者」(形态名由识别链归一,
 #: 见 cw_chars 的「开拓者」条与 resolve_char_name)。
 _TENGKUANG_FRAME = '后排8槽-饮月腾荒'
@@ -484,13 +485,16 @@ def test_read_deployed_rows_passes_front_summon_extra_to_layout(
 
     frame = test_context.load_screen('货币战争-备战', _TENGKUANG_FRAME)
     layouts: list[dict] = []
+    resolved: list[dict] = []
     after_layouts: list = []
 
     def fake_resolve(_ctx, _screen, **kwargs):
         layouts.append(kwargs)
-        # 公式该给 8 格(7 + 前排饮月的 1);照 7 格档给会让后排每格偏半张卡——正是修之前的错。
-        return {'n': 7 + kwargs['extra_slots'], 'prefix': f"后排{7 + kwargs['extra_slots']}槽",
-                'n_raw': 7 + kwargs['extra_slots'], 'unknown': False, 'frozen': False}
+        # 公式给 8 格(7 + 前排饮月的 1);照 7 格档给会让后排每格偏半张卡。
+        layout = {'n': 7 + kwargs['extra_slots'], 'prefix': f"后排{7 + kwargs['extra_slots']}槽",
+                  'n_raw': 7 + kwargs['extra_slots'], 'unknown': False, 'frozen': False}
+        resolved.append(layout)
+        return layout
 
     monkeypatch.setattr(back_layout, 'resolve_back_slots', fake_resolve)
     monkeypatch.setattr(identity_mod, 'after_deployed_row_read',
@@ -501,7 +505,49 @@ def test_read_deployed_rows_passes_front_summon_extra_to_layout(
     assert {s: u.char_id for s, u in back} == _TENGKUANG_BACK
     assert len(layouts) == 1, '一帧只算一次后排格数'
     assert layouts[0]['extra_slots'] == 1, '前排有丹恒·饮月 → 后排多算一格'
-    assert after_layouts and after_layouts[0] is not None and after_layouts[0]['n'] == 8,         '认完以后的处理用的是算出来的那一份'
+    assert len(resolved) == 1 and resolved[0]['n'] == 8, '公式给 8 格档'
+    assert after_layouts == resolved and after_layouts[0] is resolved[0], \
+        '认完以后的处理拿的是算出来的那一个对象'
+
+
+@_char_tpl_skip
+def test_read_deployed_rows_tiered_follows_the_same_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """带会话的那个读法和新顺序一致:会话原样传给认前排、认后排;算后排格数恰好一次、收到前排命中
+    算出的加项;认完以后的处理拿的是同一个选档结果对象。几个步骤全打桩,只锁接线。"""
+    from sr_od.application.currency_war.obs import cw_back_layout as back_layout
+    from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
+
+    session, ctx = object(), object()
+    front = [(3, Unit('丹恒·饮月', star=2))]
+    back, back_slots = [(7, Unit('佩佩', star=1))], [(7, object())]
+    layout = {'n': 8, 'prefix': '后排8槽', 'unknown': False}
+    calls: list[tuple] = []
+    after: list[tuple] = []
+
+    def step(name: str, ret):
+        def fn(*args, **kwargs):
+            calls.append((name, args, kwargs))
+            return ret
+        return fn
+
+    monkeypatch.setattr(identity_mod, 'identify_front_row', step('front', front))
+    monkeypatch.setattr(identity_mod, 'identify_back_row', step('back', (back, back_slots)))
+    monkeypatch.setattr(identity_mod, 'after_deployed_row_read',
+                        lambda *args, **_k: after.append(args))
+    monkeypatch.setattr(back_layout, 'front_summon_extra', lambda hits: 1 if hits else 0)
+    monkeypatch.setattr(back_layout, 'resolve_back_slots',
+                        lambda *_a, **_k: calls.append(('resolve', (), dict(_k))) or layout)
+
+    out = identity_mod.read_deployed_rows_tiered(session, ctx, object(), {})
+
+    assert out == (front, back)
+    names = [c[0] for c in calls]
+    assert names == ['front', 'resolve', 'back'], '先认前排、再算后排格数、再认后排,各一次'
+    assert calls[0][2] == {'session': session}, '会话原样传给认前排'
+    assert calls[1][2]['extra_slots'] == 1, '加项由前排命中算出'
+    assert calls[2][1][3] is layout and calls[2][2] == {'session': session}, '认后排用算出来的那份、会话原样传'
+    assert len(after) == 1 and after[0][3] is layout, '认完以后的处理拿的是同一个选档结果对象'
+    assert after[0][4] is back and after[0][5] is back_slots
 
 
 # ===== 星徽秘典占槽回归(find_tomes;选中态光效压分疑虑的实证锁)=====

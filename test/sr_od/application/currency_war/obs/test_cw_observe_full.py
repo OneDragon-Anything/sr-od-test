@@ -24,7 +24,7 @@ import dataclasses
 import threading
 import time
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
@@ -252,6 +252,108 @@ def _worn_rows(_ctx, _frame, _grays, prefix: str, _count, *, deferred_logs: list
     """穿戴装备读法的桩：前排 1 号位一件，日志里攒一条记录。"""
     deferred_logs.append(EquippedLog(crop=None, shot_name=f'{prefix}-1', fields={}))
     return {1: ['随便骰子']}
+
+
+def _stub_prep_read(monkeypatch: pytest.MonkeyPatch, *, portraits, extra: int = 0) -> _Stubs:
+    """给「认一遍」打全套桩（认角色、算后排格数、认穿戴装备都记名）。
+
+    :param portraits: 头像模板那一步的返回——``None`` = 头像模板没加载。
+    :param extra: 「前排召唤物占格」那一步的返回值。
+    """
+    rec = _Recorder()
+    worn_prefixes: list = []
+    front_hits = [(3, Unit('丹恒·饮月', star=2))]
+    layout = dict(_LAYOUT)
+    back_slots = [(7, object())]
+
+    def worn(_ctx, _frame, _grays, prefix, _count, **_k):
+        worn_prefixes.append(prefix)
+        return {1: ['随便骰子']}
+
+    monkeypatch.setattr(mod, 'start_gold_probe', rec.stub('probe', object()))
+    monkeypatch.setattr(mod, 'read_phase_round', rec.stub('phase', (1, 1)))
+    monkeypatch.setattr(mod, 'read_level', rec.stub('level', 3))
+    monkeypatch.setattr(mod, 'resolve_back_slots', rec.stub('resolve', layout))
+    monkeypatch.setattr(mod, 'read_game_state', rec.stub('game_state', _receipt()))
+    monkeypatch.setattr(mod, 'ensure_portrait_templates', rec.stub('portraits', portraits))
+    monkeypatch.setattr(mod, 'ensure_equip_tm_templates', rec.stub('equip_grays', {'g': object()}))
+    monkeypatch.setattr(mod, 'ensure_equip_sift_templates', rec.stub('equip_sift', {'s': object()}))
+    monkeypatch.setattr(mod, 'identify_bench_row', rec.stub('bench_row', []))
+    monkeypatch.setattr(mod, 'identify_front_row', rec.stub('front_row', front_hits))
+    monkeypatch.setattr(mod, 'front_summon_extra', rec.stub('front_extra', extra))
+    monkeypatch.setattr(mod, 'identify_back_row', rec.stub('back_row', ([(7, Unit('佩佩', star=1))], back_slots)))
+    monkeypatch.setattr(mod, 'read_row_equipped', worn)
+    monkeypatch.setattr(mod, 'read_ore_sights', rec.stub('ores', []))
+    monkeypatch.setattr(mod, '_row_occupied', rec.stub('occupied', frozenset()))
+    monkeypatch.setattr(mod, 'read_armory_boxes', rec.stub('boxes', []))
+    monkeypatch.setattr(mod, 'write_equipped_logs', lambda _logs: None)
+    monkeypatch.setattr(mod, 'after_bench_row_read', lambda *_a, **_k: BenchView())
+    monkeypatch.setattr(mod, 'after_deployed_row_read', rec.stub('after_deployed'))
+    monkeypatch.setattr(mod, 'is_merge_effect_window', lambda _s: False)
+    monkeypatch.setattr(mod, 'read_front_aura_slot', lambda *_a: None)
+    monkeypatch.setattr(mod, '_read_synthesis_overlay', lambda *_a: (None, None))
+    monkeypatch.setattr(mod, '_read_overflow_card', lambda *_a: '')
+    monkeypatch.setattr(mod, 'read_node_sequence', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_owned_equips_cells', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_rail_shop', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_moon_game', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_elation_banner', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_chimera_banner_cv', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_chimera_energy_text', lambda *_a: None)
+    return _Stubs(rec=rec, worn_prefixes=worn_prefixes, front_hits=front_hits, layout=layout,
+                  back_slots=back_slots)
+
+
+class _Stubs(NamedTuple):
+    """全套桩交出来的东西：调用记录、穿戴装备读到的前缀、几个桩的返回值（供断言「拿到的是同一份」）。"""
+    rec: _Recorder
+    worn_prefixes: list
+    front_hits: list
+    layout: dict
+    back_slots: list
+
+
+def test_read_prep_frame_without_portraits_still_resolves_layout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """头像模板没加载：角色一个都不认（前排命中空表、召唤物占格按 0 算），但后排格数照常算——
+    后排穿戴装备照常按算出来的档读、交给写状态的格数也有值。算后排格数只读团队规模上限和等级，
+    不依赖头像模板；跟着头像模板一起跳过的话，后排穿戴装备会整个丢、状态里的后排格数也不更新。"""
+    s = _stub_prep_read(monkeypatch, portraits=None, extra=0)
+
+    reading = mod.read_prep_frame(SimpleNamespace(), object(), session=None, find_area=lambda *_a: False,
+                                  light=mod.PrepFrameLight(), parallel=False)
+
+    names = [c[0] for c in s.rec.calls]
+    assert 'front_row' not in names and 'back_row' not in names, '没有头像模板就不认角色'
+    assert s.rec.calls[names.index('front_extra')][1][0] == [], '头像模板没加载 → 前排命中空表'
+    assert next(c for c in s.rec.calls if c[0] == 'resolve')[2]['extra_slots'] == 0, '公式不加项'
+    assert reading.front_hits == [] and reading.back_hits == []
+    assert reading.back_layout_slots == s.layout['n'], '后排格数照样算出来、交给写状态'
+    assert sorted(s.worn_prefixes) == sorted(['前排', s.layout['prefix']]), '后排穿戴装备照常按算出来的档读'
+
+
+@pytest.mark.parametrize('parallel', [False, True], ids=['顺着做', '并行'])
+def test_new_order_holds_under_both_read_modes(monkeypatch: pytest.MonkeyPatch, parallel: bool) -> None:
+    """新编排的先后与「一帧只算一次、三处同源」在顺着做和并行两种跑法下都成立。"""
+    s = _stub_prep_read(monkeypatch, portraits={'t': object()}, extra=1)
+    ctx = SimpleNamespace(template_loader=SimpleNamespace(get_template=lambda *_a, **_k: object()))
+
+    reading = mod.read_prep_frame(ctx, object(), session=None, find_area=lambda *_a: False,
+                                  light=mod.PrepFrameLight(), parallel=parallel)
+
+    rec = s.rec
+    names = [c[0] for c in rec.calls]
+    assert names.count('front_row') == 1 and names.count('resolve') == 1 and names.count('back_row') == 1
+    front_i, resolve_i, back_i = names.index('front_row'), names.index('resolve'), names.index('back_row')
+    assert front_i < resolve_i < back_i, '先认前排、再算后排格数、再认后排'
+    assert rec.calls[names.index('front_extra')][1][0] is s.front_hits, '加项由刚认出的前排命中算出'
+    assert rec.calls[resolve_i][2]['extra_slots'] == 1
+    assert reading.front_hits == s.front_hits
+    # 三处同源:认后排、认完以后的处理拿的是同一份选档结果;后排穿戴装备和交给写状态的格数取自它。
+    assert rec.calls[back_i][1][3] is s.layout and rec.calls[back_i][2] == {'session': None}
+    after = next(c for c in rec.calls if c[0] == 'after_deployed')
+    assert after[1][3] is s.layout and after[1][5] is s.back_slots
+    assert sorted(s.worn_prefixes) == sorted(['前排', s.layout['prefix']])  # 顺序随跑法变,不锁
+    assert reading.back_layout_slots == s.layout['n']
 
 
 def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
