@@ -102,19 +102,20 @@ def test_high_hit_zero_false_positive_on_15_spheres() -> None:
     """存证帧 15 球 GT:≥14 命中(盲区披露 1 颗)且零假阳性(输出全部落 GT 容差内)。"""
     gt = [
         ('blue', 1346, 351, 30), ('blue', 1359, 259, 31), ('blue', 1400, 301, 31),
-        ('blue', 1402, 407, 34), ('blue', 1418, 374, 19), ('blue', 1431, 257, 32),
-        ('blue', 1466, 396, 34), ('blue', 1496, 308, 18), ('blue', 1509, 252, 28),
+        ('blue', 1402, 407, 34), ('gray', 1418, 374, 19), ('blue', 1431, 257, 32),
+        ('blue', 1466, 396, 34), ('gray', 1496, 308, 18), ('blue', 1509, 252, 28),
         ('blue', 1513, 343, 34), ('blue', 1572, 403, 34), ('blue', 1578, 312, 34),
         ('gray', 1293, 265, 18), ('gray', 1317, 295, 19), ('gray', 1438, 341, 17),
     ]
     out = _run_find('reward_spheres_15')
     tol = 4
     hits = 0
-    for _color, pt, _r in out:
+    for color, pt, _r in out:
         near = [g for g in gt
                 if abs(pt.x - g[1]) <= g[3] // 2 + tol
                 and abs(pt.y - g[2]) <= g[3] // 2 + tol]
         assert near, f'假阳性:输出 ({pt.x},{pt.y}) 不落任何 GT 球容差内'
+        assert color == near[0][0], f'颜色误判:({pt.x},{pt.y}) 应为 {near[0][0]},实得 {color}'
         hits += 1
     assert hits >= 14, f'命中不足(已知盲区球 1 颗之外不得再漏): {hits}/15'
 
