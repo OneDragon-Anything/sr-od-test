@@ -138,6 +138,23 @@ def test_invite_overlay_zero_detection() -> None:
     assert _run_find('reward_panel_invite_overlay') == []
 
 
+def test_failed_ore_template_load_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    """模板加载中途抛异常时不置「已加载」:下一次调用重新加载。
+
+    一次性缓存的「已加载」若在加载之前置位,一次失败就会让缓存永远停在空表:
+    之后整个进程读晶矿恒为「没有」,拾晶矿那一步会报「场上无晶矿」假成功。"""
+    def _boom(*_args: object) -> None:
+        raise RuntimeError('模板读取失败')
+    monkeypatch.setattr(identity_mod, '_ore_tmpl_cache', None)
+    monkeypatch.setattr(identity_mod, '_ore_tmpl_loaded', False)
+    with pytest.raises(RuntimeError):
+        identity_mod._get_ore_tmpls(types.SimpleNamespace(get_template=_boom))
+    assert identity_mod._ore_tmpl_loaded is False
+    # 换成「每个模板都缺失」的读取器:不抛,走完加载并置「已加载」,结果是空表
+    assert identity_mod._get_ore_tmpls(types.SimpleNamespace(get_template=lambda *_a: None)) == []
+    assert identity_mod._ore_tmpl_loaded is True
+
+
 # ===== 身份识别回归(开拓者个性化卡「Momojie」入席读数;文件镜像
 # src cw_identity_obs.resolve_char_name) =====
 
