@@ -22,7 +22,7 @@ def test_is_battle_fail(test_context, test_image_dir: Path) -> None:
 
 
 def test_battle_reward_exit_btn_area_matches_full_ocr(test_context) -> None:
-    """战斗胜利结算「退出关卡按钮」pc_rect 须罩住全图 OCR 检测框(ADR-0215 重叠契约)。
+    """战斗胜利结算「退出关卡按钮」pc_rect 须罩住全图 OCR 检测框(重叠契约)。
 
     背景:crop_first 默认翻转 False 后,文本 area 的 pc_rect 必须容纳全图 OCR
     检测框 ≥70%(以检测框为基准),否则 OCR 读到但被区域过滤静默失配
@@ -35,4 +35,4 @@ def test_battle_reward_exit_btn_area_matches_full_ocr(test_context) -> None:
     area = test_context.screen_loader.get_area('战斗画面', '退出关卡按钮')
     assert area is not None and area.is_text_area
     assert find_area_in_screen(test_context, screen, area) == FindAreaResultEnum.TRUE, \
-        '退出关卡按钮 未命中:pc_rect 与全图 OCR 检测框重叠率不足(ADR-0215 契约回归)'
+        '退出关卡按钮 未命中:pc_rect 与全图 OCR 检测框重叠率不足(重叠契约回归)'

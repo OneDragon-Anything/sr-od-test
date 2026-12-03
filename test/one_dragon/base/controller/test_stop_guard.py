@@ -1,21 +1,21 @@
-"""停机刹车语义锁(ADR-0396;ADR-0406 手动端点豁免语义修订):停机信号后零游戏输入。
+"""停机刹车语义锁(含手动端点豁免语义修订):停机信号后零游戏输入。
 
 锁的是**语义**不锁实现:
 - 标志位语义:运行中被 stop_running 打断 → is_stop_interrupted=True;idle 杂散
   stop / 自然完成收尾(finish_running)不置标志位;start_running 清标志位。
-  **无显式消费入口**(ADR-0406 移除 consume_stop_interrupted——手动端点
+  **无显式消费入口**(consume_stop_interrupted 已随手动端点豁免移除——手动端点
   不再摘全局标志位)。
 - 守卫语义:controller 公开输入入口(click/drag/btn/scroll/input/mouse_move)
   在标志位置位后抛 StopRunInterrupted,动作零落地。
-- 手动豁免语义(ADR-0406):显式外部接管走 ``stop_guard_exemption`` 本地
+- 手动豁免语义:显式外部接管走 ``stop_guard_exemption`` 本地
   豁免——动作放行但标志位不清位、豁免按线程隔离(run 线程视角守卫永远生效)。
 - 穿透语义:守卫异常不被中间 op 层吞成普通失败——嵌套 op 链(外环→子 op→
-  点击)停机后首个被拦输入即整链中止,外环不再继续下一节点(ADR-0388 实证
-  的 director「已停止后又出战」形态由本层结构性消除)。
+  点击)停机后首个被拦输入即整链中止,外环不再继续下一节点(曾实测到的 director
+  「已停止后又出战」形态由本层结构性消除)。
 
-run 26 实证背景:.log/mcp_server.log 08-26 12:56:12「已停止[gui:hotkey]」后
+实证背景(停机后仍出战):.log/mcp_server.log 08-26 12:56:12「已停止[gui:hotkey]」后
 12:56:16 director 仍点「出战成功」——stop 只设标志位,轮内执行链不查。
-ADR-0406 实证背景(A1b):stop_run 返回≠run 线程结束,MCP 手动端点在
+手动端点豁免的实证背景:stop_run 返回≠run 线程结束,MCP 手动端点在
 run 收尾期清全局标志位 → unwind 中的多动作节点失去守卫成幽灵输入。
 """
 import contextlib
@@ -171,12 +171,12 @@ def test_pc_controller_real_entries_guarded():
         c.mouse_move(Point(1, 1))
 
 
-# ============ ②b 手动豁免语义(ADR-0406:手动端点不清标志位,本地豁免) ============
+# ============ ②b 手动豁免语义(手动端点不清标志位,本地豁免) ============
 
 
 def test_exemption_passes_but_keeps_latch_armed():
     """本地豁免:标志位置位下豁免内动作放行,且标志位不清位——豁免退出后同线程
-    (模拟 run 线程视角)的后续输入仍被拦(ADR-0406 核心:收尾期守卫仍活)。"""
+    (模拟 run 线程视角)的后续输入仍被拦(手动豁免的核心:收尾期守卫仍活)。"""
     c = _RecordingController()
     rc = _make_run_context()
     rc.start_running()
@@ -417,7 +417,7 @@ def _restore_session_run_state(test_context) -> None:
     """还原 session 级 run_context 状态(纪律①:test_context 共享)。
 
     本文件两处测试会在 session run_context 上留下 last_run_result(非 None)
-    与停机标志位——前者会被 ADR-0388 的 CW 刹车判据(last_run_result is not None)
+    与停机标志位——前者会被 CW 的刹车判据(last_run_result is not None)
     当成「运行中被停」误拦后续测试文件的 executor 路径(全量实测污染)。
     """
     rc = test_context.run_context
@@ -491,7 +491,7 @@ def test_run_application_collects_guard_stop_as_stopped(test_context, monkeypatc
     assert rc.last_application_result.status.startswith('已停止')
     assert 'gui:hotkey' in rc.last_application_result.status
     # 顶层收尾后复位 session 态(不污染后续测试文件;标志位复位由
-    # _restore_session_run_state 直改,ADR-0406 后无消费入口)
+    # _restore_session_run_state 直改,无消费入口可用)
     from test.harness.fixture_controller import reset_running_state
     for op in factory.created:
         reset_running_state(test_context, op)

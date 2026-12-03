@@ -3,7 +3,7 @@
 
 出处 = skills/sr-od-dev-currency-war/scripts/cw_batch_stats.py ``game_metrics``
 ④ 分支(模块 docstring「P1 配方对代理键」节,口径单一源);语义依据 =
-ADR-0357(P1 配方锁局 locked_comp 恒空)+ kernel/cw_intention.p1_pair
+P1 配方锁局 locked_comp 恒空(引擎既有语义)+ kernel/cw_intention.p1_pair
 字段契约(配方锁活跃 ⟺ p1_pair 非空,P2+ 恒空)。凑齐判定口径单一源 =
 kernel/cw_launch_admission.readiness_form_ok_from_snapshot(轮末快照
 现算,镜像回退;动机 = 2026-09-15 批 4/300 镜像时点低估实证)。
@@ -11,7 +11,7 @@ kernel/cw_launch_admission.readiness_form_ok_from_snapshot(轮末快照
 锁的语义(现状):skill 脚本对真实对局档案的 p1_pair 代理——P1 配方
 锁局的档案行 locked_comp 结构性为空,④ 靠同行 p1_pair 非空识别「配方
 锁活跃」,以同行 form_ok 判定完成并标 proxy(观测面专用;引擎
-ADR-0357 语义零改)。锁四件事:
+配方锁语义零改)。锁四件事:
 1. 配方锁活跃帧:④ = form_ok 判定(1/0)且 comp_proxy=True;
 2. 未锁线帧(p1_pair 空)与锁线帧(locked_comp 非空)既有口径零漂移,
    proxy 恒 False;
@@ -67,7 +67,7 @@ class TestCompDoneP1Proxy:
         ④ = 同行 form_ok,标 proxy;
         [零漂移] 未锁线(p1_pair 空):用户规格逐字 = 0,非代理(空窗
         ≠ 锁定);锁线帧(locked_comp 非空):既有 form_ok 分支,代理
-        不辖(ADR-0357 语义零改的观测面半边:①资格锁/P2+ 判定不换道);
+        不辖(配方锁语义零改的观测面半边:①资格锁/P2+ 判定不换道);
         [档案行] 结构性 None = 无数据;代理不可达(不把无数据虚构读成
         行为),不入分母。"""
         # [代理活跃]
