@@ -3,10 +3,10 @@ src cw_screen_machinist_module_observer.py)。
 
 锁的设计约定:
 - 底层函数认一遍后上报:写后 ``gs.machinist_module_opts[i].xy`` 与给 agent 的
-  ``candidates[i]`` 的 cx/cy 同值(两面同集);``selected_idx`` 一致;
-- 历史图(离线帧)只读不写;候选空不写 opts/selected_idx 但 ready 照写;
+  ``candidates[i]`` 的 cx/cy 同值(两面同集);``selected_slot`` 一致(1 基);
+- 历史图(离线帧)只读不写;候选空不写 opts/selected_slot 但 ready 照写;
 - 离屏后三字段皆 None(路由点陈旧清点按 _PAYLOAD_DOMAINS 走一遍);
-- 给 agent 的结果键集 = candidates / ready / selected_idx / detail_count /
+- 给 agent 的结果键集 = candidates / ready / selected_slot / detail_count /
   border_orphan。
 
 真帧上的文字识别每张图只跑一次(模块级缓存)。
@@ -60,13 +60,13 @@ def _observe(test_context: SrTestContext, gs: GameState,
 def test_report_writes_and_two_sides_agree(test_context: SrTestContext,
                                            monkeypatch: pytest.MonkeyPatch) -> None:
     """已选帧上报后:三字段写入;状态容器候选坐标与给 agent 的 candidates 同值
-    (两面同集);selected_idx 与 extras 一致。"""
+    (两面同集);selected_slot(1 基)与 extras 一致。"""
     gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
     _ctx_with_gs(test_context, gs, monkeypatch)
     obs = _observe(test_context, gs, '四卡-卡1已选')
     opts = gs.machinist_module_opts.value
     assert [o.name for o in opts] == ['精英杀手', '导弹模组', '响指模组', '战备升级']
-    assert gs.machinist_module_selected_idx.value == 0
+    assert gs.machinist_module_selected_slot.value == 1
     assert gs.machinist_module_ready.value is True
     extras = mod.MachinistModuleObserver().extras_of(obs)
     assert set(extras) == {'candidates', 'ready', 'selected_slot', 'detail_count',
@@ -95,13 +95,13 @@ def test_history_frame_reads_but_never_writes(test_context: SrTestContext,
     assert len(obs.reading.candidates) == 4
     assert obs.reading.ready is False
     assert gs.machinist_module_opts.value is None
-    assert gs.machinist_module_selected_idx.value is None
+    assert gs.machinist_module_selected_slot.value is None
     assert gs.machinist_module_ready.value is None
 
 
 def test_empty_candidates_skip_opts_but_write_ready(test_context: SrTestContext,
                                                     monkeypatch: pytest.MonkeyPatch) -> None:
-    """候选空不写 opts/selected_idx(ready 照写);离屏后三字段皆 None。"""
+    """候选空不写 opts/selected_slot(ready 照写);离屏后三字段皆 None。"""
     gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
     _ctx_with_gs(test_context, gs, monkeypatch)
     empty = MachinistModuleFrameReading(candidates=[], ready=True, detail_count=4)
@@ -112,7 +112,7 @@ def test_empty_candidates_skip_opts_but_write_ready(test_context: SrTestContext,
         test_context.load_screen(MACHINIST_MODULE_SCREEN, '三卡-商店展开'),
         session=test_context.cw_match.session)
     assert gs.machinist_module_opts.value is None, '候选空不应写 opts'
-    assert gs.machinist_module_selected_idx.value is None, '候选空不应写 selected_idx'
+    assert gs.machinist_module_selected_slot.value is None, '候选空不应写 selected_slot'
     assert gs.machinist_module_ready.value is True, 'ready 与候选是否读到无关,照写'
     assert mod.MachinistModuleObserver().unwritten_reason(obs) == \
         mod.CANDIDATES_UNREAD_REASON
@@ -120,6 +120,6 @@ def test_empty_candidates_skip_opts_but_write_ready(test_context: SrTestContext,
     loop = CwLoop.__new__(CwLoop)
     loop.ctx = test_context
     loop._route_clear_stale_payloads('货币战争-备战')
-    for name in ('machinist_module_opts', 'machinist_module_selected_idx',
+    for name in ('machinist_module_opts', 'machinist_module_selected_slot',
                  'machinist_module_ready'):
         assert getattr(gs, name).value is None, f'{name} 离屏后应为 None'

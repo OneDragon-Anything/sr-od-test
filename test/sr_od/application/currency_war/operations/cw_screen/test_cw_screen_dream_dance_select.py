@@ -3,10 +3,10 @@ cw_set_dance_partners_action.py)。
 
 锁的设计约定:
 - 画面 op 两节点:观察(入口画面判定 + 认一遍上报 + 三守卫)→ 决策动作(零参决策 →
-  SetDancePartners 终结);决策动作断言:ready ∧ idxs 非空 / (not ready) ∧
-  len(idxs)+selected != 2 → AssertionError;
-- 动作 op:点击序列 = 逐个 idxs 的 ``dream_dance_opts[idx].xy``(段间固定等待)→
-  「按钮-确认选择」;idxs 空 = 只确认;含已选下标 / 越界 / 缺 xy / 非升序 →
+  SetDancePartners 终结);决策动作断言:ready ∧ slots 非空 / (not ready) ∧
+  len(slots)+selected != 2 → AssertionError;
+- 动作 op:点击序列 = 逐个 slots 的 ``dream_dance_opts[s - 1].xy``(段间固定等待)→
+  「按钮-确认选择」;slots 空 = 只确认;含已选槽位 / 越界 / 缺 xy / 非升序 →
   AssertionError 零点击;round data 携纯画面转移声明(trigger='',next_screen = 备战);
 - 矛盾帧 / 候选不足帧 / 非本画面入口 → 具名 round_fail 零点击。
 
@@ -99,10 +99,10 @@ def _run_op(test_context: SrTestContext, op: CwScreenDreamInterweaveSelect):
 
 def test_pick_two_then_confirm(test_context: SrTestContext,
                                monkeypatch: pytest.MonkeyPatch) -> None:
-    """未选帧 + idxs 两个:点卡 1 → 点卡 2 → 点确认;声明为纯画面转移。"""
+    """未选帧 + slots 两个(1、2 号槽):点卡 1 → 点卡 2 → 点确认;声明为纯画面转移。"""
     controller, _gs, fed, op = _attach(
         test_context, monkeypatch, 'initial',
-        CwActionSetDancePartnersParam(idxs=(0, 1), reason='t'))
+        CwActionSetDancePartnersParam(slots=(1, 2), reason='t'))
     _run_op(test_context, op)
     assert controller.events[:4] == [
         ('mouse_move', (927, 357)), ('click', (927, 357)),
@@ -113,10 +113,10 @@ def test_pick_two_then_confirm(test_context: SrTestContext,
 
 def test_pick_one_fill_then_confirm(test_context: SrTestContext,
                                     monkeypatch: pytest.MonkeyPatch) -> None:
-    """已选 1 帧 + idxs 一个:点未选的卡 → 确认。"""
+    """已选 1 帧 + slots 一个(2 号槽):点未选的卡 → 确认。"""
     controller, _gs, _fed, op = _attach(
         test_context, monkeypatch, 'selected1',
-        CwActionSetDancePartnersParam(idxs=(1,), reason='t'))
+        CwActionSetDancePartnersParam(slots=(2,), reason='t'))
     _run_op(test_context, op)
     assert controller.events[:2] == [('mouse_move', (1164, 357)),
                                      ('click', (1164, 357))], controller.events
@@ -125,10 +125,10 @@ def test_pick_one_fill_then_confirm(test_context: SrTestContext,
 
 def test_selected_full_confirm_only(test_context: SrTestContext,
                                     monkeypatch: pytest.MonkeyPatch) -> None:
-    """已选满帧 + idxs 空:只点确认,零卡点击。"""
+    """已选满帧 + slots 空:只点确认,零卡点击。"""
     controller, _gs, fed, op = _attach(
         test_context, monkeypatch, 'selected2',
-        CwActionSetDancePartnersParam(idxs=(), reason='t'))
+        CwActionSetDancePartnersParam(slots=(), reason='t'))
     _run_op(test_context, op)
     assert ('mouse_move', (927, 357)) not in controller.events, controller.events
     assert ('mouse_move', (1164, 357)) not in controller.events, controller.events
@@ -141,7 +141,7 @@ def test_ready_with_clicks_asserts(test_context: SrTestContext,
     """已选满帧但策略发卡点击 → 决策动作断言 AssertionError,零卡点击。"""
     controller, _gs, _fed, op = _attach(
         test_context, monkeypatch, 'selected2',
-        CwActionSetDancePartnersParam(idxs=(0,), reason='t'))
+        CwActionSetDancePartnersParam(slots=(1,), reason='t'))
     result = _run_op(test_context, op)
     assert result is not None and not result.success, result
     assert controller.recorded_clicks == [], controller.recorded_clicks
@@ -152,7 +152,7 @@ def test_underfill_asserts(test_context: SrTestContext,
     """未选满帧但策略只补 0 个(总选数 <2)→ 决策动作断言 AssertionError。"""
     controller, _gs, _fed, op = _attach(
         test_context, monkeypatch, 'initial',
-        CwActionSetDancePartnersParam(idxs=(), reason='t'))
+        CwActionSetDancePartnersParam(slots=(), reason='t'))
     result = _run_op(test_context, op)
     assert result is not None and not result.success, result
     assert controller.recorded_clicks == [], controller.recorded_clicks
@@ -164,7 +164,7 @@ def test_contradiction_frame_named_fail(test_context: SrTestContext,
     called: list[int] = []
     controller, _gs, _fed, op = _attach(
         test_context, monkeypatch, 'initial',
-        lambda: called.append(1) or CwActionSetDancePartnersParam(idxs=(0, 1)))
+        lambda: called.append(1) or CwActionSetDancePartnersParam(slots=(1, 2)))
     reading = types.SimpleNamespace(
         candidates=[types.SimpleNamespace(name='甲', xy=(1, 1), selected=True),
                     types.SimpleNamespace(name='乙', xy=(2, 2), selected=True)],
@@ -188,7 +188,7 @@ def test_under_two_candidates_named_fail(test_context: SrTestContext,
     called: list[int] = []
     controller, _gs, _fed, op = _attach(
         test_context, monkeypatch, 'initial',
-        lambda: called.append(1) or CwActionSetDancePartnersParam(idxs=(0,)))
+        lambda: called.append(1) or CwActionSetDancePartnersParam(slots=(1,)))
     reading = types.SimpleNamespace(
         candidates=[types.SimpleNamespace(name='甲', xy=(1, 1), selected=False)],
         ready=False, detail_count=1, orphan_marks=0,
@@ -208,7 +208,7 @@ def test_wrong_screen_named_fail(test_context: SrTestContext,
                                  monkeypatch: pytest.MonkeyPatch) -> None:
     """非本画面入口:具名 round_fail 零点击。"""
     controller, _gs, _fed, op = _attach(
-        test_context, monkeypatch, 'initial', CwActionSetDancePartnersParam(idxs=(0, 1)))
+        test_context, monkeypatch, 'initial', CwActionSetDancePartnersParam(slots=(1, 2)))
     controller.set_phases([{'frame': ('货币战争-备战', 'shop_closed')}])
     _run_op(test_context, op)
     assert controller.recorded_clicks == []
@@ -216,32 +216,32 @@ def test_wrong_screen_named_fail(test_context: SrTestContext,
 
 def test_action_op_guards_zero_click(test_context: SrTestContext,
                                      monkeypatch: pytest.MonkeyPatch) -> None:
-    """动作 op 守卫:含已选下标 / 越界 / 缺 xy / 非升序 → AssertionError 零点击;
+    """动作 op 守卫:含已选槽位 / 越界 / 缺 xy / 非升序 → AssertionError 零点击;
     合法 → 逐卡 → 确认;round data 携声明(next_screen = 备战)。"""
     controller, gs, fed, host = _attach(
-        test_context, monkeypatch, 'initial', CwActionSetDancePartnersParam(idxs=(0,)))
+        test_context, monkeypatch, 'initial', CwActionSetDancePartnersParam(slots=(1,)))
     report_screen_dream_dance_obs(gs, CwScreenDreamDanceObs(options=[
-        DreamDanceOption(idx=0, name='甲', xy=(111, 222)),
-        DreamDanceOption(idx=1, name='乙', xy=None),
-        DreamDanceOption(idx=2, name='丙', xy=(3, 3), selected=True)]))
+        DreamDanceOption(slot=1, name='甲', xy=(111, 222)),
+        DreamDanceOption(slot=2, name='乙', xy=None),
+        DreamDanceOption(slot=3, name='丙', xy=(3, 3), selected=True)]))
 
-    def _op(idxs: tuple[int, ...]) -> CwActionSetDancePartnersOp:
+    def _op(slots: tuple[int, ...]) -> CwActionSetDancePartnersOp:
         return CwActionSetDancePartnersOp(
-            test_context, CwActionSetDancePartnersParam(idxs=idxs),
+            test_context, CwActionSetDancePartnersParam(slots=slots),
             OverlayPickExecEnv(op=host, need_select=False))
 
     with fast_sleep(host), pytest.raises(AssertionError, match='缺 xy'):
-        _op((1,)).run()
-    with fast_sleep(host), pytest.raises(AssertionError, match='已带「已选择」'):
         _op((2,)).run()
-    with fast_sleep(host), pytest.raises(AssertionError, match='越界'):
+    with fast_sleep(host), pytest.raises(AssertionError, match='已带「已选择」'):
         _op((3,)).run()
+    with fast_sleep(host), pytest.raises(AssertionError, match='越界'):
+        _op((4,)).run()
     with fast_sleep(host), pytest.raises(AssertionError, match='严格升序'):
-        _op((1, 0)).run()
+        _op((2, 1)).run()
     assert controller.events == [] and fed == [], '守卫应在任何点击前'
 
     controller.events.clear()
-    result = _op((0,)).run()
+    result = _op((1,)).run()
     assert controller.events[:2] == [('mouse_move', (111, 222)), ('click', (111, 222))]
     assert controller.click_hit_area(_SCREEN, _CONFIRM_AREA)
     assert isinstance(result.data, WorldDecl) and result.data.trigger == ''

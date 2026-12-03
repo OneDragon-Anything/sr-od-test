@@ -88,13 +88,13 @@ _BOX_COMBO_EQUIPS: list[tuple[int, int, str]] = [
 def test_group_supply_columns_box_combo() -> None:
     """箱卡组合列:箱名识别标志定列骨架,装备归簇,列 = 一个选项两物体。
 
-    [索引定义] 断言序 = 画面物理列序(左→右)0 基,与 SupplyOption.idx
+    [索引定义] 断言序 = 画面物理列序(左→右)1 基,与 SupplyOption.slot
     同一坐标系(输入 anchors 已按 x 升序构造)。
     """
     out = _group_supply_columns(_BOX_COMBO_ANCHORS, _BOX_COMBO_EQUIPS)
     assert len(out) == 5
-    for idx, (opt, _click_x) in enumerate(out):
-        assert opt.idx == idx
+    for slot, (opt, _click_x) in enumerate(out, 1):
+        assert opt.slot == slot
         assert opt.kind == SUPPLY_ANCHOR_KIND_BOX
         assert opt.char == ''            # 箱非角色,char 恒空
         assert opt.anchor_text == '简易武装箱'
@@ -158,8 +158,8 @@ def test_read_supply_options_box_combo_frame(test_context: SrTestContext) -> Non
     frame = _require_box_combo_frame(test_context)
     opts = read_supply_options(test_context, frame)   # type: ignore[arg-type]
     assert len(opts) == 5
-    for idx, (opt, point) in enumerate(opts):
-        assert opt.idx == idx
+    for slot, (opt, point) in enumerate(opts, 1):
+        assert opt.slot == slot
         assert opt.kind == SUPPLY_ANCHOR_KIND_BOX
         assert opt.char == ''
         assert opt.anchor_text == '简易武装箱'
@@ -214,8 +214,8 @@ def test_read_encounter_frame_two_cards_and_refresh_count(
         _ENCOUNTER_READING = read_encounter_frame(
             test_context, test_context.load_screen('货币战争-遭遇节点', 'default'))
     r = _ENCOUNTER_READING
-    assert [(o.idx, o.difficulty, o.rewards) for o in r.options] == [
-        (0, 1, ['金币']), (1, 2, ['员工投影仪'])]
+    assert [(o.slot, o.difficulty, o.rewards) for o in r.options] == [
+        (1, 1, ['金币']), (2, 2, ['员工投影仪'])]
     assert r.refresh_left == 1
     assert r.refresh_point is not None
     rx, ry = r.refresh_point

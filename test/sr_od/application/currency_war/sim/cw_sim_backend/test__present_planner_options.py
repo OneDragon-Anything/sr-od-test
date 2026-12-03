@@ -4,7 +4,7 @@
 
 锁的故障形态:后端呈现 planner 模态却不合成候选 → 生成器 ``gen_planner``
 自读自写回空 → 画面 op 决策无候选(sim 局到策划事件节点必崩退)。约定:
-- 呈现即写槽:模态呈现后 ``planner_opts`` 恒两卡(0 左 / 1 右),生成器
+- 呈现即写槽:模态呈现后 ``planner_opts`` 恒两卡(1 基槽位 1 左 / 2 右),生成器
   ``gen_planner`` 回读同两卡(写端 ↔ 读端闭环);
 - 合成口径随现费用档:档 < 5 → [升费卡(含「提升费用」+ 目标档 = 现档 + 1),
   非升费卡];档 ≥ 5 → 两卡皆非升费(费用封顶);
@@ -85,7 +85,7 @@ def _set_tier(backend: cw_sim_backend.SimBackend, tier: int) -> None:
 @pytest.mark.parametrize('tier', [3, 4])
 def test_present_synthesizes_upgrade_card_and_generator_reads_back(
         tier: int) -> None:
-    """档 < 5:呈现后槽内两卡(0 左 / 1 右)——左卡含「提升费用」且目标档 =
+    """档 < 5:呈现后槽内两卡(1 基槽位 1 左 / 2 右)——左卡含「提升费用」且目标档 =
     现档 + 1,右卡非升费;生成器 ``gen_planner`` 回读同两卡。"""
     backend = _make_backend()
     _set_tier(backend, tier)
@@ -94,7 +94,7 @@ def test_present_synthesizes_upgrade_card_and_generator_reads_back(
 
     assert backend._screen == SCREEN_PLANNER
     opts = backend.gs.planner_opts.value
-    assert [o.idx for o in opts] == [0, 1], f'应恒两卡 0 左/1 右,实际 {opts!r}'
+    assert [o.slot for o in opts] == [1, 2], f'应恒两卡 槽位 1 左/2 右,实际 {opts!r}'
     assert _UPGRADE_KEYWORD in opts[0].text, opts[0].text
     assert f'{tier + 1}费' in opts[0].text, opts[0].text
     assert _UPGRADE_KEYWORD not in opts[1].text, opts[1].text
@@ -127,13 +127,13 @@ def test_synthesized_cards_land_upgrade_through_real_decision_and_report() -> No
     _present_planner(backend)
     options = backend.gs.planner_opts.value
     pick = decide_planner(options, backend.gs, None)
-    branch_type, norm_item = classify_planner_branch(options[pick.idx].text)
+    branch_type, norm_item = classify_planner_branch(options[pick.slot - 1].text)
 
     assert pick.reason.startswith('升费'), \
         f'应按文案命中升费卡(非兜底左卡),实际 reason={pick.reason!r}'
     assert (branch_type, norm_item) == (PLANNER_LEG_UPGRADE, '')
     outcome = report_action_pick_planner_param(
-        backend.gs, CwActionPickPlannerParam(idx=pick.idx), _SIG_LOGIC,
+        backend.gs, CwActionPickPlannerParam(slot=pick.slot), _SIG_LOGIC,
         branch_type=branch_type, norm_item=norm_item)
 
     assert outcome.applied, f'升费分支应受理,实际 {outcome.reason!r}'

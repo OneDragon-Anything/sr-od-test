@@ -35,8 +35,8 @@ from sr_od.context.frame_source import offline_frame
 
 _UPGRADE = '提升费用至4费，变为1星银狼LV.999。 银狼LV.999'
 _READING = PlannerFrameReading(
-    options=[PlannerOption(idx=0, text='敌人有概率变成扑满。 扑满病毒'),
-             PlannerOption(idx=1, text=_UPGRADE)])
+    options=[PlannerOption(slot=1, text='敌人有概率变成扑满。 扑满病毒'),
+             PlannerOption(slot=2, text=_UPGRADE)])
 _MISSING = PlannerFrameReading(missing_area='骇入选项-右卡')
 
 

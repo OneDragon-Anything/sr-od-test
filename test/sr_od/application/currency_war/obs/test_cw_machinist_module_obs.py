@@ -6,7 +6,7 @@
   并簇:三卡 3 个 / 四卡 4 个;单字符价格角标与「Q」类噪声不成簇;
 - 右侧元素(价格角标)按「卡名中心 ≤ x 里最靠右」归属;效果行按最近卡名中心归属
   (短行中心左偏时右侧规则会误归,最近规则等价于相邻卡名中心中点分界);
-- 选中态无文字徽标 → 卡底白描边几何:已选帧 selected_idx = 卡 1 下标 0,未选帧 None,
+- 选中态无文字徽标 → 卡底白描边几何:已选帧 selected_slot = 卡 1 槽位 1,未选帧 None,
   border_orphan 全 False;
 - 可点性 = 红提示条不在场(已选帧真,其余假);详情钮计数 = 候选数;
 - 价格角标 OCR 不稳(漏读视 None 不伪造 0),测试只锁「读到的为真值」,不锁读取率。
@@ -89,7 +89,7 @@ def test_three_cards_unselected(test_context: SrTestContext) -> None:
     assert [c.name for c in r.candidates] == ['反击模组', '导弹模组', '响指模组'], \
         [c.name for c in r.candidates]
     assert r.ready is False
-    assert r.selected_idx is None
+    assert r.selected_slot is None
     assert r.border_orphan is False
     assert r.detail_count == 3
     assert r.contradiction == ''
@@ -110,7 +110,7 @@ def test_four_cards_unselected(test_context: SrTestContext) -> None:
     assert [c.name for c in r.candidates] == \
         ['精英杀手', '导弹模组', '响指模组', '战备升级'], \
         [c.name for c in r.candidates]
-    assert r.ready is False and r.selected_idx is None
+    assert r.ready is False and r.selected_slot is None
     assert r.border_orphan is False and r.detail_count == 4
     assert r.contradiction == ''
     assert [c.cost for c in r.candidates] == [None, 0, 0, None], \
@@ -121,11 +121,11 @@ def test_four_cards_unselected(test_context: SrTestContext) -> None:
 
 
 def test_four_cards_selected(test_context: SrTestContext) -> None:
-    """四卡已选帧(卡 1 已选):红条消失(ready 真)、selected_idx = 卡 1 下标 0、
-    孤儿描边 0、无矛盾——卡底白描边几何判定在真帧上成立。"""
+    """四卡已选帧(卡 1 已选):红条消失(ready 真)、selected_slot = 卡 1 槽位 1、
+    孤儿描边 0、无矛盾——卡底白描边几何判定在真帧上成立(1 基换算唯一落点)。"""
     r = _require_frame(test_context, '四卡-卡1已选')
     assert r.ready is True, '选中后红提示条消失,确认可点'
-    assert r.selected_idx == 0, r.selected_idx
+    assert r.selected_slot == 1, r.selected_slot
     assert r.border_orphan is False
     assert r.detail_count == 4
     assert r.contradiction == ''
@@ -155,7 +155,7 @@ def test_cost_multiple_rows_take_max_x(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_contradiction_codes() -> None:
     """矛盾码各一例:红条为准('')/ border-without-ready /
     detail-count-exceeds-candidates。"""
-    # 红条消失但描边漏检(selected_idx None)→ 红条为准,无矛盾。
+    # 红条消失但描边漏检(selected_slot None)→ 红条为准,无矛盾。
     r = MachinistModuleFrameReading(
         candidates=[MachinistModuleCandidate(name='反击模组', cx=1, cy=1)],
         ready=True, detail_count=1)
@@ -163,7 +163,7 @@ def test_contradiction_codes() -> None:
     # 描边说选了、红条说没选 → 两边都不可信。
     r = MachinistModuleFrameReading(
         candidates=[MachinistModuleCandidate(name='反击模组', cx=1, cy=1)],
-        ready=False, selected_idx=0, detail_count=1)
+        ready=False, selected_slot=1, detail_count=1)
     assert r.contradiction == 'border-without-ready'
     # 详情钮多于候选 → 名字漏读。
     r = MachinistModuleFrameReading(

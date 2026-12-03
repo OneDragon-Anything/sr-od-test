@@ -39,9 +39,9 @@ def _reading(test_context: SrTestContext) -> PlannerFrameReading:
 def test_archive_frame_reads_both_cards(
     test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """归档帧(亲自看图核对:左卡「敌人有概率变成扑满。扑满病毒」,右卡「提升费用至4费，变为1星银狼LV.999。银狼LV.999」):
-    两项恒在、下标 0 左 1 右,文字各归各卡。"""
+    两项恒在、槽位 1 左 2 右,文字各归各卡。"""
     texts = [o.text for o in _reading(test_context).options]
-    assert [o.idx for o in _reading(test_context).options] == [0, 1]
+    assert [o.slot for o in _reading(test_context).options] == [1, 2]
     assert '扑满病毒' in texts[0] and '提升费用至4费' in texts[1], texts
     assert '扑满病毒' not in texts[1] and '提升费用' not in texts[0], '两卡文字不能串'
 
@@ -55,8 +55,8 @@ def test_card_point_from_archived_rect(
     y = left.y1 + int(left.height * SELECT_Y_RATIO)
     assert y < left.y2 - int(left.height * DETAIL_MARGIN_RATIO), '这个布局下点击点落在避让线上方'
 
-    left_pt = planner_card_point(test_context, 0)
-    right_pt = planner_card_point(test_context, 1)
+    left_pt = planner_card_point(test_context, 1)
+    right_pt = planner_card_point(test_context, 2)
     assert left_pt is not None and (left_pt.x, left_pt.y) == (795, 375)
     assert right_pt is not None and (right_pt.x, right_pt.y) == (1305, 375)
 
@@ -66,6 +66,6 @@ def test_card_point_from_archived_rect(
     monkeypatch.setattr(mod, '_area_rect',
                         lambda ctx, name, screen_name=None: None if name == CARD_AREAS[1]
                         else real(ctx, name, screen_name))
-    assert planner_card_point(test_context, 1) is None
+    assert planner_card_point(test_context, 2) is None
     r = read_planner_frame(test_context, test_context.load_screen(*_FRAME))
     assert r.missing_area == CARD_AREAS[1] and r.options == []

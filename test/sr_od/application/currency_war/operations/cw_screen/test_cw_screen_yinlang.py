@@ -3,9 +3,9 @@ docs/develop/sr_od/application/currency_war/screens/planner.md §8,族规 =
 screens/op-layer.md §1.1 出口③ / §1.3)。
 
 锁的故障形态:sim 局呈现策划事件模态而候选槽为空时,决策动作 node 对
-``options[pick.idx]`` 无守卫 → IndexError 被外循环吞成连续 fail → 退局
+``options[pick.slot - 1]`` 无守卫 → IndexError 被外循环吞成连续 fail → 退局
 (具名 fail 零派发才应是出口)。守卫序 = 选卡族规:① 候选空 → 具名
-round_fail;② 策略返回词表外/None → 具名 round_fail;③ idx 越界 →
+round_fail;② 策略返回词表外/None → 具名 round_fail;③ slot 越界 →
 AssertionError(禁钳位)——三守卫均在取点与派发前、零点击。
 
 演法 = 直调决策动作 node 方法:观察 node 产物 ``op._obs`` 由测试装配
@@ -68,7 +68,7 @@ def test_empty_options_named_fail_zero_dispatch(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """守卫①:候选空 → 具名 round_fail(状态含「候选空」)、零派发。"""
     op, dispatched = _attach(test_context, monkeypatch, [],
-                             CwActionPickPlannerParam(idx=0))
+                             CwActionPickPlannerParam(slot=1))
 
     result = op.act()
 
@@ -77,14 +77,14 @@ def test_empty_options_named_fail_zero_dispatch(
     assert dispatched == [], f'候选空应零派发,实际 {dispatched}'
 
 
-@pytest.mark.parametrize('bad', [None, PlannerPick(idx=0)])
+@pytest.mark.parametrize('bad', [None, PlannerPick(slot=1)])
 def test_non_contract_return_named_fail_zero_dispatch(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         bad: object) -> None:
     """守卫②:decide_planner 返回 None / 词表外类型(kernel PlannerPick 非
     动作类型)→ 具名 round_fail 含原值 repr、零派发。"""
-    options = [PlannerOption(idx=0, text=_UPGRADE_TEXT),
-               PlannerOption(idx=1, text=_OTHER_TEXT)]
+    options = [PlannerOption(slot=1, text=_UPGRADE_TEXT),
+               PlannerOption(slot=2, text=_OTHER_TEXT)]
     op, dispatched = _attach(test_context, monkeypatch, options, bad)
 
     result = op.act()
@@ -95,15 +95,15 @@ def test_non_contract_return_named_fail_zero_dispatch(
     assert dispatched == [], f'词表外/None 应零派发,实际 {dispatched}'
 
 
-@pytest.mark.parametrize('idx', [2, -1])
-def test_idx_out_of_range_asserts_zero_dispatch(
+@pytest.mark.parametrize('slot', [3, 0])
+def test_slot_out_of_range_asserts_zero_dispatch(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
-        idx: int) -> None:
-    """守卫③:idx 越界(上界外 / 负值)→ AssertionError(禁钳位)、零派发。"""
-    options = [PlannerOption(idx=0, text=_UPGRADE_TEXT),
-               PlannerOption(idx=1, text=_OTHER_TEXT)]
+        slot: int) -> None:
+    """守卫③:slot 越界(上界外 / 零值)→ AssertionError(禁钳位)、零派发。"""
+    options = [PlannerOption(slot=1, text=_UPGRADE_TEXT),
+               PlannerOption(slot=2, text=_OTHER_TEXT)]
     op, dispatched = _attach(test_context, monkeypatch, options,
-                             CwActionPickPlannerParam(idx=idx))
+                             CwActionPickPlannerParam(slot=slot))
 
     with pytest.raises(AssertionError, match='越界'):
         op.act()
@@ -123,12 +123,12 @@ class _ListHandler(logging.Handler):
 
 def test_valid_pick_dispatches_with_branch_and_logs_card_text(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """合法 pick(升费卡在右卡 idx=1)→ 右卡取点 → classify 出 upgrade →
+    """合法 pick(升费卡在右卡 slot=2)→ 右卡取点 → classify 出 upgrade →
     派发一次(param = 策略产值原对象;env.branch_type='upgrade'、target =
     右卡 area 推导点);决策日志行含所选卡文案。"""
-    options = [PlannerOption(idx=0, text=_OTHER_TEXT),
-               PlannerOption(idx=1, text=_UPGRADE_TEXT)]
-    pick = CwActionPickPlannerParam(idx=1, reason='升费')
+    options = [PlannerOption(slot=1, text=_OTHER_TEXT),
+               PlannerOption(slot=2, text=_UPGRADE_TEXT)]
+    pick = CwActionPickPlannerParam(slot=2, reason='升费')
     op, dispatched = _attach(test_context, monkeypatch, options, pick)
     handler = _ListHandler()
     log = cw_screen_yinlang.log
@@ -146,7 +146,7 @@ def test_valid_pick_dispatches_with_branch_and_logs_card_text(
     param, env = dispatched[0]
     assert param is pick, '派发 param 应 = 策略产值原对象(直发零重建)'
     assert env.branch_type == PLANNER_LEG_UPGRADE and env.norm_item == ''
-    expected = op._card_point(1)
+    expected = op._card_point(2)
     assert (env.target.x, env.target.y) == (expected.x, expected.y), \
         f'派发点应 = 右卡 area 推导点,实际 {env.target} 期望 {expected}'
     logged = [r.getMessage() for r in handler.records
@@ -177,7 +177,7 @@ def test_observe_reads_real_frame_then_dispatches_pick(
     session = SimpleNamespace()
     match = SimpleNamespace(
         session=session, gs=game_state_of(session),
-        strategy=SimpleNamespace(decide_planner=lambda: CwActionPickPlannerParam(idx=1)))
+        strategy=SimpleNamespace(decide_planner=lambda: CwActionPickPlannerParam(slot=2)))
     monkeypatch.setattr(test_context, 'cw_match', match, raising=False)
     ctrl = CwFixtureController(test_context)
     monkeypatch.setattr(test_context, 'controller', ctrl)
@@ -200,6 +200,6 @@ def test_observe_reads_real_frame_then_dispatches_pick(
     assert len(texts) == 2 and '扑满病毒' in texts[0] and '提升费用至4费' in texts[1], texts
     assert len(dispatched) == 1, f'应恰派发一次,实际 {dispatched}'
     param, env = dispatched[0]
-    assert param.idx == 1 and env.branch_type == PLANNER_LEG_UPGRADE
+    assert param.slot == 2 and env.branch_type == PLANNER_LEG_UPGRADE
     assert (env.target.x, env.target.y) == (1305, 375), \
         f'派发点应 = 右卡区域推出的点,实际 {env.target}'

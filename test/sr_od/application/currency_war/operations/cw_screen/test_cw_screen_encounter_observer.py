@@ -39,8 +39,8 @@ from sr_od.context.frame_source import offline_frame
 
 #: 归档帧上的读数:两张卡 + 剩余 1 次。
 _READING = EncounterFrameReading(
-    options=[EncounterOption(idx=0, difficulty=1, rewards=['金币']),
-             EncounterOption(idx=1, difficulty=2, rewards=['员工投影仪'])],
+    options=[EncounterOption(slot=1, difficulty=1, rewards=['金币']),
+             EncounterOption(slot=2, difficulty=2, rewards=['员工投影仪'])],
     refresh_left=1,
     refresh_point=(771, 897),
 )
@@ -74,8 +74,8 @@ def test_observe_reads_frame_once_and_writes_both_domains(
     receipt = EncounterObserver().observe(test_context, object(), None)
 
     assert len(reads) == 2, '观察器调的是同一个底层函数,一次调用只认一遍'
-    assert [(o.idx, o.difficulty, list(o.rewards)) for o in match.gs.encounter.value.options] == [
-        (0, 1, ['金币']), (1, 2, ['员工投影仪'])]
+    assert [(o.slot, o.difficulty, list(o.rewards)) for o in match.gs.encounter.value.options] == [
+        (1, 1, ['金币']), (2, 2, ['员工投影仪'])]
     assert match.gs.encounter_refresh_left.value == 1
     assert receipt['written'] is True and receipt['reason'] is None
     assert receipt['extras'] == _EXTRAS

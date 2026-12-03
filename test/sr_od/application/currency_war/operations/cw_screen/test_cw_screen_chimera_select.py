@@ -6,8 +6,8 @@ cw_pick_chimera_action.py)。
 - 选卡案:``need_select`` 随 ``gs.chimera_selected``(未选中 = 候选 → 确认;已选中 = 只点确认);
 - 刷新案:点「按钮-刷新」后 round_success 且不点卡;策略建议刷新但画面无刷新区 → AssertionError 零点击;
 - 道具面板案:具名 round_fail 零点击;
-- 动作 op:点击序列 = 候选坐标(来自状态容器 ``chimera_opts[idx].xy``)→「按钮-确认选择」;
-  idx 越界 / 缺 xy → AssertionError 零点击;round data 携纯画面转移声明(trigger='',next_screen = 备战)。
+- 动作 op:点击序列 = 候选坐标(来自状态容器 ``chimera_opts[slot - 1].xy``)→「按钮-确认选择」;
+  slot 越界 / 缺 xy → AssertionError 零点击;round data 携纯画面转移声明(trigger='',next_screen = 备战)。
 
 演法 = harness 归档帧剧本(局 51 面板帧),``fast_sleep`` 跳过框架等待;controller 用记录型 stub。
 """
@@ -109,10 +109,10 @@ _REFRESH_RECT: tuple[int, int, int, int] = (905, 565, 1292, 632)
 
 def test_pick_unselected_then_confirm(test_context: SrTestContext,
                                        monkeypatch: pytest.MonkeyPatch) -> None:
-    """选卡案(未选中帧):点候选(坐标 = 状态容器 chimera_opts[1].xy)→ 点确认 → round_success。"""
+    """选卡案(未选中帧):点候选(坐标 = 状态容器 chimera_opts[1].xy,即 2 号槽)→ 点确认 → round_success。"""
     controller, _gs, fed, op = _attach(
         test_context, monkeypatch, '3档-未选择',
-        CwActionPickChimeraParam(idx=1, reason='t'))
+        CwActionPickChimeraParam(slot=2, reason='t'))
     _run_op(test_context, op)
     assert controller.events[0] == ('mouse_move', (1050, 305)), controller.events
     assert controller.events[1] == ('click', (1050, 305)), controller.events
@@ -126,7 +126,7 @@ def test_pick_already_selected_only_confirm(test_context: SrTestContext,
     """已选中案:``need_select=False`` → 只点确认(再点已选卡可能反选)。"""
     controller, _gs, _fed, op = _attach(
         test_context, monkeypatch, '3档-已选努努斯',
-        CwActionPickChimeraParam(idx=1, reason='t'))
+        CwActionPickChimeraParam(slot=2, reason='t'))
     _run_op(test_context, op)
     assert len(controller.recorded_clicks) == 1, controller.recorded_clicks
     assert controller.click_hit_area(_SCREEN, _CONFIRM_AREA)
@@ -161,7 +161,7 @@ def test_item_panel_named_fail_zero_click(test_context: SrTestContext,
     called = []
     controller, _gs, _fed, op = _attach(
         test_context, monkeypatch, '道具面板-奇巧零食',
-        lambda: called.append(1) or CwActionPickChimeraParam(idx=0))
+        lambda: called.append(1) or CwActionPickChimeraParam(slot=1))
     _run_op(test_context, op)
     assert controller.recorded_clicks == []
     assert called == [], '道具面板不应进决策'
@@ -170,29 +170,29 @@ def test_item_panel_named_fail_zero_click(test_context: SrTestContext,
 def test_action_op_guards_zero_click(test_context: SrTestContext,
                                      monkeypatch: pytest.MonkeyPatch,
                                      ) -> None:
-    """动作 op 守卫:idx 越界 / 缺 xy → AssertionError 零点击;合法 → 候选 → 确认。"""
+    """动作 op 守卫:slot 越界 / 缺 xy → AssertionError 零点击;合法 → 候选 → 确认。"""
     controller, gs, fed, host = _attach(
-        test_context, monkeypatch, '3档-未选择', CwActionPickChimeraParam(idx=0))
+        test_context, monkeypatch, '3档-未选择', CwActionPickChimeraParam(slot=1))
 
-    def _op(idx: int, need_select: bool = True) -> CwActionPickChimeraOp:
+    def _op(slot: int, need_select: bool = True) -> CwActionPickChimeraOp:
         return CwActionPickChimeraOp(
-            test_context, CwActionPickChimeraParam(idx=idx),
+            test_context, CwActionPickChimeraParam(slot=slot),
             OverlayPickExecEnv(op=host, need_select=need_select))
 
     report_screen_chimera_select_obs(gs, CwScreenChimeraSelectObs(
         panel_kind='recruit', options=[
-            ChimeraOption(idx=0, name='甲', xy=(111, 222)),
-            ChimeraOption(idx=1, name='乙', xy=None)],
+            ChimeraOption(slot=1, name='甲', xy=(111, 222)),
+            ChimeraOption(slot=2, name='乙', xy=None)],
         selected=False))
     controller.events.clear()
     with fast_sleep(host), pytest.raises(AssertionError, match='越界'):
-        _op(2).run()
+        _op(3).run()
     with fast_sleep(host), pytest.raises(AssertionError, match='缺 xy'):
-        _op(1).run()
+        _op(2).run()
     assert controller.events == [] and fed == [], '守卫应在任何点击前'
 
     controller.events.clear()
-    result = _op(0).run()
+    result = _op(1).run()
     assert controller.events[:2] == [('mouse_move', (111, 222)), ('click', (111, 222))]
     assert controller.click_hit_area(_SCREEN, _CONFIRM_AREA)
     assert isinstance(result.data, WorldDecl) and result.data.trigger == ''

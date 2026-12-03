@@ -56,8 +56,8 @@ def test_observe_writes_state_and_refresh_clicks_left_of_count_text(
 
     assert result.success, f'刷新分支应 success,实际 {result.status!r}'
     payload = match.gs.encounter.value
-    assert [(o.idx, o.difficulty, o.rewards) for o in payload.options] == [
-        (0, 1, ['金币']), (1, 2, ['员工投影仪'])]
+    assert [(o.slot, o.difficulty, o.rewards) for o in payload.options] == [
+        (1, 1, ['金币']), (2, 2, ['员工投影仪'])]
     assert match.gs.encounter_refresh_left.value == 1
     assert len(ctrl.recorded_clicks) == 1, f'刷新 = 只点圆钮一次,实际点击 {ctrl.recorded_clicks}'
     click = ctrl.recorded_clicks[0]
