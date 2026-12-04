@@ -160,3 +160,37 @@ def test_sell_deployed_back_row_emits_row_and_1based_slot() -> None:
     assert isinstance(actions[0], CwActionSellDeployedParam)
     assert actions[0].row == 'back' and actions[0].slot == 2
     assert actions[0].reason == 'deploy_star_swap'
+
+
+# ===== 站位守卫(角色只能站一排而目标排是另一排 → 该步不产)=====
+
+def _seed_luanpo_gs(front_slots: list, back_slots: list) -> GameState:
+    """测试种子:备战席首槽乱破(注册站位 = 只能站后排)。"""
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    slots = [BenchSlot(kind='unit',
+                       unit=Unit(char_id='乱破', star=1, equips=[]))]
+    slots += [BenchSlot(kind='empty')] * 8
+    gs.observe(gs.bench, BenchView(slots=slots,
+                                   capacity=BENCH_CAPACITY_DEFAULT),
+               sig=_OBS)
+    gs.observe(gs.deployed, DeployedView(front_slots=front_slots,
+                                         back_slots=back_slots), sig=_OBS)
+    return gs
+
+
+def test_position_conflict_place_and_misrow_skipped() -> None:
+    """乱破只能站后排:目标排是前排时不产上场拖动(留在备战席)、已经在后排时
+    不产换排拖动(动作 op 对这种拖动是守卫断言,发出去 = 每次访问失败、连败
+    停机);目标排是后排时照常上场。"""
+    empty = ([None] * 4, [None] * 6)
+    assert deploy_diff_actions(_seed_luanpo_gs(*empty),
+                               {'乱破': ('front', 1, None)}) == []
+
+    actions = deploy_diff_actions(_seed_luanpo_gs(*empty),
+                                  {'乱破': ('back', 1, None)})
+    assert len(actions) == 1 and actions[0].dst_domain == 'back'
+
+    on_back = ([None] * 4, [Unit(char_id='乱破', star=1, equips=[])]
+               + [None] * 5)
+    assert deploy_diff_actions(_seed_luanpo_gs(*on_back),
+                               {'乱破': ('front', 1, None)}) == []
