@@ -23,7 +23,6 @@ import pytest
 from test.conftest import SrTestContext
 
 from sr_od.application.currency_war.kernel.cw_events import (
-    PLANNER_LEG_UPGRADE,
     PlannerOption,
     PlannerPick,
 )
@@ -145,7 +144,7 @@ def test_valid_pick_dispatches_with_branch_and_logs_card_text(
     assert len(dispatched) == 1, f'应恰派发一次,实际 {dispatched}'
     param, env = dispatched[0]
     assert param is pick, '派发 param 应 = 策略产值原对象(直发零重建)'
-    assert env.branch_type == PLANNER_LEG_UPGRADE and env.norm_item == ''
+    assert env.branch_type == '' and env.norm_item == ''
     expected = op._card_point(2)
     assert (env.target.x, env.target.y) == (expected.x, expected.y), \
         f'派发点应 = 右卡 area 推导点,实际 {env.target} 期望 {expected}'
@@ -200,6 +199,6 @@ def test_observe_reads_real_frame_then_dispatches_pick(
     assert len(texts) == 2 and '扑满病毒' in texts[0] and '提升费用至4费' in texts[1], texts
     assert len(dispatched) == 1, f'应恰派发一次,实际 {dispatched}'
     param, env = dispatched[0]
-    assert param.slot == 2 and env.branch_type == PLANNER_LEG_UPGRADE
+    assert param.slot == 2 and env.branch_type == ''
     assert (env.target.x, env.target.y) == (1305, 375), \
         f'派发点应 = 右卡区域推出的点,实际 {env.target}'

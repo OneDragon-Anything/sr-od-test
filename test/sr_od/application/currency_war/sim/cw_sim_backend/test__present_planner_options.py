@@ -133,8 +133,7 @@ def test_synthesized_cards_land_upgrade_through_real_decision_and_report() -> No
         f'应按文案命中升费卡(非兜底左卡),实际 reason={pick.reason!r}'
     assert (branch_type, norm_item) == (PLANNER_LEG_UPGRADE, '')
     outcome = report_action_pick_planner_param(
-        backend.gs, CwActionPickPlannerParam(slot=pick.slot), _SIG_LOGIC,
-        branch_type=branch_type, norm_item=norm_item)
+        backend.gs, CwActionPickPlannerParam(slot=pick.slot), _SIG_LOGIC)
 
     assert outcome.applied, f'升费分支应受理,实际 {outcome.reason!r}'
     assert backend.gs.lv999_cost_tier.value == tier_before + 1
