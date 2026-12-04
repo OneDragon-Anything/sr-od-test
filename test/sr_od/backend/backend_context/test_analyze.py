@@ -330,3 +330,58 @@ def test_recognizer_segment_is_readonly(
     assert frame_is_readonly() is False
     assert frame_is_live() is True
     assert layout_writes == [WRITTEN_BY_OBSERVER]
+
+
+# ===== 真实观察器端到端:开拓商店 =====
+
+#: 手造的开拓商店面板读数(读法打桩用;不是真帧读数)。
+_TRAIN_SHOP_PANEL = {
+    'mode': 'slots',
+    'shop_cards': [
+        {'kind': 'refresh', 'card': None},
+        {'kind': 'content', 'card': {'slot': 2, 'x': 800, 'name': '三月七', 'faction': '?',
+                                     'cost': 15, 'star': None, 'trial': False, 'item_type': 'char'}},
+        {'kind': 'unknown', 'card': None},
+        {'kind': 'unknown', 'card': None},
+    ],
+    'refresh_slot': 1,
+    'showcase_card': None,
+}
+
+
+def test_train_shop_screen_writes_state_through_real_observer(
+        monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """开拓商店画面经 ``analyze`` 走真实的画面观察器(登记表真扫;只有认画面和读法打桩):
+    回执说写了,开拓力余额、商品池、累计消费进度进了对局状态,给 agent 的商品池与写进状态的是同一份。"""
+    import sr_od.backend.screen_observer_scan as scan
+    from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+    from sr_od.application.currency_war.kernel.cw_obs_core import (
+        PIONEER_SHOP_SCREEN_NAME,
+    )
+    from sr_od.application.currency_war.obs.cw_trainshop_obs import (
+        TrainShopFrameReading,
+    )
+    from sr_od.application.currency_war.operations.cw_screen import (
+        cw_screen_train_shop_observer as train_shop_observer,
+    )
+
+    env = _AnalyzeEnv(monkeypatch, tmp_path, with_match=True)
+    session = types.SimpleNamespace()
+    gs = game_state_of(session)
+    env.ctx.cw_match = types.SimpleNamespace(session=session)
+    env.screen = PIONEER_SHOP_SCREEN_NAME
+    monkeypatch.setattr(scan, '_CACHE', None)
+    monkeypatch.setattr(bc, 'get_observer', scan.get_observer)
+    monkeypatch.setattr(
+        train_shop_observer, 'read_trainshop_frame',
+        lambda _ctx, _screen: TrainShopFrameReading(
+            panel=_TRAIN_SHOP_PANEL, balance=20, pam_progress=(15, 500)))
+
+    result = env.backend.analyze()
+
+    assert result.state_sync == StateSync(written=True)
+    assert gs.train_shop_balance.value == 20 and gs.train_shop_spent.value == 15
+    assert [(c['slot'], c['kind']) for c in gs.train_shop_cards.value] == [
+        (1, 'refresh'), (2, 'content'), (3, 'unknown'), (4, 'unknown')]
+    assert result.extras['shop_cards'] == gs.train_shop_cards.value
+    assert result.extras['balance'] == 20

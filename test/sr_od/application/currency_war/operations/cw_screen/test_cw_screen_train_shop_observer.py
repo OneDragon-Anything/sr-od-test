@@ -2,11 +2,12 @@
 
 锁的设计约定:
 
-- ``observe_train_shop_screen``:认一遍只做一次;给 agent 的结果 = 面板那几个键 + 余额 + 帕姆王进度
-  (帕姆王进度从二元组变成列表,能直接转成 JSON);键集和字段说明一致;
-- 这个画面不写对局状态:有对局上下文时回执也说「没写」并带这个画面的原因;
-- 什么都没读到的帧:面板形态是 unknown、各键是 null,余额和帕姆王进度也是 null(不伪造);
-- 没有对局上下文、传图片路径读的历史图:回执原因是通用那两句,读数照样给。
+- ``observe_train_shop_screen``:认一遍只做一次;有对局上下文的实时帧上报一次——开拓力余额、商品池、
+  累计消费进度写进对局状态,回执可用;给 agent 的结果 = 面板那几个键 + 余额 + 帕姆王进度
+  (帕姆王进度从二元组变成列表,能直接转成 JSON);商品池与写进对局状态的同形、不带坐标;
+  键集和字段说明一致;
+- 展示卡形态、认不出面板形态的帧:商品池写空,余额和帕姆王进度照读数写(读不到的不动);
+- 没有对局上下文、传图片路径读的历史图:回执原因是通用那两句,状态一步不写,读数照样给。
 
 读法打桩(读法自己的真帧用例在 ``obs/test_cw_trainshop_obs.py``),这里只锁编排、回执和拼结果。
 """
@@ -28,7 +29,6 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
     OFFLINE_FRAME_REASON,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_train_shop_observer import (
-    NOT_IN_STATE_REASON,
     TrainShopObserver,
 )
 from sr_od.context.frame_source import offline_frame
@@ -47,20 +47,22 @@ _PANEL = {
     'refresh_slot': 1,
     'showcase_card': None,
 }
-#: 出口形状(观察器拼给 agent 的结果):shop_cards 外层补 1 基 slot,内层卡的 x → cx。
-_EXTRAS = {
-    'mode': 'slots',
-    'shop_cards': [
-        {'slot': 1, 'kind': 'refresh', 'card': None},
-        {'slot': 2, 'kind': 'content', 'card': {'slot': 2, 'cx': 800, 'name': '三月七', 'faction': '?',
-                                                'cost': 15, 'star': None, 'trial': False,
-                                                'item_type': 'char'}},
-        {'slot': 3, 'kind': 'unknown', 'card': None},
-        {'slot': 4, 'kind': 'unknown', 'card': None},
-    ],
-    'refresh_slot': 1,
-    'showcase_card': None,
+#: 商品池出口形状:给 agent 的读数与写进对局状态的是同一份(外层 1 基 slot / kind / card,
+#: card 只有读数的六个键,不带读数层自带的 slot 与坐标 x)。
+_CARDS = [
+    {'slot': 1, 'kind': 'refresh', 'card': None},
+    {'slot': 2, 'kind': 'content', 'card': {'name': '三月七', 'faction': '?', 'cost': 15,
+                                             'star': None, 'trial': False, 'item_type': 'char'}},
+    {'slot': 3, 'kind': 'unknown', 'card': None},
+    {'slot': 4, 'kind': 'unknown', 'card': None},
+]
+_EXTRAS = {'mode': 'slots', 'shop_cards': _CARDS, 'refresh_slot': 1, 'showcase_card': None}
+_SHOWCASE_PANEL = {
+    'mode': 'showcase', 'shop_cards': None, 'refresh_slot': None,
+    'showcase_card': {'name': '开拓者', 'cost': 0, 'cx': 960, 'cy': 540},
 }
+_UNKNOWN_PANEL = {'mode': 'unknown', 'shop_cards': None, 'refresh_slot': None,
+                  'showcase_card': None}
 
 
 def _install_reading(monkeypatch: pytest.MonkeyPatch, reading: TrainShopFrameReading,
@@ -70,53 +72,83 @@ def _install_reading(monkeypatch: pytest.MonkeyPatch, reading: TrainShopFrameRea
                         lambda ctx, screen: ledger.append('读') or reading)
 
 
-def test_observe_reads_once_gives_extras_and_writes_nothing(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """有对局上下文:认一遍只做一次;这个画面没有东西要写,回执说「没写」并带这个画面的原因,
-    状态容器一步不动;给 agent 的结果就是读数(帕姆王进度是列表),键集和字段说明一致。"""
+def _install_match(test_context: SrTestContext,
+                   monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """给运行上下文挂一个对局容器,返回它(``gs`` 是这一局的状态容器)。"""
     session = SimpleNamespace()
     match = SimpleNamespace(session=session, gs=game_state_of(session))
     monkeypatch.setattr(test_context, 'cw_match', match, raising=False)
+    return match
+
+
+def test_observe_reads_once_reports_and_gives_extras(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """有对局上下文的实时帧:认一遍只做一次;余额、商品池、累计消费进度写进对局状态,回执可用;
+    给 agent 的结果就是读数(帕姆王进度是列表),商品池与写进状态的是同一份,键集和字段说明一致。"""
+    match = _install_match(test_context, monkeypatch)
     ledger: list[str] = []
     _install_reading(monkeypatch, TrainShopFrameReading(panel=_PANEL, balance=20,
                                                         pam_progress=(15, 500)), ledger)
-    writes_before = match.gs.write_seq
 
     receipt = TrainShopObserver().observe(test_context, object(), None)
 
     assert ledger == ['读']
-    assert receipt['written'] is False and receipt['reason'] == NOT_IN_STATE_REASON
-    assert match.gs.write_seq == writes_before
+    assert receipt['written'] is True and receipt['reason'] is None
+    assert match.gs.train_shop_balance.value == 20
+    assert match.gs.train_shop_spent.value == 15
+    assert match.gs.train_shop_cards.value == _CARDS
     assert receipt['extras'] == {**_EXTRAS, 'balance': 20, 'pam_progress': [15, 500]}
+    assert receipt['extras']['shop_cards'] == match.gs.train_shop_cards.value
     json.dumps(receipt['extras'])
     assert set(receipt['extras']) == set(TrainShopObserver.extras_doc)
 
 
-def test_nothing_read_gives_nulls(test_context: SrTestContext,
-                                  monkeypatch: pytest.MonkeyPatch) -> None:
-    """什么都没读到:面板形态 unknown、槽带和展示卡是 null,余额和帕姆王进度也是 null(不伪造)。"""
-    monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
-    _install_reading(monkeypatch, TrainShopFrameReading(
-        panel={'mode': 'unknown', 'shop_cards': None, 'refresh_slot': None, 'showcase_card': None}),
-        [])
-
-    receipt = TrainShopObserver().observe(test_context, object(), None)
-
-    assert receipt['extras'] == {'mode': 'unknown', 'shop_cards': None, 'refresh_slot': None,
-                                 'showcase_card': None, 'balance': None, 'pam_progress': None}
-
-
-def test_observer_without_match_or_on_historical_image_gives_extras(
+def test_showcase_and_unknown_frames_clear_cards_but_keep_readable_values(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """没有对局上下文、传图片路径读的历史图:回执原因是通用那两句(排在这个画面的原因前面),读数照样给。"""
+    """面板不是四张商品卡的形态:商品池写空(画面上没有),余额照写;帕姆王进度读不到就不动;
+    什么都没读到的帧各键是 null(不伪造)。"""
+    match = _install_match(test_context, monkeypatch)
+    observer = TrainShopObserver()
+    _install_reading(monkeypatch, TrainShopFrameReading(panel=_PANEL, balance=20,
+                                                        pam_progress=(15, 500)), [])
+    observer.observe(test_context, object(), None)
+
+    _install_reading(monkeypatch, TrainShopFrameReading(panel=_SHOWCASE_PANEL, balance=30,
+                                                        pam_progress=None), [])
+    receipt = observer.observe(test_context, object(), None)
+
+    assert receipt['written'] is True
+    assert receipt['extras']['mode'] == 'showcase' and receipt['extras']['shop_cards'] is None
+    assert match.gs.train_shop_cards.value is None
+    assert match.gs.train_shop_balance.value == 30
+    assert match.gs.train_shop_spent.value == 15
+
+    _install_reading(monkeypatch, TrainShopFrameReading(panel=_UNKNOWN_PANEL, balance=None,
+                                                        pam_progress=None), [])
+    receipt = observer.observe(test_context, object(), None)
+
+    assert receipt['extras'] == {**_UNKNOWN_PANEL, 'balance': None, 'pam_progress': None}
+    assert match.gs.train_shop_cards.value is None
+    assert match.gs.train_shop_balance.value == 30 and match.gs.train_shop_spent.value == 15
+
+
+def test_observer_without_match_or_on_historical_image_gives_extras_without_writing(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """没有对局上下文、传图片路径读的历史图:回执原因是通用那两句,状态一步不写,读数照样给。"""
     monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
-    reading = TrainShopFrameReading(panel=_PANEL, balance=20, pam_progress=(15, 500))
-    _install_reading(monkeypatch, reading, [])
+    _install_reading(monkeypatch, TrainShopFrameReading(panel=_PANEL, balance=20,
+                                                        pam_progress=(15, 500)), [])
 
     receipt = TrainShopObserver().observe(test_context, object(), None)
+
+    match = _install_match(test_context, monkeypatch)
+    writes_before = match.gs.write_seq
     with offline_frame():
         historical = TrainShopObserver().observe(test_context, object(), None)
 
     assert receipt['written'] is False and receipt['reason'] == NO_MANUAL_MATCH_REASON
     assert historical['written'] is False and historical['reason'] == OFFLINE_FRAME_REASON
-    assert receipt['extras'] == historical['extras'] == {**_EXTRAS, 'balance': 20, 'pam_progress': [15, 500]}
+    assert match.gs.write_seq == writes_before
+    assert match.gs.train_shop_balance.value is None
+    assert receipt['extras'] == historical['extras'] == {**_EXTRAS, 'balance': 20,
+                                                         'pam_progress': [15, 500]}
