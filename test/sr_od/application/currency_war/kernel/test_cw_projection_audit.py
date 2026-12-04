@@ -28,9 +28,10 @@ _OPTION_POINT_DOMAINS: tuple[str, ...] = (
     'invest_strategy_opts_xy',
 )
 
-#: 开拓商店三字段(观察上报唯一写端;买商品、刷新两个动作 op 上报零写)。
-_TRAIN_SHOP_FIELDS: tuple[str, ...] = (
+#: 开拓商店三字段与主角光环选中卡位(观察上报唯一写端;买商品、刷新两个动作 op 上报零写)。
+_OBSERVATION_ONLY_FIELDS: tuple[str, ...] = (
     'train_shop_balance', 'train_shop_cards', 'train_shop_spent',
+    'aura_selected_slot',
 )
 
 
@@ -45,7 +46,7 @@ def test_option_point_domains_are_audited_as_observation_only() -> None:
     assert audit_stale_keys(names) == []
 
 
-def test_train_shop_fields_are_audited_as_observation_only() -> None:
-    assert audit_missing_fields(list(_TRAIN_SHOP_FIELDS)) == []
-    for name in _TRAIN_SHOP_FIELDS:
+def test_observation_only_new_fields_are_audited() -> None:
+    assert audit_missing_fields(list(_OBSERVATION_ONLY_FIELDS)) == []
+    for name in _OBSERVATION_ONLY_FIELDS:
         assert PROJECTION_AUDIT[name].status == AUDIT_OBSERVATION_ONLY

@@ -11,7 +11,9 @@
   抓点必须落在存档帧的卡片上(框整体偏出卡片 = 拖拽抓空);
 - 中央主角槽:先判有没有卡(占用判定),有卡认身份(备战认角色同一条 SIFT 链);空槽读空、
   不得被认成任何角色;有卡帧认出拖进去的角色;
-- 给 agent 的结果由同一份读数拼出(纠不回的槽给画面上的原样名)。
+- 给 agent 的结果由同一份读数拼出(纠不回的槽给画面上的原样名);
+- 选中态两个读数:哪张卡被选中看光束读区的亮像素占比(这一版只认得出左卡);有没有卡被
+  选中看横幅文字(含「光环」= 还没选);八张存档帧逐张对上。
 
 真帧上的文字识别只跑一次(模块级缓存),几条断言共用。
 """
@@ -26,7 +28,9 @@ from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     AURA_SELECT_SCREEN,
     AuraSelectFrameReading,
     back_slot_count,
+    read_aura_card_selected,
     read_aura_select_frame,
+    read_aura_selected_slot,
     read_center_slot,
     read_preview_slot_points,
     standardize_aura_name,
@@ -72,7 +76,8 @@ def test_archive_frame_reads_names_centers_and_points_from_one_reading(
     }
     assert extras == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
                       'protagonist': reading.center_char,
-                      'slot_points': expected_slot_points}
+                      'slot_points': expected_slot_points,
+                      'aura_selected_slot': 1, 'aura_card_selected': True}
 
 
 _CENTER_READINGS: dict[str, tuple[bool | None, str | None] | None] = {}
@@ -199,3 +204,29 @@ def test_grab_points_land_on_cards(
             assert cx - left >= 30 and right - cx >= 30, \
                 (f'{state} {row} 槽 {slot}: 抓点 ({cx}, {cy}) 偏离卡片中心'
                  f'(卡片 {left}..{right},左余 {cx - left} 右余 {right - cx})')
+
+
+#: 八张存档帧的选中态期望 ``(帧名, 被选中的卡位, 有没有卡被选中)``:光束读区只认得出左卡,
+#: 三张左卡选中的帧给 1;横幅含「光环」的五帧 False(主角、光环都没选,或缺其一),
+#: 主角还没选而光环已选的一帧与横幅消失的两帧 True。
+_SELECTION_FRAMES = [
+    ('back7', None, False), ('back9_full', None, False),
+    ('back9_slot9_picked', None, False), ('back9_swap_slot1', None, False),
+    ('both_unselected', None, False), ('default', 1, True),
+    ('left_selected_slot_empty', 1, True), ('nakexia_selected_left', 1, True),
+]
+
+
+@pytest.mark.parametrize('state, selected_slot, card_selected', _SELECTION_FRAMES)
+def test_selection_readings_on_archive_frames(
+        test_context: SrTestContext, state: str, selected_slot: int | None,
+        card_selected: bool) -> None:
+    """选中态两个读数在八张存档帧上逐张对上:被选中的卡位只有左卡选中的帧给 1
+    (光束读区亮像素占比:未选中不到 0.01、选中 0.86 以上);有没有卡被选中看横幅——
+    含「光环」是 False,读出了别的字或者整条消失(文字读成空)是 True。"""
+    if not test_context.has_screen(AURA_SELECT_SCREEN, state):
+        pytest.skip(f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/{state}.webp')
+    frame = test_context.load_screen(AURA_SELECT_SCREEN, state)
+
+    assert read_aura_selected_slot(test_context, frame) == selected_slot
+    assert read_aura_card_selected(test_context, frame) is card_selected
