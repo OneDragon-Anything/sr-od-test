@@ -18,7 +18,6 @@ from test.conftest import SrTestContext
 from test.harness.cw_fixture_controller import CwFixtureController
 from test.harness.fixture_controller import fast_sleep
 
-from one_dragon.base.geometry.point import Point
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     ShopCard,
@@ -32,12 +31,9 @@ from sr_od.application.currency_war.kernel.cw_obs_core import (
 )
 from sr_od.application.currency_war.kernel.cw_vocab import CwActionCloseShopParam
 from sr_od.application.currency_war.operations.cw_op import cw_close_shop_action as mod
-from sr_od.application.currency_war.operations.cw_op.cw_shop_action_ops import (
-    ShopExecEnv,
-    ShopVisitLedger,
-)
 from sr_od.application.currency_war.operations.cw_operation_base import CwOperation
 from sr_od.application.currency_war.sim import cw_sim_ports
+from sr_od.backend.operation_registry import coerce_params
 
 _OBS = ChannelSig(family='obs', actor='test')
 
@@ -59,12 +55,11 @@ def _make(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     return ctrl, gs
 
 
-def _op(test_context: SrTestContext) -> mod.CwActionCloseShopOp:
-    """关店 op 的执行环境不参与执行(体内不读),给一份字段齐全的最小环境。"""
-    env = ShopExecEnv(op=SimpleNamespace(), match=None, config=None, click_pts=[],
-                      level_btn=Point(0, 0), refresh_btn=Point(0, 0),
-                      ledger=ShopVisitLedger(), state=None, executor=None)
-    return mod.CwActionCloseShopOp(test_context, CwActionCloseShopParam(), env)
+def _op(test_context: SrTestContext,
+        param: CwActionCloseShopParam | None = None) -> mod.CwActionCloseShopOp:
+    """关店 op 直调形态(执行环境可省,体内不读)。"""
+    return mod.CwActionCloseShopOp(
+        test_context, param if param is not None else CwActionCloseShopParam())
 
 
 def _forbid_screen_reading(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -78,13 +73,16 @@ def _forbid_screen_reading(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_clicks_toggle_center_clears_shop_and_writes_one_receipt(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """直调:点画面档「按钮-商店开关」中心;清场上报把商店牌面清掉、后果声明喂入端口;
-    回执恰一条(op = 参数类名、无 detail、无载荷、screen = 开商店)。"""
+    """直调(不传执行环境):参数经规整入口从字典构造;点画面档「按钮-商店开关」中心;
+    清场上报把商店牌面清掉、后果声明喂入端口;回执恰一条(op = 参数类名、无 detail、
+    无载荷、screen = 开商店)。"""
+    param = coerce_params(mod.CwActionCloseShopOp, {'param': {'reason': ''}})['param']
+    assert isinstance(param, CwActionCloseShopParam)
     ctrl, gs = _make(test_context, monkeypatch)
     fed: list = []
     monkeypatch.setattr(cw_sim_ports, 'declare_world', fed.append)
     _forbid_screen_reading(monkeypatch)
-    op = _op(test_context)
+    op = _op(test_context, param)
 
     with fast_sleep(op):
         result = op.run()

@@ -26,7 +26,10 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     ShopSlot,
     game_state_of,
 )
-from sr_od.application.currency_war.kernel.cw_obs_core import SHOP_SCREEN_NAME
+from sr_od.application.currency_war.kernel.cw_obs_core import (
+    SHOP_SCREEN_NAME,
+    area_center,
+)
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionRefreshShopParam,
 )
@@ -39,6 +42,7 @@ from sr_od.application.currency_war.operations.cw_op.cw_shop_action_ops import (
 )
 from sr_od.application.currency_war.telemetry.journal_query import row_sig
 from sr_od.application.currency_war.telemetry.schema import serialize_action
+from sr_od.backend.operation_registry import coerce_params
 
 _OBS = ChannelSig(family='obs', actor='test')
 _REFRESH_BTN = Point(1500, 900)
@@ -112,3 +116,22 @@ def test_no_match_context_fails_before_clicking(
     assert not result.is_success
     assert '没有对局上下文' in (result.status or '')
     assert ctrl.recorded_clicks == []
+
+
+def test_direct_call_without_env_takes_button_from_screen_archive(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """直调(不传执行环境):点击点 = 画面档「按钮-刷新」中心(开商店画面档);参数经规整入口
+    从字典构造;回执恰一条、带动作载荷。"""
+    param = coerce_params(mod.CwActionRefreshShopOp, {'param': {'reason': 'r1'}})['param']
+    assert isinstance(param, CwActionRefreshShopParam) and param.reason == 'r1'
+    ctrl, gs, _match, _journal = _make(test_context, monkeypatch)
+    op = mod.CwActionRefreshShopOp(test_context, param)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    pt = area_center(test_context, '按钮-刷新', SHOP_SCREEN_NAME)
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [(int(pt.x), int(pt.y))]
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and receipts[0]['action'] == serialize_action(param)

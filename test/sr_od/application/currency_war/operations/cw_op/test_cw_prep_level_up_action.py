@@ -26,10 +26,12 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     game_state_of,
 )
+from sr_od.application.currency_war.kernel.cw_obs_core import SHOP_SCREEN_NAME
 from sr_od.application.currency_war.kernel.cw_vocab import CwActionLevelUpParam
 from sr_od.application.currency_war.operations.cw_op.cw_prep_level_up_action import (
     CwActionLevelUpOp,
 )
+from sr_od.application.currency_war.telemetry.schema import serialize_action
 
 _OBS = ChannelSig(family='obs', actor='test')
 
@@ -129,3 +131,21 @@ def test_no_match_context_fails_before_clicking(
     assert not result.is_success
     assert '没有对局上下文' in (result.status or '')
     assert ctrl.recorded_clicks == []
+
+
+def test_direct_call_in_open_shop_screen_writes_shop_form_receipt(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """直调(不传执行环境)且对局状态里当前画面是开商店:回执按店内形态写——
+    screen = 开商店、无 detail、载荷带动作(画面名读对局状态,不读屏)。"""
+    param = CwActionLevelUpParam(cost=4, clicks=1)
+    ctrl, gs, op = _make(test_context, monkeypatch, param)
+    _seed(gs)
+    gs.observe(gs.current_screen, SHOP_SCREEN_NAME, sig=_OBS)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert list(gs.receipts.value or []) == [{
+        'op': 'CwActionLevelUpParam', 'reason': '', 'screen': SHOP_SCREEN_NAME,
+        'action': serialize_action(param)}]

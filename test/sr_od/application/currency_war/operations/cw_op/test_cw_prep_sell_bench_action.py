@@ -32,6 +32,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     Unit,
     game_state_of,
 )
+from sr_od.application.currency_war.kernel.cw_obs_core import SHOP_SCREEN_NAME
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionSellBenchParam,
 )
@@ -44,6 +45,7 @@ from sr_od.application.currency_war.operations.cw_op.cw_shop_action_ops import (
     ShopVisitLedger,
 )
 from sr_od.application.currency_war.sim import cw_sim_ports
+from sr_od.application.currency_war.telemetry.schema import serialize_action
 
 _PREP_SCREEN = '货币战争-备战'
 _SHOP_SCREEN = '货币战争-备战-开商店'
@@ -303,3 +305,23 @@ def test_sim_shape_mechanical_silent_report_walks(sell_ctx, monkeypatch
     assert controller.recorded_drags == []
     assert controller.recorded_mouse_moves == []
     assert gs.bench.value.slots[0].kind == 'empty'
+
+
+def test_direct_call_in_open_shop_screen_writes_shop_form_receipt(
+        sell_ctx, monkeypatch) -> None:
+    """直调(不传执行环境)且对局状态里当前画面是开商店:回执按店内形态写——
+    screen = 开商店、无 detail、载荷带动作(画面名读对局状态,不读屏)。"""
+    param = CwActionSellBenchParam(slot=1, reason='shop_fuel')
+    gs = _attach_match_gs(
+        sell_ctx, monkeypatch,
+        [BenchSlot(kind='unit', unit=_unit('银狼'))] + [BenchSlot()] * 8)
+    gs.observe(gs.current_screen, SHOP_SCREEN_NAME, sig=_OBS)
+    op, _controller = _make_op(sell_ctx, param)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert list(gs.receipts.value or []) == [{
+        'op': 'CwActionSellBenchParam', 'reason': '', 'screen': SHOP_SCREEN_NAME,
+        'action': serialize_action(param)}]
