@@ -1,0 +1,114 @@
+"""刷新商店动作 op 的行为测试(文件镜像 cw_op/cw_refresh_shop_action.py)。
+
+锁的设计约定:
+- 回执自己写:执行完恰一条,店内形态(op = 参数类名、reason = ''、无 detail、
+  screen = 开商店、载荷带动作序列化结果),来源名 = op 类名;
+- 点击点 = 执行环境给的刷新钮;
+- 没有对局上下文 → 入口第一句失败、零点击、不写回执。
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+from test.conftest import SrTestContext
+from test.harness.cw_fixture_controller import CwFixtureController
+from test.harness.fixture_controller import fast_sleep
+
+from one_dragon.base.geometry.point import Point
+from sr_od.application.currency_war.kernel import cw_game_state
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    BenchSlot,
+    BenchView,
+    ChannelSig,
+    ShopPayload,
+    ShopSlot,
+    game_state_of,
+)
+from sr_od.application.currency_war.kernel.cw_obs_core import SHOP_SCREEN_NAME
+from sr_od.application.currency_war.kernel.cw_vocab import (
+    CwActionRefreshShopParam,
+)
+from sr_od.application.currency_war.operations.cw_op import (
+    cw_refresh_shop_action as mod,
+)
+from sr_od.application.currency_war.operations.cw_op.cw_shop_action_ops import (
+    ShopExecEnv,
+    ShopVisitLedger,
+)
+from sr_od.application.currency_war.telemetry.journal_query import row_sig
+from sr_od.application.currency_war.telemetry.schema import serialize_action
+
+_OBS = ChannelSig(family='obs', actor='test')
+_REFRESH_BTN = Point(1500, 900)
+
+
+def _make(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+          *, with_match: bool = True,
+          ) -> tuple[CwFixtureController, object, object, list]:
+    """挂记录控制器与带状态容器的对局对象(商店牌面 = 五个空槽)。
+
+    返回(控制器, 对局状态, 对局对象, 流水)。``with_match`` 为假时不挂对局(无局)。
+    """
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    match = SimpleNamespace(session=SimpleNamespace())
+    monkeypatch.setattr(test_context, 'cw_match', match if with_match else None,
+                        raising=False)
+    gs = game_state_of(match.session) if with_match else None
+    if gs is not None:
+        gs.observe(gs.bench, BenchView(slots=[BenchSlot()] * 9), sig=_OBS)
+        gs.observe(gs.shop, ShopPayload(cards=[ShopSlot(kind='empty')] * 5), sig=_OBS)
+    journal: list = []
+    monkeypatch.setattr(cw_game_state, '_STATE_JOURNAL_SINK', journal.append)
+    monkeypatch.setattr(cw_game_state, '_RUN_ID_PROVIDER', lambda: 'run_test_refresh_shop')
+    return ctrl, gs, match, journal
+
+
+def _op(test_context: SrTestContext, match: object,
+        gs: object) -> mod.CwActionRefreshShopOp:
+    env = ShopExecEnv(op=SimpleNamespace(ctx=test_context), match=match, config=None,
+                      click_pts=[], level_btn=Point(300, 900),
+                      refresh_btn=_REFRESH_BTN, ledger=ShopVisitLedger(), state=gs,
+                      executor=None)
+    param = CwActionRefreshShopParam(reason='r1')
+    return mod.CwActionRefreshShopOp(test_context, param, env)
+
+
+def test_refresh_clicks_button_and_writes_one_receipt_with_payload(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """点刷新钮;回执恰一条、带动作载荷;来源名 = op 类名;访问账记一次刷新。"""
+    ctrl, gs, match, journal = _make(test_context, monkeypatch)
+    op = _op(test_context, match, gs)
+    journal.clear()   # 种子观察行不算动作 op 的写入
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [(1500, 900)]
+    assert op.env.ledger.total_refresh == 1
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1, receipts
+    row = receipts[0]
+    assert (row['op'], row['reason'], row['screen']) == (
+        'CwActionRefreshShopParam', '', SHOP_SCREEN_NAME)
+    assert 'detail' not in row
+    assert row['action'] == serialize_action(op.param)
+    assert [row_sig(r)['actor'] for r in journal
+            if r.get('field') == 'receipts'] == ['CwActionRefreshShopOp']
+
+
+def test_no_match_context_fails_before_clicking(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """没有对局上下文(无局):入口第一句失败,零点击、不写回执。"""
+    ctrl, _gs, match, _journal = _make(test_context, monkeypatch, with_match=False)
+    op = _op(test_context, match, None)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success
+    assert '没有对局上下文' in (result.status or '')
+    assert ctrl.recorded_clicks == []
