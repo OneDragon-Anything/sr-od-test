@@ -91,7 +91,6 @@ _SUPPLY_FRAME: tuple[str, str] = ('货币战争-备战-补给锁定', '补给节
 _NOSLEEP_MODULES: tuple[str, ...] = (
     'sr_od.application.currency_war.operations.cw_op.cw_move_unit_action',
     'sr_od.application.currency_war.operations.cw_op.cw_start_battle_action',
-    'sr_od.application.currency_war.operations.actions.drag_cw_char',
     'sr_od.application.currency_war.prep_actions',
 )
 

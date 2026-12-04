@@ -140,7 +140,6 @@ def _run_shop_loop(shop_env: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     ctrl = _ShopActionController(shop_env)
     monkeypatch.setattr(shop_env, 'controller', ctrl)
     for mod_name in (
-        'sr_od.application.currency_war.operations.actions.drag_cw_char',
         'sr_od.application.currency_war.operations.cw_op.cw_prep_sell_bench_action',
         'sr_od.application.currency_war.operations.cw_op.cw_buy_card_action',
         'sr_od.application.currency_war.operations.cw_op.cw_refresh_shop_action',

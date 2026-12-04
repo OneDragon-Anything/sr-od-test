@@ -121,7 +121,6 @@ _OBS = ChannelSig(family='obs', actor='test')
 
 #: 动作 op 执行期间可能裸睡的模块(fast_sleep 按 MRO 桩不到拖拽原语与外部模块)。
 _NOSLEEP_MODULES: tuple[str, ...] = (
-    'sr_od.application.currency_war.operations.actions.drag_cw_char',
     'sr_od.application.currency_war.operations.cw_op.cw_move_unit_action',
     'sr_od.application.currency_war.operations.cw_op.cw_prep_sell_bench_action',
     'sr_od.application.currency_war.operations.cw_op.cw_sell_deployed_action',

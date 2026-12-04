@@ -10,7 +10,7 @@
   横幅被欢愉横幅顶到下方的新布局（欢愉横幅-三横幅同屏）也命中——多尺度扫描
   在该局恢复 0.88（固定单尺度 0.68 < 阈值，是本帧暴露的回归，已修）；
 - 开拓商店面板开启态帧**不命中**：面板盖住横幅、仅左缘窄条露出——锁这个物理事实
-  防模板误配（该画面不产 extras，识别面无消费；收店走徽记锚，见 cw_toggle_shop_panel）；
+  防模板误配（该画面不产 extras，识别面无消费；收店走徽记锚，见 cw_screen_pioneer_shop_close.toggle_pioneer_shop_panel）；
 - 横幅解析：锚「打开商店」文本条目 → (余额, 开店点击点)；单行 / 两行渲染均可达；
   锚缺失 → 三元组全 None；锚在场数字缺失 → 余额 None 但点击点独立产出；
 - 胶囊在场性解析：「有商品可购买」锚命中 → True；未读到 → None
@@ -191,7 +191,7 @@ def test_train_miss_when_shop_closed() -> None:
 def test_train_miss_on_pioneer_panel_open() -> None:
     """开拓商店面板开启态帧不命中：面板盖住横幅、仅左缘窄条露出（实测最高分
     0.518 < 0.7）——锁「开启态横幅被盖」的物理事实防模板误配;该画面不产 extras,
-    收店点击走徽记锚（cw_toggle_shop_panel）,本 miss 无生产消费面。"""
+    收店点击走徽记锚（cw_screen_pioneer_shop_close.toggle_pioneer_shop_panel）,本 miss 无生产消费面。"""
     assert _run_find('rail_badge_shop_open_r4') is None
 
 

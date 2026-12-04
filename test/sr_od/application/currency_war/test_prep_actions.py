@@ -15,7 +15,9 @@
   - 奇遇介绍浮层帧 / 认不出备战形态 → 抛 ``AssertionError``、零点击、零回执;
   - 装了模拟后端时按端口可见性两问(``not visible('按钮-出战') and visible('按钮-跳过')``):
     战斗节点且免战牌在场 → 回执带 ``skip_substate=True``、免战次数递减;
-    非战斗节点即使免战牌在场也不误判跳过。
+    非战斗节点即使免战牌在场也不误判跳过;
+- 角色拖拽原语(模块级 ``drag_char`` 与守卫宿主 ``drag_char_guarded``):原语本体按给定
+  坐标直拖、零守卫零 sim 分支;宿主在窗口失焦时先激活再拖、装了模拟后端整段静默。
 
 驱动形态:发出链函数与执行器直调(不经 op 节点循环),宿主 op 只承载识别原语;
 动作 op 的模块级裸 ``time.sleep`` 经替身桩掉(harness ``fast_sleep`` 只
@@ -95,7 +97,6 @@ _NOSLEEP_MODULES: tuple[str, ...] = (
     'sr_od.application.currency_war.operations.cw_op.cw_move_unit_action',
     'sr_od.application.currency_war.operations.cw_op.cw_start_battle_action',
     'sr_od.application.currency_war.operations.cw_op.cw_prep_sell_bench_action',
-    'sr_od.application.currency_war.operations.actions.drag_cw_char',
     'sr_od.application.currency_war.prep_actions',
 )
 
@@ -661,3 +662,70 @@ def test_start_battle_sim_backend_skip_card_visibility_gate(
         assert 'skip_substate' not in r_all[-1]
     finally:
         cw_sim_ports.uninstall_sim_backend()
+
+
+# ---------------------------------------------------------------- 角色拖拽原语
+
+
+class _FakeGameWinFocus:
+    """game_win 焦点替身:is_win_active 可设,active() 记录调用。"""
+
+    def __init__(self, is_win_active: bool) -> None:
+        self.is_win_active: bool = is_win_active
+        self.win_title: str = '<fixture-fake-game-window>'
+        self.active_calls: int = 0
+
+    def active(self) -> None:
+        self.active_calls += 1
+
+
+def test_drag_char_drags_given_points_without_guards(
+        launch_env, monkeypatch) -> None:
+    """统一拖拽原语 ``drag_char``:只管按给定坐标拖——先 mouse_move 到源再拖;模拟后端
+    装着、窗口失焦时照样拖(守卫与 sim 静默都在 ``drag_char_guarded`` 那一层)。"""
+    from one_dragon.base.geometry.point import Point
+    from sr_od.application.currency_war import prep_actions
+    from sr_od.application.currency_war.sim import cw_sim_ports
+    test_context, host, ctrl = launch_env
+    monkeypatch.setattr(cw_sim_ports, 'sim_backend_installed', lambda: True)
+    game_win = _FakeGameWinFocus(is_win_active=False)
+    ctrl.game_win = game_win
+
+    prep_actions.drag_char(host, Point(100, 200), Point(300, 400))
+
+    assert ctrl.recorded_mouse_moves[0] == (100, 200), '拖前应先把光标移到源'
+    assert ctrl.recorded_drags == [((100, 200), (300, 400))]
+    assert game_win.active_calls == 0
+
+
+def test_drag_char_guarded_activates_window_on_blur(launch_env) -> None:
+    """守卫宿主 ``drag_char_guarded``(拖角色、卖备战席、卖上阵角色三个动作 op 都经它拖):
+    窗口失焦先激活再拖,焦点正常不激活;两种情况拖拽都发出。"""
+    from one_dragon.base.geometry.point import Point
+    from sr_od.application.currency_war import prep_actions
+    test_context, host, ctrl = launch_env
+    for is_win_active, expect_activate in ((False, 1), (True, 0)):
+        game_win = _FakeGameWinFocus(is_win_active)
+        ctrl.game_win = game_win
+        ctrl.recorded_drags.clear()
+
+        prep_actions.drag_char_guarded(host, test_context,
+                                       Point(100, 200), Point(300, 400))
+
+        assert ctrl.recorded_drags == [((100, 200), (300, 400))]
+        assert game_win.active_calls == expect_activate
+
+
+def test_drag_char_guarded_silent_in_sim(launch_env, monkeypatch) -> None:
+    """装了模拟后端 → 守卫宿主整段静默:零 mouse_move 零拖拽(机械动作由模拟后端推进)。"""
+    from one_dragon.base.geometry.point import Point
+    from sr_od.application.currency_war import prep_actions
+    from sr_od.application.currency_war.sim import cw_sim_ports
+    test_context, host, ctrl = launch_env
+    monkeypatch.setattr(cw_sim_ports, 'sim_backend_installed', lambda: True)
+
+    prep_actions.drag_char_guarded(host, test_context,
+                                   Point(100, 200), Point(300, 400))
+
+    assert ctrl.recorded_drags == []
+    assert ctrl.recorded_mouse_moves == []

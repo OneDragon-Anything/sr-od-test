@@ -1,20 +1,21 @@
-"""CwScreenPioneerShopClose 开拓商店面板收回 op 行为测试(harness 剧本)。
+"""开拓商店面板收回:外层 op 的「复查 + 封顶」(harness 剧本)与点击段函数(存档帧)。
 
-锁设计约定(主循环清理型画面 op:落地复查 → 点左缘徽记〔委托 CwToggleShopPanel〕→ 等一下再看):
+锁设计约定(主循环清理型画面 op:落地复查 → 点左缘徽记〔模块级函数
+``toggle_pioneer_shop_panel``〕→ 等一下再看):
 
 - 面板在 → 点徽记;下一帧面板标题不在 → 成功结束,只点一次;
 - 进来时面板已不在(派发之后画面切走)→ 不点,直接成功结束;
-- 徽记点不到(CwToggleShopPanel 失败,首开空池锁住态的形态)→ 失败,状态文案带对方的状态;
+- 徽记点不到(点击段交回失败,首开空池锁住态的形态)→ 失败,状态文案带点击段的原因;
 - 点了面板也不走 → 点满 ``MAX_CLICKS`` 次后失败(不在面板上无限点)。
 
-徽记点击的动作本体 ``CwToggleShopPanel`` 在这里换成记录桩:徽记位置随羁绊面板浮动、靠模板
-在带内定位,它的定位有自己的用例;本文件锁的是外面这层「复查 + 封顶」。
+外层 op 的用例把点击段换成记录桩:徽记位置随羁绊面板浮动、靠模板在搜索带内定位,
+它有自己的用例(本文件后半)——「命中才点、点命中位、没命中不点也不重试」。
+**期望坐标 = 存档帧真值标注**:``商店展开.webp`` 徽记中心 = (267, 262),搜索带中心
+(270, 400),两者可区分;期望值不现算(复刻被测逻辑是禁项)。
 
 面板帧 = 测试仓 screens/货币战争-备战-开拓商店/;非面板帧 = 同玩法普通备战画面
 (「标识-开拓商店」区域零共命中)。
 """
-
-from types import SimpleNamespace
 
 import pytest
 from test.conftest import SrTestContext
@@ -28,6 +29,7 @@ from test.harness.fixture_controller import (
 
 from one_dragon.base.geometry.point import Point
 from one_dragon.base.operation.operation_base import OperationResult
+from sr_od.application.currency_war.kernel.cw_obs_core import PIONEER_SHOP_SCREEN_NAME
 from sr_od.application.currency_war.operations.cw_screen import (
     cw_screen_pioneer_shop_close as close_mod,
 )
@@ -39,35 +41,64 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_pioneer_shop_
 _PANEL_FRAME: tuple[str, str] = ('货币战争-备战-开拓商店', 'panel_slots_a_r13')
 #: 收回面板后的备战帧存档。
 _PREP_FRAME: tuple[str, str] = ('货币战争-备战', 'deployed_2star')
+#: 徽记在场的开拓商店展开帧 / 徽记不在场的备战帧(开拓银轨不足 2,搜索带内无命中)。
+_BADGE_FRAME: tuple[str, str] = ('货币战争-备战-开拓商店', '商店展开')
+_BADGE_ABSENT_FRAME: tuple[str, str] = ('货币战争-备战', 'rail_badge_absent_r2')
+#: 徽记在展开帧里的中心(存档帧真值标注,见模块 docstring)。
+_BADGE_TRUTH_XY: tuple[int, int] = (267, 262)
 
 
 class _WatchedPioneerShopClose(WatchdogOperationMixin, CwScreenPioneerShopClose):
     """带看门狗的 op(流程测试防无限轮)。"""
 
 
-class _StubToggle:
-    """``CwToggleShopPanel`` 替身:回成功时点一下画面左缘(供剧本推进),回失败时不点。"""
+class _CountingFixtureController(FixtureController):
+    """计数截图次数:点击段没命中徽记时不该在函数里反复截图重试。
 
-    def __init__(self, ctx, screen_name: str, fail_status: str | None = None) -> None:
-        self._ctx = ctx
-        self._fail_status = fail_status
+    框架每轮经 ``controller.screenshot()`` 取帧,节点内兜底 ``get_screenshot()``
+    一并计数。
+    """
 
-    def execute(self):
-        if self._fail_status is not None:
-            return SimpleNamespace(success=False, status=self._fail_status)
-        self._ctx.controller.click(Point(260, 400))
-        return SimpleNamespace(success=True, status='已点击开拓商店徽记')
+    def __init__(self, ctx: SrTestContext) -> None:
+        FixtureController.__init__(self, ctx)
+        self.screenshot_calls: int = 0
+
+    def screenshot(self, independent: bool = False):
+        self.screenshot_calls += 1
+        return FixtureController.screenshot(self, independent)
+
+    def get_screenshot(self, independent: bool = False):
+        self.screenshot_calls += 1
+        return FixtureController.get_screenshot(self, independent)
+
+
+def _stub_toggle(fail_detail: str | None = None):
+    """``toggle_pioneer_shop_panel`` 替身:回成功时点一下画面左缘(供剧本推进),回失败时不点。"""
+
+    def _toggle(ctx, screen_name: str) -> tuple[bool, str]:
+        if fail_detail is not None:
+            return False, fail_detail
+        ctx.controller.click(Point(260, 400))
+        return True, '已点击开拓商店徽记'
+
+    return _toggle
+
+
+def _require_screens(test_context: SrTestContext,
+                     frames: list[tuple[str, str]]) -> None:
+    """存档缺失 skip(采到后自动恢复),不 error。"""
+    for screen_name, state in frames:
+        if not test_context.has_screen(screen_name, state):
+            pytest.skip(f'存档截图缺失:screens/{screen_name}/{state}.webp')
 
 
 def _run_op(test_context: SrTestContext,
             monkeypatch: pytest.MonkeyPatch,
             phases: list[dict],
-            toggle_fail_status: str | None = None,
+            toggle_fail_detail: str | None = None,
             ) -> tuple[FixtureController, OperationResult]:
     """装假控制器 + 跑完整 execute(),返回(控制器, 结果)供断言。"""
-    for frame in (_PANEL_FRAME, _PREP_FRAME):
-        if not test_context.has_screen(*frame):
-            pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    _require_screens(test_context, [_PANEL_FRAME, _PREP_FRAME])
     ctrl = FixtureController(
         ctx=test_context,
         standard_width=test_context.project_config.screen_standard_width,
@@ -75,9 +106,8 @@ def _run_op(test_context: SrTestContext,
     )
     monkeypatch.setattr(test_context, 'controller', ctrl)
     ctrl.set_phases(phases)
-    monkeypatch.setattr(
-        close_mod, 'CwToggleShopPanel',
-        lambda ctx, screen_name: _StubToggle(ctx, screen_name, toggle_fail_status))
+    monkeypatch.setattr(close_mod, 'toggle_pioneer_shop_panel',
+                        _stub_toggle(toggle_fail_detail))
     op = _WatchedPioneerShopClose(test_context)
     op._init_watchdog()  # type: ignore[attr-defined]
     enter_running_state(test_context)
@@ -113,17 +143,17 @@ def test_panel_absent_at_entry_succeeds_without_click(
     assert ctrl.recorded_clicks == []
 
 
-def test_badge_not_clickable_fails_with_toggle_status(
+def test_badge_not_clickable_fails_with_toggle_detail(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """徽记点不到(首开空池锁住态)→ 失败,状态文案带上收面板 op 的原因,零点击。"""
+    """徽记点不到(首开空池锁住态)→ 失败,状态文案带上点击段的原因,零点击。"""
     phases = [{'frame': _PANEL_FRAME}]
     ctrl, result = _run_op(
-        test_context, monkeypatch, phases, toggle_fail_status='开拓商店徽记未识别')
+        test_context, monkeypatch, phases, toggle_fail_detail='开拓商店徽记未识别')
 
     assert not result.success, '徽记点不到应失败交主循环'
     assert ctrl.recorded_clicks == []
     assert '开拓商店徽记未识别' in (result.status or ''), (
-        f'状态文案应带收面板 op 的原因,实际 {result.status}')
+        f'状态文案应带点击段的原因,实际 {result.status}')
 
 
 def test_panel_stuck_fails_after_max_clicks(
@@ -136,3 +166,36 @@ def test_panel_stuck_fails_after_max_clicks(
     assert len(ctrl.recorded_clicks) == CwScreenPioneerShopClose.MAX_CLICKS, (
         f'应点到上限 {CwScreenPioneerShopClose.MAX_CLICKS} 次为止,实际 {len(ctrl.recorded_clicks)}')
     assert '关不掉' in (result.status or ''), f'状态文案应说明关不掉,实际 {result.status}'
+
+
+def _run_toggle(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+                frame: tuple[str, str]) -> tuple[_CountingFixtureController, bool, str]:
+    _require_screens(test_context, [frame])
+    ctrl = _CountingFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    ctrl.set_phases([{'frame': frame}])
+    clicked, detail = close_mod.toggle_pioneer_shop_panel(
+        test_context, PIONEER_SHOP_SCREEN_NAME)
+    return ctrl, clicked, detail
+
+
+def test_toggle_clicks_badge_matched_center(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """徽记在场帧:点击恰好一次,坐标 = 搜索带内的徽记命中位(真值 (267, 262)),
+    不是搜索带中心 (270, 400)。"""
+    ctrl, clicked, detail = _run_toggle(test_context, monkeypatch, _BADGE_FRAME)
+
+    assert clicked, f'徽记命中应发出点击:{detail}'
+    assert [(c.x, c.y) for c in ctrl.recorded_clicks] == [_BADGE_TRUTH_XY]
+
+
+def test_toggle_badge_miss_reports_failure_without_retry(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """徽记不在场帧:不点,交回失败且文案带可操作提示;只截一次图(函数内不重试)。"""
+    ctrl, clicked, detail = _run_toggle(test_context, monkeypatch, _BADGE_ABSENT_FRAME)
+
+    assert not clicked, '徽记没命中不该发出点击'
+    assert '徽记未识别' in detail, f'失败文案应带可操作提示:{detail}'
+    assert ctrl.recorded_clicks == []
+    assert ctrl.screenshot_calls == 1, (
+        f'没命中应一次截图就交回失败,实际截图 {ctrl.screenshot_calls} 次')
