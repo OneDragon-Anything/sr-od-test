@@ -1,14 +1,15 @@
-"""复盘渲染器:行分组(被测 ``build_report`` 的分组与无节点行归属)。
+"""复盘渲染器:行分组(被测 ``build_report`` 的分组、按运行段分段与无节点行归属)。
 
 覆盖:节点按位面与轮次分组、无节点行的三类归属(开局段 / 未归节 / 未归行)、
-开局段无画面归属行的注记桶。章内内容见 ``test_consume_row.py`` 与
+开局段无画面归属行的注记桶、续打的多段档案按运行段分段(段标题、标题降级、
+末段漏局终行、空 run_id 行归段)。章内内容见 ``test_consume_row.py`` 与
 ``test_locate_screen.py``,命令行与策略遥测见 ``test_cli.py``;共用装置见同目录
 ``harness.py``。
 """
 
 from __future__ import annotations
 
-from test.tools.replay_render.harness import build, mkrow, section_of_kind
+from test.tools.replay_render.harness import build, mkrow, mod, section_of_kind
 
 # ---------------------------------------------------------------------------
 # 节点分组(pipeline §2)
@@ -103,3 +104,90 @@ def test_opening_unattributed_rows_bucketed():
     assert briefing.title == '画面-BOSS简报'
     assert not briefing.trailing_changes  # 种子行不再粘进简报章
     assert not open_sec.screens[0]._same_skipped
+
+
+# ---------------------------------------------------------------------------
+# 按运行段分段(续打的合并档案)
+# ---------------------------------------------------------------------------
+
+
+def _two_run_rows(*, last_final: bool) -> list[dict]:
+    """续打的两段:第一段(run_a)带一个 run_id 空的开局行、在节点 1-1 中止并写了
+    局终行;第二段(run_b)重建对局状态,又从节点 1-1 起、走到 1-2。"""
+    rows = [
+        mkrow('2026-12-02T02:49:00', 'hp', 80, run='', node=None),
+        mkrow('2026-12-02T02:49:39', 'current_screen', '货币战争-备战',
+              run='run_a', screen='货币战争-备战'),
+        mkrow('2026-12-02T03:40:00', 'match_final',
+              {'final_type': 'stopped', 'plane': 1, 'round_num': 1},
+              run='run_a', family='logic_hook', actor='MatchClose'),
+        mkrow('2026-12-02T04:10:00', 'current_screen', '货币战争-备战',
+              run='run_b', screen='货币战争-备战'),
+        mkrow('2026-12-02T04:30:00', 'current_screen', '货币战争-备战',
+              run='run_b', node=(1, 2, 'battle'), screen='货币战争-备战'),
+    ]
+    if last_final:
+        rows.append(mkrow('2026-12-02T05:02:00', 'match_final',
+                          {'final_type': 'loss', 'plane': 1, 'round_num': 2},
+                          run='run_b', node=(1, 2, 'battle'),
+                          family='logic_hook', actor='MatchClose'))
+    return rows
+
+
+def test_two_run_segments_split_chapters_and_demote_headings():
+    """两段的节点序位重叠(续打时对局状态重建):节点章各归各段,不混进同一个章。
+    报告按段出二级标题(段号、run_id、起止时分、这一段的终局);段内标题各降一级;
+    ``report.sections`` 仍是各段章组的依次拼接。"""
+    report, md = build(_two_run_rows(last_final=True))
+    lines = md.splitlines()
+
+    assert [seg.run_id for seg in report.segments] == ['run_a', 'run_b']
+    assert [[(sec.kind, sec.node.round if sec.node else None) for sec in seg.sections]
+            for seg in report.segments] == [[('open', None), ('node', 1)],
+                                            [('node', 1), ('node', 2)]]
+    assert [id(s) for s in report.sections] \
+        == [id(s) for seg in report.segments for s in seg.sections]
+    assert '## 运行段 1  run_a (02:49 ~ 03:40, 中止: stopped, 位面 1 轮 1)' in lines
+    assert '## 运行段 2  run_b (04:10 ~ 05:02, 终局: loss, 位面 1 轮 2)' in lines
+    assert lines.count('### 节点 1-1 奖励') == 2
+    assert '## 节点 1-1 奖励' not in lines and '## 节点 1-2 战斗' not in lines
+    assert '##### 0 观察' in lines and '#### 0 观察' not in lines
+
+
+def test_last_segment_without_final_row_not_covered_by_previous():
+    """后一段漏写局终行:局头的终局写「末段无局终行」,不拿前一段的中止冒充;
+    前一段自己的终局行照显示在它的段标题里,第二段的段标题写「无局终行」。"""
+    report, md = build(_two_run_rows(last_final=False))
+    lines = md.splitlines()
+
+    assert dict(report.meta)['final_type'] is None
+    assert '- 终局: —(末段无局终行)' in lines
+    assert '## 运行段 1  run_a (02:49 ~ 03:40, 中止: stopped, 位面 1 轮 1)' in lines
+    assert '## 运行段 2  run_b (04:10 ~ 04:30, 无局终行)' in lines
+
+
+def test_empty_run_id_rows_join_neighbor_segment():
+    """run_id 为空的行并入前一行所在的段,段首的空行并入后一行所在的段;
+    整份流水的 run_id 都空 = 只有一段。"""
+    rows = [mkrow(f't{i}', 'hp', i, run=run) for i, run in enumerate(
+        ['', 'run_a', '', 'run_b', ''], start=1)]
+    split = mod._split_runs(sorted(rows, key=lambda r: r['ts']))
+    assert [(rid, len(items)) for rid, items in split] == [('run_a', 3), ('run_b', 2)]
+    assert [r['field'] for _rid, items in split for _i, r in items] == ['hp'] * 5
+
+    report, _md = build([mkrow('t1', 'hp', 1, run=''), mkrow('t2', 'hp', 2, run='')])
+    assert len(report.segments) == 1 and report.segments[0].run_id == ''
+
+
+def test_archive_with_several_runs_in_metadata_but_one_run_in_rows_not_split():
+    """档案元数据写着多个运行段、流水切片里只有一个:按流水分段,只有一段,
+    不出段标题,标题层级同单段档案。"""
+    rows = [mkrow('t1', 'current_screen', '货币战争-备战', screen='货币战争-备战')]
+    report = mod.build_report(rows, mod.JournalReadStats(), game_id='x',
+                              archive={'runs': ['run_t', 'run_other']})
+    lines = mod.render_markdown(report).splitlines()
+
+    assert len(report.segments) == 1
+    assert not any(line.startswith('## 运行段') for line in lines)
+    assert '## 节点 1-1 奖励' in lines
+    assert any(line.startswith('### 节点 1-1 奖励 ') for line in lines)

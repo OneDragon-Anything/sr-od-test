@@ -205,9 +205,48 @@ def test_loader_tolerates_bad_lines_and_filters_run(tmp_path: Path):
         encoding='utf-8')
     tele = mod.load_strategy_telemetry(d, {'run_t'})
     assert [r.dtag for r in tele.records] == ['probe:1', 'probe:2']
-    assert tele.by_dtag['probe:1'].entry == 'decide_supply'   # 首现优先
+    assert tele.by_dtag[('run_t', 'probe:1')].entry == 'decide_supply'   # 同段首现优先
     assert tele.records[0].payload == {'k': 1}
     assert ('decide_supply', 1, 1) in tele.by_chapter
+
+
+def test_same_dtag_in_two_runs_mounts_on_own_segment(tmp_path: Path):
+    """多段档案(续打)的策略遥测按 (run_id, dtag) 建索引:续打前重启服务会重建策略
+    实例,第二段的决策序号从头数、dtag 与第一段同值——两条记录都留下,各挂在自己
+    那个运行段的同一个节点章上,不串段(章级挂载只在本段的章里找)。"""
+    rows = [
+        mkrow('t1', 'current_screen', '货币战争-遭遇节点',
+              node=(1, 1, 'encounter'), screen='货币战争-遭遇节点', run='run_a'),
+        mkrow('t2', 'match_final', {'final_type': 'stopped', 'plane': 1,
+                                    'round_num': 1}, run='run_a',
+              node=(1, 1, 'encounter'), family='logic_hook', actor='MatchClose'),
+        mkrow('t3', 'current_screen', '货币战争-遭遇节点',
+              node=(1, 1, 'encounter'), screen='货币战争-遭遇节点', run='run_b'),
+    ]
+    recs = [
+        mkrec('probe:1', 'decide_encounter', node=(1, 1), payload={'seg': 'a'},
+              run_id='run_a'),
+        mkrec('probe:1', 'decide_encounter', node=(1, 1), payload={'seg': 'b'},
+              run_id='run_b'),
+    ]
+    tele = mod.load_strategy_telemetry(write_strategy(tmp_path, recs),
+                                       {'run_a', 'run_b'})
+    assert [(r.run_id, r.dtag) for r in tele.records] \
+        == [('run_a', 'probe:1'), ('run_b', 'probe:1')]   # 同 dtag 不同段:两条都留
+
+    report = mod.build_report(rows, mod.JournalReadStats(), game_id='fixture',
+                              strategy=tele)
+    md = mod.render_markdown(report)
+
+    chapters = [scr for seg in report.segments for sec in seg.sections
+                for scr in sec.screens if scr.title == '画面-遭遇']
+    assert [[r.run_id for r in c.strategy_records] for c in chapters] \
+        == [['run_a'], ['run_b']]
+    assert not tele.unattached
+    i_a = md.index('- seg: a')
+    i_seg2 = md.index('## 运行段 2  run_b')
+    i_b = md.index('- seg: b')
+    assert i_a < i_seg2 < i_b   # 第一段的依据在第一段里,第二段的在第二段里
 
 
 def test_action_join_basis_block_position_and_payload(tmp_path: Path):
