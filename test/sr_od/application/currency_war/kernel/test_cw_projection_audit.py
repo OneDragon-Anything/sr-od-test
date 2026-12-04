@@ -1,8 +1,8 @@
 """字段投影审计表的登记(镜像 kernel/cw_projection_audit.py)。
 
-锁的设计约定(选择坐标观察上报):每个「选项坐标伴随域」(``*_opts_xy`` 族——补给、投资环境、
-投资策略、秘典选卡、武装箱选卡、幕后茶歇、茶歇对话)都登记成「只有观察写端」;审计表里不留
-已经不存在的字段名。
+锁的设计约定(选择坐标观察上报 + 开拓商店建账):每个「选项坐标伴随域」(``*_opts_xy`` 族——补给、
+投资环境、投资策略、秘典选卡、武装箱选卡、幕后茶歇、茶歇对话)都登记成「只有观察写端」;开拓商店
+三个字段(余额 / 商品池 / 累计消费进度)同样只有观察写端;审计表里不留已经不存在的字段名。
 """
 from __future__ import annotations
 
@@ -28,6 +28,11 @@ _OPTION_POINT_DOMAINS: tuple[str, ...] = (
     'invest_strategy_opts_xy',
 )
 
+#: 开拓商店三字段(观察上报唯一写端;买商品、刷新两个动作 op 上报零写)。
+_TRAIN_SHOP_FIELDS: tuple[str, ...] = (
+    'train_shop_balance', 'train_shop_cards', 'train_shop_spent',
+)
+
 
 def test_option_point_domains_are_audited_as_observation_only() -> None:
     assert audit_missing_fields(list(_OPTION_POINT_DOMAINS)) == []
@@ -38,3 +43,9 @@ def test_option_point_domains_are_audited_as_observation_only() -> None:
     names = [f.name for f in dataclasses.fields(GameState)
              if isinstance(getattr(gs, f.name), Field)]
     assert audit_stale_keys(names) == []
+
+
+def test_train_shop_fields_are_audited_as_observation_only() -> None:
+    assert audit_missing_fields(list(_TRAIN_SHOP_FIELDS)) == []
+    for name in _TRAIN_SHOP_FIELDS:
+        assert PROJECTION_AUDIT[name].status == AUDIT_OBSERVATION_ONLY
