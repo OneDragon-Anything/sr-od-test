@@ -126,8 +126,8 @@ def test_guard_assertions(sell_ctx, monkeypatch) -> None:
         CwActionSellDeployedParam(row='front', slot=0),
         CwActionSellDeployedParam(row='front', slot=-1),
         CwActionSellDeployedParam(row='front', slot=5),
-        CwActionSellDeployedParam(row='back', slot=0),
-        CwActionSellDeployedParam(row='back', slot=7),   # 缺省档 6 上界外
+        CwActionSellDeployedParam(row='back', slot=0, back_slot_count=6),
+        CwActionSellDeployedParam(row='back', slot=7, back_slot_count=6),   # 6 格档上界外
         CwActionSellDeployedParam(row='back', slot=1, back_slot_count=5),
         CwActionSellDeployedParam(row='back', slot=8, back_slot_count=7),
         CwActionSellDeployedParam(row='back', slot=99, back_slot_count=9),
@@ -188,6 +188,48 @@ def test_back_expanded_slot_resolves_archive(sell_ctx, monkeypatch) -> None:
     assert result.is_success
 
 
+def test_back_slot_count_defaults_to_observed_layout(sell_ctx, monkeypatch) -> None:
+    """后排格数可不传:取对局状态里后排格数的观察值(观察到 7 格 → 按后排 7 槽档
+    解析拖点)。"""
+    _attach_match(sell_ctx, monkeypatch)
+    gs = game_state_of(sell_ctx.cw_match.session)
+    gs.observe(gs.back_layout, 7, sig=_OBS)
+    param = CwActionSellDeployedParam(row='back', slot=7)
+    op, controller = _make_op(sell_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    expected_start = _expected_center(sell_ctx, '后排7槽-7')
+    expected_end = _expected_center(sell_ctx, '区域-出售区')
+    assert controller.recorded_drags == [(expected_start, expected_end)]
+    assert result.is_success
+
+
+def test_back_slot_count_missing_without_observation_fails(sell_ctx, monkeypatch) -> None:
+    """后排格数没传、对局状态里也没有它的观察值(值是空,或仍是开局预填):带原因
+    失败,零拖拽、零回执。"""
+    _attach_match(sell_ctx, monkeypatch)
+    gs = game_state_of(sell_ctx.cw_match.session)
+    param = CwActionSellDeployedParam(row='back', slot=2)
+    op, controller = _make_op(sell_ctx, param)
+
+    with fast_sleep(op):
+        result = op.run()
+    assert not result.is_success
+    assert '没传后排格数' in (result.status or '')
+    assert controller.recorded_drags == []
+    assert list(gs.receipts.value or []) == []
+
+    gs.write_logic_rand(gs.back_layout, 6, produced_by='test', evidence='test',
+                        sig=ChannelSig(family='logic_action', actor='test',
+                                       mode='compute'))
+    with fast_sleep(op):
+        result_prefill = op.run()
+    assert not result_prefill.is_success
+    assert '没传后排格数' in (result_prefill.status or '')
+    assert controller.recorded_drags == []
+    assert list(gs.receipts.value or []) == []
+
+
 def test_round_detail_carries_reject_code(sell_ctx, monkeypatch) -> None:
     """拒单帧 round detail:目标槽空 → success + deployed_slot_out_of_range
     拒单码段(机械成功语义不变,拖拽照发;禁补拖口径)。"""
@@ -234,7 +276,7 @@ def test_round_detail_clean_on_accounted_frame(sell_ctx, monkeypatch) -> None:
     assert '记账拒单' not in (result.status or '')
     assert gs.deployed.value.front_slots[3] is None
 
-    back_param = CwActionSellDeployedParam(row='back', slot=2)
+    back_param = CwActionSellDeployedParam(row='back', slot=2, back_slot_count=6)
     op_back, _ = _make_op(sell_ctx, back_param)
     with fast_sleep(op_back):
         result_back = op_back.run()

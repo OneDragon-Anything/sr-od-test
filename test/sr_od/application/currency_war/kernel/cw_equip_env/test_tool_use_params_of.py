@@ -132,4 +132,4 @@ def test_back_layout_not_consumed() -> None:
         ('冶金炉', 'furnace_single', '量产型装甲'),
     ])
     assert len(params) == 1
-    assert params[0].back_slot_count == 6   # 词表缺省,不经 back_layout
+    assert params[0].back_slot_count is None   # 词表缺省(没传),不经 back_layout

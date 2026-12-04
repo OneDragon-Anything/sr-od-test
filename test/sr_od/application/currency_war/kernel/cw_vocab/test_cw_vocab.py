@@ -36,7 +36,7 @@ def test_from_dict_full_and_minimal() -> None:
     minimal = CwActionWearEquipParam.from_dict(
         {'src_cx': 1, 'src_cy': 2, 'row': 'back', 'slot': 1})
     assert (minimal.src_cx, minimal.src_cy) == (1, 2)
-    assert minimal.back_slot_count == 6
+    assert minimal.back_slot_count is None   # 没传 = None,动作 op 取对局状态观察值
     assert minimal.item_name == ''
     assert minimal.char_name == ''
     assert minimal.route_tag == ''
@@ -83,7 +83,7 @@ _CHAR_CLASSES = (CwActionWrenchUseParam, CwActionPrecisionWrenchUseParam,
 
 def test_dual_mode_from_dict_full_and_minimal() -> None:
     """双模类 from_dict:全字段 dict 逐字段透传;最小 dict(必填 3 项)
-    落全缺省(tgt 哨兵 0/back_slot_count 6/名称空);未知键忽略。"""
+    落全缺省(tgt 哨兵 0/back_slot_count None/名称空);未知键忽略。"""
     full = CwActionFurnaceUseParam.from_dict({
         'target_kind': 'equip', 'tool_cx': 1660, 'tool_cy': 120,
         'tgt_cx': 1740, 'tgt_cy': 210, 'row': 'back', 'slot': 3,
@@ -104,7 +104,7 @@ def test_dual_mode_from_dict_full_and_minimal() -> None:
     assert (minimal.tool_cx, minimal.tool_cy) == (1, 2)
     assert (minimal.tgt_cx, minimal.tgt_cy) == (0, 0)   # 未传哨兵
     assert minimal.row == '' and minimal.slot == 0
-    assert minimal.back_slot_count == 6
+    assert minimal.back_slot_count is None   # 没传 = None,动作 op 取对局状态观察值
     assert minimal.item_name == '' and minimal.char_name == ''
     assert minimal.route_tag == ''
 
@@ -131,7 +131,7 @@ def test_char_mode_from_dict_full_and_minimal() -> None:
 
         minimal = cls.from_dict({'tool_cx': 1, 'tool_cy': 2,
                                  'row': 'front', 'slot': 1})
-        assert minimal.back_slot_count == 6
+        assert minimal.back_slot_count is None   # 没传 = None,动作 op 取对局状态观察值
         assert minimal.char_name == ''
         assert minimal.route_tag == ''
 
@@ -189,7 +189,7 @@ from sr_od.application.currency_war.kernel.cw_vocab import (  # noqa: E402
 
 def test_move_unit_from_dict_full_and_minimal() -> None:
     """统一拖动 from_dict:全字段 dict 逐字段透传;最小 dict(必填 4 项)
-    落全缺省(back_slot_count 6/reason/expect/route_tag 空);未知键忽略。"""
+    落全缺省(back_slot_count None/reason/expect/route_tag 空);未知键忽略。"""
     full = CwActionMoveUnitParam.from_dict({
         'src_domain': 'bench', 'src_slot': 2, 'dst_domain': 'back',
         'dst_slot': 7, 'back_slot_count': 8, 'reason': 'deploy_diff_place',
@@ -204,14 +204,14 @@ def test_move_unit_from_dict_full_and_minimal() -> None:
     minimal = CwActionMoveUnitParam.from_dict({
         'src_domain': 'front', 'src_slot': 1,
         'dst_domain': 'bench', 'dst_slot': 1})
-    assert minimal.back_slot_count == 6
+    assert minimal.back_slot_count is None   # 没传 = None,动作 op 取对局状态观察值
     assert minimal.reason == '' and minimal.expect == ''
     assert minimal.route_tag == ''
 
     p = CwActionMoveUnitParam.from_dict({
         'src_domain': 'bench', 'src_slot': 1, 'dst_domain': 'front',
         'dst_slot': 1, 'legacy_extra': 'x'})
-    assert p.back_slot_count == 6   # 未知键不影响缺省
+    assert p.back_slot_count is None   # 未知键不影响缺省
 
 
 def test_move_unit_action_key_rules() -> None:
@@ -235,7 +235,7 @@ from sr_od.application.currency_war.kernel.cw_vocab import (  # noqa: E402
 
 def test_sell_deployed_from_dict_full_and_minimal() -> None:
     """卖上阵 from_dict:全字段 dict 逐字段透传;最小 dict(必填 2 项 row/slot)
-    落全缺省(back_slot_count 6/income None/reason/expect/route_tag 空);
+    落全缺省(back_slot_count None/income None/reason/expect/route_tag 空);
     未知键忽略。"""
     full = CwActionSellDeployedParam.from_dict({
         'row': 'back', 'slot': 7, 'back_slot_count': 8, 'income': 5,
@@ -251,14 +251,14 @@ def test_sell_deployed_from_dict_full_and_minimal() -> None:
     minimal = CwActionSellDeployedParam.from_dict({
         'row': 'front', 'slot': 4})
     assert minimal.row == 'front' and minimal.slot == 4
-    assert minimal.back_slot_count == 6
+    assert minimal.back_slot_count is None   # 没传 = None,动作 op 取对局状态观察值
     assert minimal.income is None
     assert minimal.reason == '' and minimal.expect == ''
     assert minimal.route_tag == ''
 
     p = CwActionSellDeployedParam.from_dict({
         'row': 'front', 'slot': 1, 'legacy_extra': 'x'})
-    assert p.back_slot_count == 6   # 未知键不影响缺省
+    assert p.back_slot_count is None   # 未知键不影响缺省
 
 
 def test_sell_deployed_action_key_rules() -> None:

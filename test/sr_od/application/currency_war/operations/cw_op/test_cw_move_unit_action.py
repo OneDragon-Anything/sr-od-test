@@ -140,7 +140,8 @@ def test_guard_assertions(move_ctx, monkeypatch) -> None:
         CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                               dst_domain='front', dst_slot=5),
         CwActionMoveUnitParam(src_domain='bench', src_slot=1,
-                              dst_domain='back', dst_slot=7),
+                              dst_domain='back', dst_slot=7,
+                              back_slot_count=6),
         CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                               dst_domain='back', dst_slot=1,
                               back_slot_count=5),
@@ -186,6 +187,58 @@ def test_back_expanded_slot_resolves_archive(move_ctx, monkeypatch) -> None:
     expected_end = _expected_center(move_ctx, '后排7槽-7')
     assert controller.recorded_drags == [(expected_start, expected_end)]
     assert result.is_success
+
+
+def test_back_slot_count_defaults_to_observed_layout(move_ctx, monkeypatch) -> None:
+    """后排格数可不传:取对局状态里后排格数的观察值(观察到 7 格 → 按后排 7 槽档
+    解析拖点)。"""
+    _attach_match(move_ctx, monkeypatch)
+    gs = game_state_of(move_ctx.cw_match.session)
+    gs.observe(gs.back_layout, 7, sig=_OBS)
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=2,
+                                  dst_domain='back', dst_slot=7)
+    op, controller = _make_op(move_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    expected_start = _expected_center(move_ctx, '备战栏-2')
+    expected_end = _expected_center(move_ctx, '后排7槽-7')
+    assert controller.recorded_drags == [(expected_start, expected_end)]
+    assert result.is_success
+
+
+def test_back_slot_count_missing_without_observation_fails(move_ctx, monkeypatch) -> None:
+    """后排格数没传、对局状态里也没有它的观察值(值是空,或仍是开局预填):带原因
+    失败,零拖拽、零回执;不涉及后排的拖动不受影响。"""
+    _attach_match(move_ctx, monkeypatch)
+    gs = game_state_of(move_ctx.cw_match.session)
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                                  dst_domain='back', dst_slot=1)
+    op, controller = _make_op(move_ctx, param)
+
+    with fast_sleep(op):
+        result = op.run()
+    assert not result.is_success
+    assert '没传后排格数' in (result.status or '')
+    assert controller.recorded_drags == []
+    assert list(gs.receipts.value or []) == []
+
+    gs.write_logic_rand(gs.back_layout, 6, produced_by='test', evidence='test',
+                        sig=ChannelSig(family='logic_action', actor='test',
+                                       mode='compute'))
+    with fast_sleep(op):
+        result_prefill = op.run()
+    assert not result_prefill.is_success
+    assert '没传后排格数' in (result_prefill.status or '')
+    assert controller.recorded_drags == []
+
+    # 不涉及后排:没有观察值也照常拖
+    front_param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                                        dst_domain='front', dst_slot=1)
+    op_front, controller_front = _make_op(move_ctx, front_param)
+    with fast_sleep(op_front):
+        result_front = op_front.run()
+    assert result_front.is_success
+    assert len(controller_front.recorded_drags) == 1
 
 
 def test_round_detail_carries_reject_code(move_ctx, monkeypatch) -> None:
@@ -261,7 +314,8 @@ def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
 
     # 默认拦截：守卫断言、零拖拽、状态不变
     param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
-                                  dst_domain='back', dst_slot=1)
+                                  dst_domain='back', dst_slot=1,
+                                  back_slot_count=6)
     op, controller = _make_op(move_ctx, param)
     with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
         op.run()
@@ -274,7 +328,7 @@ def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
     # force=True 放行：正常拖拽并记账
     force_param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                         dst_domain='back', dst_slot=1,
-                                        force=True)
+                                        back_slot_count=6, force=True)
     op2, controller2 = _make_op(move_ctx, force_param)
     with fast_sleep(op2):
         result2 = op2.run()
@@ -304,7 +358,8 @@ def test_position_mismatch_on_swap_blocked(move_ctx, monkeypatch) -> None:
 
     # common 角色从后排拖到前排，但前排的仅前台角色会被换到后排 → 拦截
     param = CwActionMoveUnitParam(src_domain='back', src_slot=1,
-                                  dst_domain='front', dst_slot=1)
+                                  dst_domain='front', dst_slot=1,
+                                  back_slot_count=6)
     op, controller = _make_op(move_ctx, param)
     with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
         op.run()

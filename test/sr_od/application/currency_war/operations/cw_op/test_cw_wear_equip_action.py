@@ -161,6 +161,58 @@ def test_back_slot_beyond_six_resolves_archive(wear_ctx, monkeypatch) -> None:
     assert result.is_success
 
 
+def test_back_slot_count_defaults_to_observed_layout(wear_ctx, monkeypatch) -> None:
+    """后排格数可不传:取对局状态里后排格数的观察值(观察到 7 格 → 按后排 7 槽档
+    解析拖点)。"""
+    _attach_match(wear_ctx, monkeypatch)
+    gs = game_state_of(wear_ctx.cw_match.session)
+    gs.observe(gs.back_layout, 7, sig=_OBS)
+    param = CwActionWearEquipParam(src_cx=100, src_cy=200, row='back', slot=7,
+                                   item_name='量产型装甲', char_name='刃')
+    op, controller = _make_op(wear_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    expected = _expected_drag_point(wear_ctx, '后排7槽-7')
+    assert controller.recorded_drags == [((100, 200), expected)]
+    assert result.is_success
+
+
+def test_back_slot_count_missing_without_observation_fails(wear_ctx, monkeypatch) -> None:
+    """后排格数没传、对局状态里也没有它的观察值(值是空,或仍是开局预填):带原因
+    失败,零拖拽、零回执;穿到前排不受影响。"""
+    _attach_match(wear_ctx, monkeypatch)
+    gs = game_state_of(wear_ctx.cw_match.session)
+    param = CwActionWearEquipParam(src_cx=100, src_cy=200, row='back', slot=2,
+                                   item_name='量产型装甲', char_name='刃')
+    op, controller = _make_op(wear_ctx, param)
+
+    with fast_sleep(op):
+        result = op.run()
+    assert not result.is_success
+    assert '没传后排格数' in (result.status or '')
+    assert controller.recorded_drags == []
+    assert list(gs.receipts.value or []) == []
+
+    gs.write_logic_rand(gs.back_layout, 6, produced_by='test', evidence='test',
+                        sig=ChannelSig(family='logic_action', actor='test',
+                                       mode='compute'))
+    with fast_sleep(op):
+        result_prefill = op.run()
+    assert not result_prefill.is_success
+    assert '没传后排格数' in (result_prefill.status or '')
+    assert controller.recorded_drags == []
+
+    # 穿到前排:没有观察值也照常拖
+    front_param = CwActionWearEquipParam(src_cx=100, src_cy=200, row='front',
+                                         slot=1, item_name='量产型装甲',
+                                         char_name='刃')
+    op_front, controller_front = _make_op(wear_ctx, front_param)
+    with fast_sleep(op_front):
+        result_front = op_front.run()
+    assert result_front.is_success
+    assert len(controller_front.recorded_drags) == 1
+
+
 def test_round_detail_carries_reject_code(wear_ctx, monkeypatch) -> None:
     """拒单帧 round detail:坐标不在伴随域 → success + 拒单码段。"""
     param = CwActionWearEquipParam(src_cx=1740, src_cy=210, row='front',
