@@ -4,7 +4,9 @@ cw_pick_chimera_action.py)。
 锁的设计约定:
 - 画面 op 两节点:观察(入口画面判定 + 认一遍上报 + 守卫)→ 决策动作(零参决策 → 刷新终结 ∨ pick 终结);
 - 选卡案:``need_select`` 随 ``gs.chimera_selected``(未选中 = 候选 → 确认;已选中 = 只点确认);
-- 刷新案:点「按钮-刷新」后 round_success 且不点卡;策略建议刷新但画面无刷新区 → AssertionError 零点击;
+- 刷新案(刷新走动作 op ``CwActionRefreshChimera``):点「按钮-刷新」后 round_success 且不点卡,回执一条
+  带刷新前剩余次数;画面无刷新区(对局状态里没有剩余次数)→ 动作 op 带原因失败,画面 op 以失败
+  结束本次访问、零点击;
 - 道具面板案:具名 round_fail 零点击;
 - 动作 op:点击序列 = 候选坐标(来自状态容器 ``chimera_opts[slot - 1].xy``)→「按钮-确认选择」;
   slot 越界 / 缺 xy → AssertionError 零点击;round data 携纯画面转移声明(trigger='',next_screen = 备战)。
@@ -131,25 +133,32 @@ def test_pick_already_selected_only_confirm(test_context: SrTestContext,
 
 def test_refresh_clicks_refresh_only(test_context: SrTestContext,
                                      monkeypatch: pytest.MonkeyPatch) -> None:
-    """刷新案:点「按钮-刷新」后 round_success 且不点卡。"""
-    controller, _gs, _fed, op = _attach(
+    """刷新案:点「按钮-刷新」后 round_success 且不点卡;回执一条,detail 带刷新前剩余次数。"""
+    controller, gs, _fed, op = _attach(
         test_context, monkeypatch, '5档-可刷新',
         CwActionRefreshChimeraParam(reason='t'))
-    _run_op(test_context, op)
+    result = _run_op(test_context, op)
+    assert result is not None and result.success, result
     assert len(controller.recorded_clicks) == 1, controller.recorded_clicks
     assert all(_in_rect(p, _REFRESH_RECT) for p in controller.recorded_clicks), controller.recorded_clicks
     assert not controller.click_hit_area(_SCREEN, _CONFIRM_AREA)
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and receipts[0]['op'] == 'CwActionRefreshChimeraParam', receipts
+    assert receipts[0]['detail'] == f'刷新奇美拉候选(刷新前剩余 {gs.chimera_refresh_left.value} 次)'
 
 
-def test_refresh_without_refresh_area_asserts_zero_click(
+def test_refresh_without_refresh_area_ends_visit_with_round_fail(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """3 档面板没有刷新区:策略仍建议刷新 → 守卫断言被框架收敛为访问失败,零点击。"""
-    controller, _gs, _fed, op = _attach(
+    """3 档面板没有刷新区:策略仍建议刷新 → 刷新动作 op 带原因失败,画面 op 以失败结束本次访问
+    (状态文案带动作 op 的原因),零点击、不写回执。"""
+    controller, gs, _fed, op = _attach(
         test_context, monkeypatch, '3档-未选择',
         CwActionRefreshChimeraParam(reason='t'))
     result = _run_op(test_context, op)
     assert result is not None and not result.success, result
+    assert '刷新余量没读到' in (result.status or ''), result.status
     assert controller.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
 
 
 def test_item_panel_named_fail_zero_click(test_context: SrTestContext,

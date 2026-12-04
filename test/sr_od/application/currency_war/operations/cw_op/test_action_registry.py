@@ -78,7 +78,6 @@ from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionPickPlannerParam,
     CwActionPickStarTomeParam,
     CwActionPickSupplyParam,
-    CwActionRefreshChimeraParam,
     CwActionRefreshInvestCardsParam,
     CwActionRefreshNodeOptionsParam,
     CwActionRefreshSupplyParam,
@@ -104,13 +103,12 @@ from sr_od.application.currency_war.prep_actions import (
 )
 from sr_od.application.currency_war.telemetry.journal_query import row_sig
 
-#: 四刷新建议动作不经注册表(分屏形态各异,刷新链由画面 op 内置动作
-#: 承载,action-op.md §2;词表在场但注册表解析不辖)。
+#: 遭遇 / 补给 / 投资三屏的刷新建议不经注册表(分屏形态各异,刷新链由画面 op
+#: 内置动作承载,action-op.md §2;词表在场但注册表解析不辖)。
 _NOT_IN_REGISTRY: tuple[type, ...] = (
     CwActionRefreshNodeOptionsParam,
     CwActionRefreshSupplyParam,
     CwActionRefreshInvestCardsParam,
-    CwActionRefreshChimeraParam,
 )
 
 #: 暂排在参数化契约之外的备战域占位 op(开店占位执行即抛,转真后移出本集合)。
@@ -271,8 +269,8 @@ def _seed_prep_gs(ctx: SrTestContext, monkeypatch: pytest.MonkeyPatch,
 
 
 def test_registry_resolves_all_vocab_types() -> None:
-    """统一词表全量可解析(刷新四动作豁免;行序 isinstance 首中语义的
-    类级同构)。"""
+    """统一词表全量可解析(遭遇 / 补给 / 投资三屏的刷新建议豁免;行序 isinstance
+    首中语义的类级同构)。"""
     for action_type in CW_ACTION_TYPES:
         if action_type in _NOT_IN_REGISTRY:
             continue
