@@ -57,7 +57,8 @@ def test_observe_writes_state_and_refresh_clicks_left_of_count_text(
     assert result.success, f'刷新分支应 success,实际 {result.status!r}'
     assert [o.char for o in match.gs.supply.value.options] == ['灵砂', '姬子·启行', '丹恒·饮月', '万敌', '娜塔莎']
     assert match.gs.supply_refresh_left.value == 1
-    assert len(op._card_points) == 5
+    # 点卡点随观察上报进状态容器坐标域(动作 op 按 slot 自取),五列齐。
+    assert len(match.gs.supply_opts_xy.value or []) == 5
     assert len(ctrl.recorded_clicks) == 1, f'刷新 = 只点圆钮一次,实际点击 {ctrl.recorded_clicks}'
     click = ctrl.recorded_clicks[0]
     assert 1300 <= click.x <= 1330 and 970 <= click.y <= 995, \

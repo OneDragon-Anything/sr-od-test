@@ -36,9 +36,6 @@ from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionRefreshChimeraParam,
 )
 from sr_od.application.currency_war.kernel.cw_world_decl import WorldDecl
-from sr_od.application.currency_war.operations.cw_op.cw_overlay_pick_env import (
-    OverlayPickExecEnv,
-)
 from sr_od.application.currency_war.operations.cw_op.cw_pick_chimera_action import (
     CwActionPickChimeraOp,
 )
@@ -174,10 +171,9 @@ def test_action_op_guards_zero_click(test_context: SrTestContext,
     controller, gs, fed, host = _attach(
         test_context, monkeypatch, '3档-未选择', CwActionPickChimeraParam(slot=1))
 
-    def _op(slot: int, need_select: bool = True) -> CwActionPickChimeraOp:
+    def _op(slot: int) -> CwActionPickChimeraOp:
         return CwActionPickChimeraOp(
-            test_context, CwActionPickChimeraParam(slot=slot),
-            OverlayPickExecEnv(op=host, need_select=need_select))
+            test_context, CwActionPickChimeraParam(slot=slot))
 
     report_screen_chimera_select_obs(gs, CwScreenChimeraSelectObs(
         panel_kind='recruit', options=[
@@ -198,3 +194,19 @@ def test_action_op_guards_zero_click(test_context: SrTestContext,
     assert isinstance(result.data, WorldDecl) and result.data.trigger == ''
     assert result.data.next_screen == '货币战争-备战'
     assert fed == [result.data]
+
+
+def test_action_op_failure_ends_visit_with_round_fail(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """动作 op 交回失败 → 奇美拉画面 op 以 round_fail 结束、状态文案带动作 op 的 status。"""
+    from types import SimpleNamespace
+    controller, _gs, _fed, op = _attach(
+        test_context, monkeypatch, '3档-未选择', CwActionPickChimeraParam(slot=1))
+    fail_stub = SimpleNamespace(
+        execute=lambda: SimpleNamespace(success=False, status='奇美拉候选名单未就绪'))
+    monkeypatch.setattr(
+        'sr_od.application.currency_war.operations.cw_op.cw_action_registry.action_op_for',
+        lambda param, ctx, env=None: fail_stub)
+    res = _run_op(test_context, op)
+    assert not res.success
+    assert '奇美拉候选名单未就绪' in (res.status or '')

@@ -55,11 +55,11 @@ def _attach(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     match = SimpleNamespace(
         strategy=SimpleNamespace(decide_planner=lambda: pick))
     monkeypatch.setattr(test_context, 'cw_match', match, raising=False)
-    dispatched: list[tuple[object, object]] = []
+    dispatched: list[object] = []
     stub = SimpleNamespace(execute=lambda: None)
     monkeypatch.setattr(
         f'{_REGISTRY}.action_op_for',
-        lambda param, ctx, env: (dispatched.append((param, env)), stub)[1])
+        lambda param, ctx, env=None: (dispatched.append(param), stub)[1])
     return op, dispatched
 
 
@@ -142,16 +142,31 @@ def test_valid_pick_dispatches_with_branch_and_logs_card_text(
 
     assert result.is_success, f'合法 pick 应派发后 success,实际 {result.status!r}'
     assert len(dispatched) == 1, f'应恰派发一次,实际 {dispatched}'
-    param, env = dispatched[0]
+    param = dispatched[0]
     assert param is pick, '派发 param 应 = 策略产值原对象(直发零重建)'
-    assert env.branch_type == '' and env.norm_item == ''
-    expected = op._card_point(2)
-    assert (env.target.x, env.target.y) == (expected.x, expected.y), \
-        f'派发点应 = 右卡 area 推导点,实际 {env.target} 期望 {expected}'
     logged = [r.getMessage() for r in handler.records
               if '[cw][planner]' in r.getMessage()]
     assert any(_UPGRADE_TEXT[:24] in m and '右' in m for m in logged), \
         f'决策日志行应含所选卡文案与左右卡位,实际 {logged}'
+
+
+def test_action_op_failure_ends_visit_with_round_fail(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """动作 op 交回失败 → 画面 op 本次访问以 round_fail 结束、状态文案带动作 op 的 status。"""
+    options = [PlannerOption(slot=1, text=_OTHER_TEXT),
+               PlannerOption(slot=2, text=_UPGRADE_TEXT)]
+    pick = CwActionPickPlannerParam(slot=2, reason='升费')
+    op, _ = _attach(test_context, monkeypatch, options, pick)
+    fail_stub = SimpleNamespace(
+        execute=lambda: SimpleNamespace(success=False, status='名单未就绪'))
+    monkeypatch.setattr(
+        f'{_REGISTRY}.action_op_for',
+        lambda param, ctx, env=None: fail_stub)
+
+    result = op.act()
+
+    assert result.is_fail
+    assert '名单未就绪' in (result.status or '')
 
 
 #: 策划事件归档帧(左卡「扑满病毒」,右卡升费卡)。
@@ -181,11 +196,11 @@ def test_observe_reads_real_frame_then_dispatches_pick(
     ctrl = CwFixtureController(test_context)
     monkeypatch.setattr(test_context, 'controller', ctrl)
     ctrl.set_phases([{'frame': _FRAME}])
-    dispatched: list[tuple[object, object]] = []
+    dispatched: list[object] = []
     stub = SimpleNamespace(execute=lambda: None)
     monkeypatch.setattr(
         f'{_REGISTRY}.action_op_for',
-        lambda param, ctx, env: (dispatched.append((param, env)), stub)[1])
+        lambda param, ctx, env=None: (dispatched.append(param), stub)[1])
     op = CwScreenYinLang(test_context)
     enter_running_state(test_context)
     try:
@@ -198,7 +213,5 @@ def test_observe_reads_real_frame_then_dispatches_pick(
     texts = [o.text for o in match.gs.planner_opts.value]
     assert len(texts) == 2 and '扑满病毒' in texts[0] and '提升费用至4费' in texts[1], texts
     assert len(dispatched) == 1, f'应恰派发一次,实际 {dispatched}'
-    param, env = dispatched[0]
-    assert param.slot == 2 and env.branch_type == ''
-    assert (env.target.x, env.target.y) == (1305, 375), \
-        f'派发点应 = 右卡区域推出的点,实际 {env.target}'
+    param = dispatched[0]
+    assert param.slot == 2

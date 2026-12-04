@@ -36,9 +36,6 @@ from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionSetDancePartnersParam,
 )
 from sr_od.application.currency_war.kernel.cw_world_decl import WorldDecl
-from sr_od.application.currency_war.operations.cw_op.cw_overlay_pick_env import (
-    OverlayPickExecEnv,
-)
 from sr_od.application.currency_war.operations.cw_op.cw_set_dance_partners_action import (
     CwActionSetDancePartnersOp,
 )
@@ -216,8 +213,9 @@ def test_wrong_screen_named_fail(test_context: SrTestContext,
 
 def test_action_op_guards_zero_click(test_context: SrTestContext,
                                      monkeypatch: pytest.MonkeyPatch) -> None:
-    """动作 op 守卫:含已选槽位 / 越界 / 缺 xy / 非升序 → AssertionError 零点击;
-    合法 → 逐卡 → 确认;round data 携声明(next_screen = 备战)。"""
+    """动作 op 守卫:越界 / 缺 xy / 非升序 → AssertionError 零点击;
+    合法 → 逐卡 → 确认;round data 携声明(next_screen = 备战)。
+    「已带「已选择」标记的目标不点」两形态在 ``test_cw_set_dance_partners_action`` 里。"""
     controller, gs, fed, host = _attach(
         test_context, monkeypatch, 'initial', CwActionSetDancePartnersParam(slots=(1,)))
     report_screen_dream_dance_obs(gs, CwScreenDreamDanceObs(options=[
@@ -227,13 +225,10 @@ def test_action_op_guards_zero_click(test_context: SrTestContext,
 
     def _op(slots: tuple[int, ...]) -> CwActionSetDancePartnersOp:
         return CwActionSetDancePartnersOp(
-            test_context, CwActionSetDancePartnersParam(slots=slots),
-            OverlayPickExecEnv(op=host, need_select=False))
+            test_context, CwActionSetDancePartnersParam(slots=slots))
 
     with fast_sleep(host), pytest.raises(AssertionError, match='缺 xy'):
         _op((2,)).run()
-    with fast_sleep(host), pytest.raises(AssertionError, match='已带「已选择」'):
-        _op((3,)).run()
     with fast_sleep(host), pytest.raises(AssertionError, match='越界'):
         _op((4,)).run()
     with fast_sleep(host), pytest.raises(AssertionError, match='严格升序'):

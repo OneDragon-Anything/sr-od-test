@@ -15,6 +15,13 @@ from typing import TYPE_CHECKING, ClassVar
 import pytest
 
 from one_dragon.base.operation.operation import Operation
+from sr_od.application.currency_war.kernel.cw_vocab import (
+    CwActionPickInvestEnvParam,
+    CwActionPickInvestStrategyParam,
+)
+from sr_od.application.currency_war.operations.cw_op.cw_pick_invest_action import (
+    CwActionPickInvestOp,
+)
 from sr_od.application.currency_war.operations.cw_op.cw_tool_use_action import (
     CwActionToolUseOp,
 )
@@ -212,6 +219,41 @@ def test_describe_lists_tagged_union_branches() -> None:
     assert '_ProbeItem' in params['choice']['annotation']
     assert '_ProbeAlt' in params['choice']['annotation']
     assert params['choice']['coercible'] is True
+
+
+# ===== 投资选择 op:两类联合的 param 经 run_operation 传得进来 =====
+
+def test_invest_op_param_dict_coerces_by_type_tag() -> None:
+    """投资 op 的 ``param`` 是投资策略 / 投资环境两类联合:字典带 ``__type__`` → 各规整成对应类
+    (投资环境写在联合的后一个分支也做得对),``__type__`` 只是选分支用、不进 ``from_dict``。"""
+    env = {'param': {'__type__': 'CwActionPickInvestEnvParam', 'slot': 2}}
+    strat = {'param': {'__type__': 'CwActionPickInvestStrategyParam',
+                       'slot': 1, 'reason': 'r'}}
+    assert validate_args(CwActionPickInvestOp, env) is None
+    assert validate_args(CwActionPickInvestOp, strat) is None
+
+    c_env = coerce_params(CwActionPickInvestOp, env)['param']
+    c_strat = coerce_params(CwActionPickInvestOp, strat)['param']
+
+    assert type(c_env) is CwActionPickInvestEnvParam and c_env.slot == 2
+    assert type(c_strat) is CwActionPickInvestStrategyParam
+    assert c_strat.slot == 1 and c_strat.reason == 'r'
+
+
+def test_invest_op_rejects_untagged_or_foreign_param() -> None:
+    """不带 ``__type__`` → 拒(两类必填字段都只有 slot,靠字典内容分不开);写了分支外的参数类名 → 拒。
+    ``validate_args`` 与 ``coerce_params`` 两处同一结果:一处回列类名的报错文案,一处抛同文案的
+    TypeError。"""
+    untagged = {'param': {'slot': 1}}
+    foreign = {'param': {'__type__': 'CwActionPickSupplyParam', 'slot': 1}}
+    for bad in (untagged, foreign):
+        err = validate_args(CwActionPickInvestOp, bad)
+        assert err is not None, bad
+        assert '__type__' in err
+        assert 'CwActionPickInvestEnvParam' in err
+        assert 'CwActionPickInvestStrategyParam' in err
+        with pytest.raises(TypeError, match='__type__'):
+            coerce_params(CwActionPickInvestOp, bad)
 
 
 # ===== 用工具 op:七个工具参数类联合的 param 经 run_operation 传得进来 =====

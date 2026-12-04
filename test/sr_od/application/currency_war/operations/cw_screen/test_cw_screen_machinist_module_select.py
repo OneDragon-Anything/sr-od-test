@@ -34,9 +34,6 @@ from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionPickModuleParam,
 )
 from sr_od.application.currency_war.kernel.cw_world_decl import WorldDecl
-from sr_od.application.currency_war.operations.cw_op.cw_overlay_pick_env import (
-    OverlayPickExecEnv,
-)
 from sr_od.application.currency_war.operations.cw_op.cw_pick_module_action import (
     CwActionPickModuleOp,
 )
@@ -114,16 +111,18 @@ def test_pick_unselected_then_confirm(test_context: SrTestContext,
 
 def test_confirm_only_when_same_card_selected(test_context: SrTestContext,
                                               monkeypatch: pytest.MonkeyPatch) -> None:
-    """已选帧 + 策略选同卡(卡 1 已选、decision slot=1):need_select 假 → 只点确认
-    (点已选卡是否取消未实证,不赌)。"""
+    """已选帧 + 策略选同卡(卡 1 已选、decision slot=1):动作 op 自读选中态判
+    need_select 为假 → 只点确认(点已选卡是否取消未实证,不赌)。
+    确认步 = 画面档固定坐标 safe_click(自带 mouse_move),所以「零点卡」按
+    「没有任何事件落在候选坐标」判。"""
     controller, _gs, _fed, op = _attach(
         test_context, monkeypatch, '四卡-卡1已选',
         CwActionPickModuleParam(slot=1, reason='t'))
     _run_op(test_context, op)
     assert len(controller.recorded_clicks) == 1, controller.recorded_clicks
     assert controller.click_hit_area(_SCREEN, _CONFIRM_AREA)
-    assert all(e[0] != 'mouse_move' and e[1] != _XY[1] for e in controller.events), \
-        '已选同卡帧不应有点卡事件(mouse_move/候选坐标都不该出现)'
+    assert all(e[1] != _XY[1] for e in controller.events), \
+        f'已选同卡帧不应有点卡事件(候选坐标 {_XY[1]} 不该出现): {controller.events}'
 
 
 def test_switch_picks_other_card_then_confirm(test_context: SrTestContext,
@@ -186,11 +185,11 @@ def test_action_op_guards_zero_click(test_context: SrTestContext,
     合法 → 候选 → 确认;round data 携 WorldDecl(trigger='')。"""
     controller, gs, fed, host = _attach(
         test_context, monkeypatch, '四卡-未选', CwActionPickModuleParam(slot=1))
-    # opts 空(未上报)→ AssertionError 零点击。
-    with fast_sleep(host), pytest.raises(AssertionError, match='缺席/空'):
-        CwActionPickModuleOp(
-            test_context, CwActionPickModuleParam(slot=1),
-            OverlayPickExecEnv(op=host, need_select=True)).run()
+    # opts 空(未上报)→ round_fail 带原因、零点击。
+    with fast_sleep(host):
+        res_empty = CwActionPickModuleOp(
+            test_context, CwActionPickModuleParam(slot=1)).run()
+    assert res_empty.is_fail and '未就绪' in (res_empty.status or '')
     assert controller.events == [] and fed == []
 
     from sr_od.application.currency_war.kernel.cw_screen_report.machinist_module import (
@@ -203,10 +202,9 @@ def test_action_op_guards_zero_click(test_context: SrTestContext,
         selected_slot=None, ready=False))
     controller.events.clear()
 
-    def _op(slot: int, need_select: bool = True) -> CwActionPickModuleOp:
+    def _op(slot: int) -> CwActionPickModuleOp:
         return CwActionPickModuleOp(
-            test_context, CwActionPickModuleParam(slot=slot),
-            OverlayPickExecEnv(op=host, need_select=need_select))
+            test_context, CwActionPickModuleParam(slot=slot))
 
     with fast_sleep(host), pytest.raises(AssertionError, match='越界'):
         _op(3).run()
@@ -226,13 +224,19 @@ def test_action_op_guards_zero_click(test_context: SrTestContext,
 
 def test_action_op_need_select_false_only_confirm(test_context: SrTestContext,
                                                   monkeypatch: pytest.MonkeyPatch) -> None:
-    """动作 op need_select=False:只点确认,零卡点击(已选同卡帧口径)。"""
-    controller, _gs, _fed, host = _attach(
+    """动作 op 已选中目标槽:只点确认,零卡点击(已选同卡帧口径)。"""
+    from sr_od.application.currency_war.kernel.cw_screen_report.machinist_module import (
+        CwScreenMachinistModuleObs,
+        report_screen_machinist_module_obs,
+    )
+    controller, gs, _fed, host = _attach(
         test_context, monkeypatch, '四卡-卡1已选', CwActionPickModuleParam(slot=1))
-    CwActionPickModuleOp(
-        test_context, CwActionPickModuleParam(slot=1),
-        OverlayPickExecEnv(op=host, need_select=False)).run()
-    assert controller.events == [] or all(e[0] != 'mouse_move' for e in controller.events), \
-        'need_select=False 不应有点卡事件(mouse_move 不该出现)'
+    report_screen_machinist_module_obs(gs, CwScreenMachinistModuleObs(
+        options=[MachinistModuleOption(slot=1, name='甲', xy=_XY[1])],
+        selected_slot=1, ready=True))
+    controller.events.clear()
+    with fast_sleep(host):
+        CwActionPickModuleOp(
+            test_context, CwActionPickModuleParam(slot=1)).run()
     assert len(controller.recorded_clicks) == 1
     assert controller.click_hit_area(_SCREEN, _CONFIRM_AREA)
