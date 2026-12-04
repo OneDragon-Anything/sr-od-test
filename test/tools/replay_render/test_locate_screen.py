@@ -10,7 +10,14 @@
 
 from __future__ import annotations
 
-from test.tools.replay_render.harness import build, mkrow, mod, section_of_kind
+from test.tools.replay_render.harness import (
+    build,
+    mkrow,
+    mod,
+    receipt,
+    receipts_row,
+    section_of_kind,
+)
 
 # ---------------------------------------------------------------------------
 # 画面章切分(pipeline §4)
@@ -379,9 +386,11 @@ def test_aura_replace_confirm_rollback_row_opens_own_chapter():
 def test_train_shop_observer_rows_open_chapter_with_table_and_progress():
     """开拓商店面板(没有画面 op,读数只由 MCP 的画面观察器 ``TrainShopObserver``
     写,来源名带来源标记):按真实行序——先开备战章,再连写开拓力余额、商品池、
-    累计消费进度三行——渲染出开拓商店章,0 观察有开拓力余额、帕姆王进度两行和
-    商品池牌面表(槽/名字/标价)。开章行(余额行)的快照里还没有后两个键,由同一
-    写入者后面两行补进 0 观察。余额与进度跨帧存续:之后的备战章照显示。"""
+    累计消费进度三行,然后是买商品的回执——渲染出开拓商店章,0 观察有开拓力余额、
+    帕姆王进度两行和商品池牌面表(槽/名字/标价),买商品的回执成动作节。开章行
+    (余额行)的快照里还没有后两个键,由同一写入者后面两行补进 0 观察。买商品是
+    零字段写的动作(买后的余额与商品池归下一帧观察),流水里只有回执行。余额与
+    进度跨帧存续:之后的备战章照显示。"""
     cards = [
         {'slot': 1, 'kind': 'content',
          'card': {'name': '开拓者', 'faction': '?', 'cost': 15, 'star': None,
@@ -404,8 +413,16 @@ def test_train_shop_observer_rows_open_chapter_with_table_and_progress():
         mkrow('t4', 'train_shop_spent', 136, **obs,
               values_extra={'train_shop_balance': 37, 'train_shop_cards': cards,
                             'train_shop_spent': 136}),
+        # 买第 1 槽的商品:回执的 screen 是开拓商店画面,动作节归开拓商店章
+        receipts_row(
+            't5',
+            receipt('CwActionBuyTrainShopCardParam',
+                    detail='买开拓商店商品 slot=1 name=开拓者',
+                    screen='货币战争-备战-开拓商店'),
+            node=(1, 2, 'reward'), screen='货币战争-备战-开拓商店',
+            actor='CwActionBuyTrainShopCard'),
         # 收起面板、进了下一个节点:备战章照显示两个跨帧存续的值(商品池已清)
-        mkrow('t5', 'current_screen', '货币战争-备战', node=(1, 3, 'encounter'),
+        mkrow('t6', 'current_screen', '货币战争-备战', node=(1, 3, 'encounter'),
               screen='货币战争-备战', actor='CwScreenPrep',
               values_extra={'train_shop_balance': 37, 'train_shop_spent': 136}),
     ]
@@ -421,6 +438,10 @@ def test_train_shop_observer_rows_open_chapter_with_table_and_progress():
     assert '| 1 | 开拓者 | 15 |' in md
     assert '| 2 | 识别失败 |  |' in md
     assert '| 3 | 全部刷新 | 1 |' in md
+    assert [(a.op, a.detail, a.screen) for a in shop.actions] == [
+        ('CwActionBuyTrainShopCardParam', '买开拓商店商品 slot=1 name=开拓者',
+         '货币战争-备战-开拓商店')]
+    assert '#### 1 开拓商店买商品' in md
     assert '缺口' not in md
     prep_next = [s for s in report.sections if s.kind == 'node'][1].screens[0]
     assert prep_next.title == '画面-备战'

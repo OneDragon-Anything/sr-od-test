@@ -12,7 +12,7 @@ from test.tools.replay_render.harness import mod
 def test_action_words_cover_param_class_names_that_write_receipts():
     """会写回执的参数类名逐个有词(选择族的词用玩家文档里的叫法);未命中原样显示。"""
     words = {
-        # 选择族(本迭代开始写回执)
+        # 选择族(动作 op 自己写回执的参数类)
         'CwActionPickSupplyParam': '补给选择',
         'CwActionPickEncounterParam': '遭遇选择',
         'CwActionPickInvestEnvParam': '投资环境',
