@@ -29,15 +29,19 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchView,
     ChannelSig,
     GameState,
+    ShopPayload,
+    ShopSlot,
     Unit,
     consume_defect_sink,
+)
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    ShopCard as ContainerShopCard,
 )
 from sr_od.application.currency_war.kernel.cw_mismatch_policy import (
     set_reconcile_andon_hook,
 )
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionBuyCardParam,
-    ShopCard,
 )
 
 _SIG_LOGIC = ChannelSig(family='logic_action', actor='test')
@@ -83,11 +87,13 @@ def test_rand_base_buy_projection_then_correction_is_rand_outcome() -> None:
     _seed_rand_board(gs)
     assert gs.bench.source == 'logic_rand'
 
-    # ② 买牌投影:真实买牌上报函数在污染基线上确定性落位(桂乃芬 → slot6)
+    # ② 买牌投影:真实买牌上报函数在污染基线上确定性落位(桂乃芬 → slot6);
+    # 买牌参数只带槽位,商店牌面第 1 槽先放一张可买的牌。
+    gs.observe(gs.shop, ShopPayload(cards=[
+        ShopSlot(kind='content', card=ContainerShopCard(
+            name='桂乃芬', faction='仙舟舰队', cost=1))]), sig=_SIG_OBS)
     outcome = report_action_buy_card_param(
-        gs, CwActionBuyCardParam(card=ShopCard(
-            x=0, faction='仙舟舰队', name='桂乃芬', cost=1, star=1)),
-        _SIG_LOGIC)
+        gs, CwActionBuyCardParam(slot=1), _SIG_LOGIC)
     assert outcome.applied is True
     # 污染继承生效:确定性写落到 rand 基座 → 字段保持随机态(不洗白)
     assert gs.bench.source == 'logic_rand', \

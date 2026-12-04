@@ -1,9 +1,14 @@
 """买牌动作 op 的行为测试(文件镜像 cw_op/cw_buy_card_action.py)。
 
 锁的设计约定:
+- 参数只带槽位:被买的牌 = 对局状态商店牌面里第 slot 槽的那张,点击点 = 执行环境点表里
+  第 slot 槽的点;牌对象自带的 slot 属性(0 或过期)不影响定位;
+- 点牌之前的检查:空槽 / 越界 → 守卫断言,零点击、不写回执、不上报;提案的 expect 与
+  槽里现在的牌不一致 → 守卫断言(分派前拦下);
+- 上报清槽:先清被点的那一槽(店里同名牌〔试用版与普通版〕点第 N 槽清第 N 槽);
 - 回执自己写:执行完恰一条,店内形态(op = 参数类名、reason = ''、无 detail、
-  screen = 开商店、载荷带动作序列化结果——含完整的牌、费用、注册表名),来源名 = op 类名;
-- 点击点 = 执行环境点表里被买那张牌所在槽的点;
+  screen = 开商店),载荷带被买的整张牌——上报已经清掉那一槽,回执里仍有完整的牌、
+  费用、注册表名;载荷键集冻结(slot / expect 不进输出);来源名 = op 类名;
 - 没有对局上下文 → 入口第一句失败、零点击、不写回执。
 """
 
@@ -35,6 +40,7 @@ from sr_od.application.currency_war.operations.cw_op import cw_buy_card_action a
 from sr_od.application.currency_war.operations.cw_op.cw_shop_action_ops import (
     ShopExecEnv,
     ShopVisitLedger,
+    guard_proposal_vs_expected,
 )
 from sr_od.application.currency_war.telemetry.journal_query import row_sig
 from sr_od.application.currency_war.telemetry.schema import serialize_action
@@ -42,6 +48,8 @@ from sr_od.application.currency_war.telemetry.schema import serialize_action
 _OBS = ChannelSig(family='obs', actor='test')
 #: 商店牌行五个槽的点击点(执行环境给的点表;第 N 槽 = 第 N 个点)。
 _CLICK_PTS: list[Point] = [Point(100 + 50 * i, 200) for i in range(5)]
+#: 改前(参数带牌对象时)买牌载荷的键集——读端按键取值,键集不许变。
+_PAYLOAD_KEYS: set[str] = {'__type__', 'reason', 'route_tag', 'card', 'cost', 'char_id'}
 
 
 def _make(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
@@ -76,19 +84,20 @@ def _env(test_context: SrTestContext, match: object, gs: object) -> ShopExecEnv:
 
 
 def _op(test_context: SrTestContext, match: object, gs: object,
-        card: ShopCard) -> mod.CwActionBuyCardOp:
-    param = CwActionBuyCardParam(card=card, reason='p2_core')
+        param: CwActionBuyCardParam) -> mod.CwActionBuyCardOp:
     return mod.CwActionBuyCardOp(test_context, param, _env(test_context, match, gs))
 
 
-def test_buys_card_in_slot_and_writes_one_receipt_with_full_card(
+def test_buys_by_slot_and_writes_one_receipt_with_full_card(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """买第 2 槽的牌:点第 2 槽的点击点;回执恰一条、带完整载荷;来源名 = op 类名。"""
+    """买第 2 槽:点第 2 槽的点击点;上报清掉第 2 槽;回执恰一条、仍带完整的牌、费用、
+    注册表名,键集冻结;来源名 = op 类名。"""
     card = ShopCard(name='桂乃芬', faction='仙舟舰队', cost=1)
     ctrl, gs, match, journal = _make(
         test_context, monkeypatch,
         shop_cards=[ShopSlot(kind='empty'), ShopSlot(kind='content', card=card)])
-    op = _op(test_context, match, gs, card)
+    param = CwActionBuyCardParam(slot=2, reason='p2_core', expect='桂乃芬')
+    op = _op(test_context, match, gs, param)
     journal.clear()   # 种子观察行不算动作 op 的写入
 
     with fast_sleep(op):
@@ -96,6 +105,7 @@ def test_buys_card_in_slot_and_writes_one_receipt_with_full_card(
 
     assert result.is_success, result.status
     assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [(150, 200)]
+    assert gs.shop.value.cards[1].kind == 'empty', '被点的那一槽清掉'
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1, receipts
     row = receipts[0]
@@ -103,20 +113,95 @@ def test_buys_card_in_slot_and_writes_one_receipt_with_full_card(
         'CwActionBuyCardParam', '', SHOP_SCREEN_NAME)
     assert 'detail' not in row
     payload = row['action']
-    assert payload == serialize_action(op.param)
+    assert set(payload) == _PAYLOAD_KEYS, payload
     assert payload['card']['name'] == '桂乃芬' and payload['cost'] == 1
-    assert 'char_id' in payload
+    assert payload['char_id'], '注册表名读得到'
+    assert payload == serialize_action(param, card=card)
     assert [row_sig(r)['actor'] for r in journal
             if r.get('field') == 'receipts'] == ['CwActionBuyCardOp']
+
+
+def test_empty_or_out_of_range_slot_asserts_before_clicking(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """空槽(3)、越界(0、6):守卫断言,零点击、不写回执、不上报。"""
+    for slot in (3, 0, 6):
+        ctrl, gs, match, journal = _make(
+            test_context, monkeypatch,
+            shop_cards=[ShopSlot(kind='content',
+                                 card=ShopCard(name='桂乃芬', cost=1))]
+            + [ShopSlot(kind='empty')] * 4)
+        op = _op(test_context, match, gs, CwActionBuyCardParam(slot=slot))
+        journal.clear()
+        with fast_sleep(op), pytest.raises(AssertionError):
+            op.run()
+        assert ctrl.recorded_clicks == []
+        assert list(gs.receipts.value or []) == []
+        assert [r for r in journal if r.get('row') == 'write'] == []
+
+
+def test_expect_mismatch_is_blocked_before_dispatch(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """提案的 expect 与槽里现在的牌不一致(刷新后仍按旧帧买):分派前守卫断言;
+    expect 为空 = 不校验;expect 与槽里的牌一致 = 放行。"""
+    _ctrl, gs, _match, _journal = _make(
+        test_context, monkeypatch,
+        shop_cards=[ShopSlot(kind='content', card=ShopCard(name='桂乃芬', cost=1))])
+    with pytest.raises(AssertionError, match='过期提案'):
+        guard_proposal_vs_expected(
+            CwActionBuyCardParam(slot=1, expect='灵砂'), gs)
+    guard_proposal_vs_expected(CwActionBuyCardParam(slot=1), gs)
+    guard_proposal_vs_expected(
+        CwActionBuyCardParam(slot=1, expect='桂乃芬'), gs)
+
+
+def test_position_wins_over_stale_card_slot_attribute(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """容器牌自带的 slot 属性是 0 或过期值:定位仍按位置——买第 2 槽就点第 2 槽、清第 2 槽。"""
+    stale = ShopCard(name='桂乃芬', cost=1, slot=5)
+    other = ShopCard(name='灵砂', cost=1, slot=0)
+    ctrl, gs, match, _journal = _make(
+        test_context, monkeypatch,
+        shop_cards=[ShopSlot(kind='content', card=other),
+                    ShopSlot(kind='content', card=stale)])
+    op = _op(test_context, match, gs, CwActionBuyCardParam(slot=2))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [(150, 200)]
+    cards = gs.shop.value.cards
+    assert cards[0].card is other and cards[1].kind == 'empty'
+
+
+def test_same_name_cards_clear_the_clicked_slot(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """店里同名牌(普通版与试用版):点第 5 槽就清第 5 槽,第 2 槽的同名牌留着。"""
+    normal = ShopCard(name='黑天鹅', faction='仙舟舰队', cost=1)
+    trial = ShopCard(name='黑天鹅', faction='仙舟舰队', cost=1, trial=True)
+    ctrl, gs, match, _journal = _make(
+        test_context, monkeypatch,
+        shop_cards=[ShopSlot(kind='empty'),
+                    ShopSlot(kind='content', card=normal),
+                    ShopSlot(kind='empty'), ShopSlot(kind='empty'),
+                    ShopSlot(kind='content', card=trial)])
+    op = _op(test_context, match, gs, CwActionBuyCardParam(slot=5))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [(300, 200)]
+    cards = gs.shop.value.cards
+    assert cards[4].kind == 'empty'
+    assert cards[1].kind == 'content' and cards[1].card is normal
 
 
 def test_no_match_context_fails_before_clicking(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """没有对局上下文(无局):入口第一句失败,零点击、不写回执。"""
     ctrl, _gs, match, _journal = _make(test_context, monkeypatch, with_match=False)
-    card = ShopCard(name='桂乃芬', cost=1)
-    op = mod.CwActionBuyCardOp(test_context, CwActionBuyCardParam(card=card),
-                               _env(test_context, match, None))
+    op = _op(test_context, match, None, CwActionBuyCardParam(slot=1))
 
     with fast_sleep(op):
         result = op.run()

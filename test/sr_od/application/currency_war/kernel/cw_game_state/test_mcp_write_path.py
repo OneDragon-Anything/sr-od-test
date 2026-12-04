@@ -43,15 +43,19 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     GameState,
     NodeKey,
+    ShopPayload,
+    ShopSlot,
     Unit,
     consume_defect_sink,
     game_state_of,
     in_mcp_write_path,
     mcp_write_path,
 )
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    ShopCard as ContainerShopCard,
+)
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionBuyCardParam,
-    ShopCard,
 )
 from sr_od.application.currency_war.operations.cw_operation_base import CwOperation
 from sr_od.application.currency_war.operations.cw_screen import (
@@ -221,14 +225,24 @@ def test_action_report_rows_carry_suffix_only_in_manual_match(
     monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER',
                         _manual_match_provider(ctx))
     action_sig = ChannelSig(family='logic_action', actor='CwActionBuyCardOp')
-    param = CwActionBuyCardParam(card=ShopCard(
-        x=0, faction='仙舟舰队', name='桂乃芬', cost=1, star=1))
+    param = CwActionBuyCardParam(slot=1)
 
-    outcome = report_action_buy_card_param(_new_gs(), param, action_sig)
+    def _gs_with_card() -> GameState:
+        """新容器,商店牌面第 1 槽放一张可买的牌(买牌上报按槽位取牌)。"""
+        gs = _new_gs()
+        gs.observe(gs.shop, ShopPayload(cards=[
+            ShopSlot(kind='content', card=ContainerShopCard(
+                name='桂乃芬', faction='仙舟舰队', cost=1))]), sig=_SIG_OBS)
+        return gs
+
+    gs_manual = _gs_with_card()
+    gs_bot = _gs_with_card()
+    journal.clear()   # 种子(商店牌面的观察行)不是动作 op 的上报行
+    outcome = report_action_buy_card_param(gs_manual, param, action_sig)
     manual_rows = list(journal)
     journal.clear()
     ctx.cw_match.manual = False
-    outcome_bot = report_action_buy_card_param(_new_gs(), param, action_sig)
+    outcome_bot = report_action_buy_card_param(gs_bot, param, action_sig)
 
     assert outcome.applied and outcome_bot.applied, '前提:两次上报都真的写了'
     assert {row['sig']['actor'] for row in manual_rows} == {

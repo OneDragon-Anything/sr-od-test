@@ -162,7 +162,7 @@ def _run_shop_loop(shop_env: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     strategy = SimpleNamespace(decide_shop_action=lambda: next(queue))
     # 策略器状态只给循环体解引用到的几个字段(内置策略状态对象的异型替身)。
     session = SimpleNamespace(strategy_state=SimpleNamespace(
-        cw4_visit_bought_names=[], cw4_segment_serial=1, cw4_counters={},
+        cw4_segment_serial=1, cw4_counters={},
         v3_disclosure_key=None, v3_release_spent=0))
     gs = game_state_of(session)
     obs_sig = ChannelSig(family='obs', actor='test')
@@ -237,7 +237,7 @@ def test_shop_loop_native_actions_single_receipt_by_op_actor(
     形态复刻改前循环代写的样子(op = 参数类名、screen = 开商店、无 detail;买牌与刷新
     带 action 载荷,买牌载荷带完整的牌),渠道来源名 actor = 对应动作 op 类名。"""
     card = ShopCard(name='桂乃芬', faction='仙舟舰队', cost=1)
-    buy_param = CwActionBuyCardParam(card=card, reason='p2_core')
+    buy_param = CwActionBuyCardParam(slot=1, reason='p2_core', expect='桂乃芬')
     refresh_param = CwActionRefreshShopParam(reason='r1')
     close_param = CwActionCloseShopParam()
     gs, journal, op = _run_shop_loop(
@@ -251,7 +251,7 @@ def test_shop_loop_native_actions_single_receipt_by_op_actor(
         'op': 'CwActionBuyCardParam',
         'reason': '',
         'screen': SHOP_SCREEN_NAME,
-        'action': serialize_action(buy_param),
+        'action': serialize_action(buy_param, card=card),
     }
     assert receipts[1] == {
         'op': 'CwActionRefreshShopParam',
