@@ -3,9 +3,9 @@
 
 覆盖:一行落进哪个画面章(快照广播行 / 弹层来源名 / 结算证据 / 占位章)、
 相邻同章名合并、来源名带 MCP 来源标记的行,以及画面章 0 观察显示什么(开章
-快照 ∩ 登记表键集)。行入章与效果归属见 ``test_consume_row.py``,行分组见
-``test_build_report.py``,命令行与策略遥测见 ``test_cli.py``;共用装置见同目录
-``harness.py``。
+快照 ∩ 登记表键集,加上开章写入者同一轮接着写的键)。行入章与效果归属见
+``test_consume_row.py``,行分组见 ``test_build_report.py``,命令行与策略遥测见
+``test_cli.py``;共用装置见同目录 ``harness.py``。
 """
 
 from __future__ import annotations
@@ -373,3 +373,55 @@ def test_aura_replace_confirm_rollback_row_opens_own_chapter():
     assert not any(s.actions for s in scr.screens)
     assert '缺口' not in md
     assert '| 已选(aura) | (起点) → 光环甲 |' in md
+
+
+def test_train_shop_observer_rows_open_chapter_with_table_and_progress():
+    """开拓商店面板(没有画面 op,读数只由 MCP 的画面观察器 ``TrainShopObserver``
+    写,来源名带来源标记):按真实行序——先开备战章,再连写开拓力余额、商品池、
+    累计消费进度三行——渲染出开拓商店章,0 观察有开拓力余额、帕姆王进度两行和
+    商品池牌面表(槽/名字/标价)。开章行(余额行)的快照里还没有后两个键,由同一
+    写入者后面两行补进 0 观察。余额与进度跨帧存续:之后的备战章照显示。"""
+    cards = [
+        {'slot': 1, 'kind': 'content',
+         'card': {'name': '开拓者', 'faction': '?', 'cost': 15, 'star': None,
+                  'trial': False, 'item_type': 'char'}},
+        {'slot': 2, 'kind': 'unknown', 'card': None},
+        {'slot': 3, 'kind': 'refresh',
+         'card': {'name': '全部刷新', 'faction': '?', 'cost': 1, 'star': None,
+                  'trial': False, 'item_type': 'other'}},
+    ]
+    obs = {'family': 'obs', 'actor': 'TrainShopObserver@mcp',
+           'node': (1, 2, 'reward')}
+    rows = [
+        mkrow('t1', 'current_screen', '货币战争-备战', node=(1, 2, 'reward'),
+              screen='货币战争-备战', actor='CwScreenPrep',
+              values_extra={'gold': 20}),
+        mkrow('t2', 'train_shop_balance', 37, **obs,
+              values_extra={'train_shop_balance': 37}),
+        mkrow('t3', 'train_shop_cards', cards, **obs,
+              values_extra={'train_shop_balance': 37, 'train_shop_cards': cards}),
+        mkrow('t4', 'train_shop_spent', 136, **obs,
+              values_extra={'train_shop_balance': 37, 'train_shop_cards': cards,
+                            'train_shop_spent': 136}),
+        # 收起面板、进了下一个节点:备战章照显示两个跨帧存续的值(商品池已清)
+        mkrow('t5', 'current_screen', '货币战争-备战', node=(1, 3, 'encounter'),
+              screen='货币战争-备战', actor='CwScreenPrep',
+              values_extra={'train_shop_balance': 37, 'train_shop_spent': 136}),
+    ]
+    report, md = build(rows)
+    shop = section_of_kind(report, 'node').screens[1]
+    assert shop.title == '画面-开拓商店' and shop.has_decision
+    assert shop.screen_id == 'TrainShopObserver'
+    assert [f for f, _v in shop.entry] == [
+        'train_shop_balance', 'train_shop_cards', 'train_shop_spent']
+    assert '- 开拓力余额(train_shop_balance) 37' in md
+    assert '- 帕姆王进度(train_shop_spent) 136' in md
+    assert '| 槽 | 名字 | 标价 |' in md
+    assert '| 1 | 开拓者 | 15 |' in md
+    assert '| 2 | 识别失败 |  |' in md
+    assert '| 3 | 全部刷新 | 1 |' in md
+    assert '缺口' not in md
+    prep_next = [s for s in report.sections if s.kind == 'node'][1].screens[0]
+    assert prep_next.title == '画面-备战'
+    assert {f for f, _v in prep_next.entry} == {
+        'train_shop_balance', 'train_shop_spent'}
