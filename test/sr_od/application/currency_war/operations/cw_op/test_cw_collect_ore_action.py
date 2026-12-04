@@ -84,6 +84,28 @@ def test_point_outside_reward_region_raises_and_clicks_nothing(
     assert list(gs.receipts.value or []) == []
 
 
+def test_sim_synthetic_points_skip_region_check(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """模拟局的晶矿坐标是状态副本合成的身份键(不在画面坐标系里):不查奖励区、
+    零机械点击,上报照走。"""
+    param = CwActionCollectOreParam(points=((10, 10), (20, 10)))
+    ctrl, gs, op = _make(test_context, monkeypatch, param)
+    gs.observe(gs.spheres, OreSight(count=2, colors=('gold',),
+                                    points=(('gold', 10, 10, 10),
+                                            ('gold', 20, 10, 10))), sig=_OBS)
+    gs.observe(gs.bench, BenchView(slots=[BenchSlot(kind='empty')] * 9), sig=_OBS)
+    gs.observe(gs.level, 3, sig=_OBS)
+    monkeypatch.setattr('sr_od.application.currency_war.sim.cw_sim_ports.'
+                        'mechanical_io_allowed', lambda: False)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert ctrl.recorded_clicks == []
+    assert len(list(gs.receipts.value or [])) == 1
+
+
 def test_no_match_context_fails_before_clicking(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """没有对局上下文(无局):入口先失败,零点击。"""
