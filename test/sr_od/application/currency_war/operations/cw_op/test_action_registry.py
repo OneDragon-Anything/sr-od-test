@@ -5,13 +5,13 @@
   断言类级解析可命中——漏登记 = 执行面拒「动作词表外类型」,动作从未真正
   执行(登记是入口门;CwActionOpenTomeParam 曾漏登记数百次拒绝被误读为
   执行失败的教训)。
-- 备战域全部 13 个执行型动作 op(10 个已可无 env 直调 + 3 个传 PrepExecEnv;
-  开店占位 ``CwActionOpenShopOp`` 暂排,转真后再并入)共守三条契约:
+- 备战域全部 14 个执行型动作 op(11 个可无 env 直调 + 3 个传 PrepExecEnv)
+  共守三条契约:
   1) 没有对局上下文 → 入口第一句返回失败(文案带「没有对局上下文」),
      零点击零拖拽零回执;
   2) 有对局上下文 → 机械发出并上报后自己写恰一条回执(``op`` = 参数类名,
-     ``reason`` = '', ``detail`` = round status, ``screen`` = 备战,
-     渠道来源名 ``actor`` = op 类名);
+     ``reason`` = '', ``detail`` = round status(开店例外:不带 detail),
+     ``screen`` = 备战,渠道来源名 ``actor`` = op 类名);
   3) 零截图零查找:把 ``screenshot`` 与 ``round_by_find_*`` 打成抛异常桩
      后执行不抛。
 - 选择族 10 个动作 op(11 个参数类,投资两类同指一个 op;两参构造、自己当宿主)
@@ -67,6 +67,7 @@ from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionMoveUnitParam,
     CwActionOpenBookcardParam,
     CwActionOpenBoxParam,
+    CwActionOpenShopParam,
     CwActionOpenTomeParam,
     CwActionPickBoxCardParam,
     CwActionPickChimeraParam,
@@ -111,8 +112,9 @@ _NOT_IN_REGISTRY: tuple[type, ...] = (
     CwActionRefreshInvestCardsParam,
 )
 
-#: 暂排在参数化契约之外的备战域占位 op(开店占位执行即抛,转真后移出本集合)。
-_DEFERRED_PREP_OPS: tuple[type, ...] = (CwActionOpenShopOp,)
+#: 回执不带 detail 的备战域动作 op(开店沿用原直调体的回执形态:渲染器动作节标题
+#: 不带摘要,新旧档案的开店行写法一致)。
+_NO_DETAIL_PREP_OPS: tuple[type, ...] = (CwActionOpenShopOp,)
 
 _PREP_SCREEN = '货币战争-备战'
 _OBS = ChannelSig(family='obs', actor='test')
@@ -184,8 +186,8 @@ class _StubHostOp(CwOperation):
         pass
 
 
-#: 备战域 13 个动作 op 的参数化样本:(参数工厂, bench 首槽种类, 是否还需传 env)。
-#: 前 10 个已可无 env 直调(env=None),后 3 个(买经验 / 拾晶矿 / 出战)由执行环境承载。
+#: 备战域 14 个动作 op 的参数化样本:(用例名, 参数样本, bench 首槽种类, 是否还需传 env)。
+#: 前 11 个可无 env 直调(env=None),后 3 个(买经验 / 拾晶矿 / 出战)由执行环境承载。
 _PREP_OP_CASES: tuple[tuple[str, object, str, bool], ...] = (
     ('MoveUnit',
      CwActionMoveUnitParam(src_domain='bench', src_slot=1,
@@ -204,6 +206,7 @@ _PREP_OP_CASES: tuple[tuple[str, object, str, bool], ...] = (
     ('OpenBox', CwActionOpenBoxParam(slot=1), 'supply_box', False),
     ('OpenTome', CwActionOpenTomeParam(slot=1), 'tome', False),
     ('OpenBookcard', CwActionOpenBookcardParam(slot=1), 'bookcard', False),
+    ('OpenShop', CwActionOpenShopParam(), 'unit', False),
     ('SynthesisConfirm', CwActionSynthesisConfirmParam(cx=1821, cy=325),
      'unit', False),
     ('SynthesisCancel', CwActionSynthesisCancelParam(cx=1707, cy=325),
@@ -293,11 +296,10 @@ def test_registry_resolves_all_pick_types() -> None:
 def test_prep_action_ops_fail_without_match_context(
         prep_op_env, monkeypatch: pytest.MonkeyPatch,
         label: str, param: object, bench_kind: str, needs_env: bool) -> None:
-    """没有对局上下文:13 个备战域动作 op 入口第一句返回失败,零点击零拖拽零回执。"""
+    """没有对局上下文:14 个备战域动作 op 入口第一句返回失败,零点击零拖拽零回执。"""
     ctx, ctrl, journal = prep_op_env
     monkeypatch.setattr(ctx, 'cw_match', None, raising=False)
-    op_cls, op = _make_op(ctx, param, needs_env)
-    assert op_cls not in _DEFERRED_PREP_OPS
+    _op_cls, op = _make_op(ctx, param, needs_env)
     with fast_sleep(op):
         result = op.run()
     assert not result.is_success, f'{label} 无对局上下文应失败,实际 {result.status!r}'
@@ -317,7 +319,7 @@ def test_prep_action_ops_fail_without_match_context(
 def test_prep_action_ops_single_receipt_and_zero_screenshot_zero_find(
         prep_op_env, monkeypatch: pytest.MonkeyPatch,
         label: str, param: object, bench_kind: str, needs_env: bool) -> None:
-    """有对局上下文:13 个备战域动作 op 零截图零查找、恰写一条备战回执且
+    """有对局上下文:14 个备战域动作 op 零截图零查找、恰写一条备战回执且
     渠道来源名 actor = op 类名。"""
     ctx, _ctrl, journal = prep_op_env
     gs = _seed_prep_gs(ctx, monkeypatch, bench_kind)
@@ -342,7 +344,8 @@ def test_prep_action_ops_single_receipt_and_zero_screenshot_zero_find(
     row = receipts[0]
     assert row['op'] == type(param).__name__
     assert row['reason'] == ''
-    assert row['detail'] == result.status
+    assert row.get('detail', '') == (
+        '' if op_cls in _NO_DETAIL_PREP_OPS else result.status)
     assert row['screen'] == _PREP_SCREEN
 
     receipt_rows = [r for r in journal if r.get('field') == 'receipts']
