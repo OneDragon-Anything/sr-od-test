@@ -103,7 +103,6 @@ from sr_od.application.currency_war.prep_actions import (
     PrepExecEnv,
 )
 from sr_od.application.currency_war.telemetry.journal_query import row_sig
-from sr_od.operations.sr_operation import SrOperation
 
 #: 四刷新建议动作不经注册表(分屏形态各异,刷新链由画面 op 内置动作
 #: 承载,action-op.md §2;词表在场但注册表解析不辖)。
@@ -329,7 +328,9 @@ def test_prep_action_ops_single_receipt_and_zero_screenshot_zero_find(
     def _forbid(*_a, **_k):
         raise AssertionError(f'{label} 动作 op 不得截图或查找')
 
-    monkeypatch.setattr(SrOperation, 'screenshot', _forbid)
+    # 桩打在 CwOperation 上:货币战争动作 op 的 screenshot 是它自己重写的,
+    # 打在父类上拦不住。
+    monkeypatch.setattr(CwOperation, 'screenshot', _forbid)
     monkeypatch.setattr(CwOperation, 'round_by_find_area', _forbid)
     monkeypatch.setattr(CwOperation, 'round_by_find_and_click_area', _forbid)
 
