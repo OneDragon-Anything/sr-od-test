@@ -10,9 +10,14 @@
 - 免战帧(「货币战争-备战-免战」)经执行器分派 → 执行器写 env.skip_substate=True
   → 仍点「按钮-出战」中心(同位整钮)+ 上报出口 battle_skip + 回执带
   skip_substate=True;
-- env=None 直调 → 按对局状态效果库存「免战牌」在场且余量 > 0 判:在场且有余量
-  → skip_substate=True、余量递减;不在账 → skip_substate=False 且 detail 带
-  「免战状态未读到」;在账但余量 0 → skip_substate=False、detail 不带未读到;
+- env=None 直调 → 按对局状态效果库存「免战牌」在场且余量 > 0、当前节点是战斗
+  节点判:三条都满足 → skip_substate=True、余量递减;条目不在账 →
+  skip_substate=False 且 detail 带「免战状态未读到」;在账但余量 0、或当前节点
+  不是战斗节点 → skip_substate=False、detail 不带未读到;
+- env=None 直调、对局状态当前画面是「货币战争-备战-开商店」→ 带原因失败、
+  零点击、零回执(商店面板开着时点出战只会收起面板);
+- 终结等待:直调时 op 点完自己等满 terminal_wait;执行环境在场时 op 不等
+  (归执行器);
 - 零截图零查找:把 screenshot / round_by_find_* 打成抛异常桩,直调 op.run() 照常
   成功、落点在「按钮-出战」中心;
 - 没有对局上下文(无局):入口检查先于点击失败,零点击零上报;
@@ -38,6 +43,8 @@ from one_dragon.base.operation.operation_round_result import (
 )
 from sr_od.application.currency_war.kernel.cw_game_state import (
     SCREEN_SETTLE,
+    ChannelSig,
+    NodeKey,
     game_state_of,
 )
 from sr_od.application.currency_war.kernel.cw_investments import STRATEGY_EFFECTS
@@ -206,24 +213,32 @@ def test_skip_frame_dispatch_sets_skip_substate_and_receipt(
 
 def test_direct_env_none_reads_skip_card_from_game_state(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """env=None 直调按对局状态「免战牌」在场与余量判:
-    - 免战牌在场且余量 > 0 → battle_skip、回执带 skip_substate=True、余量递减;
+    """env=None 直调按对局状态「免战牌」在场与余量判(免战牌只在普通战斗节点
+    把出战钮换成跳过,所以还要当前节点是战斗节点):
+    - 免战牌在场且余量 > 0、当前节点是战斗节点 → battle_skip、回执带
+      skip_substate=True、余量递减;
     - 免战牌不在账 → battle_resolve、回执不带 skip_substate 且 detail 带「免战状态未读到」;
-    - 免战牌在账但余量 0 → battle_resolve、回执不带 skip_substate 且 detail 为「出战已点击」。"""
+    - 免战牌在账但余量 0 → battle_resolve、回执不带 skip_substate、detail 为「出战已点击」;
+    - 免战牌在场且余量 > 0、但当前节点不是战斗节点 → battle_resolve、回执不带
+      skip_substate、余量不减。"""
     spec = STRATEGY_EFFECTS['免战牌']
     expected = _expected_battle_center(test_context)
+    obs = ChannelSig(family='obs', actor='test')
 
-    # 1) 在场且有余量
+    # 1) 在场且有余量,战斗节点
     ctrl1 = _make_controller(test_context, monkeypatch)
     _m1, gs1 = _attach_match(test_context, monkeypatch)
     entry = gs1.effects.register_strategy(spec, (1, 1))
+    gs1.observe(gs1.node, NodeKey(kind='battle'), sig=obs)
     before_uses = entry.remaining_uses
     assert before_uses is not None and before_uses > 0
-    op1 = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=None)
-    with fast_sleep(op1):
+    op1 = CwActionStartBattleOp(test_context, CwActionStartBattleParam.from_dict({}),
+                                env=None)
+    with fast_sleep(op1) as skipped1:
         res1 = op1.run()
     assert res1.is_success
     assert [(int(p.x), int(p.y)) for p in ctrl1.recorded_clicks] == [expected]
+    assert skipped1[-1] == op1.terminal_wait   # 直调点完自己等满终结等待
     assert res1.data is not None and res1.data.trigger == 'battle_skip'
     assert entry.remaining_uses == before_uses - 1
     r1 = list(gs1.receipts.value or [])
@@ -257,6 +272,58 @@ def test_direct_env_none_reads_skip_card_from_game_state(
     assert res3.status == '出战已点击'
     r3 = list(gs3.receipts.value or [])
     assert len(r3) == 1 and 'skip_substate' not in r3[0]
+
+    # 4) 在场且有余量,但当前节点不是战斗节点(按钮仍是出战,免战牌用不掉)
+    _ctrl4, gs4 = _attach_match(test_context, monkeypatch)
+    entry4 = gs4.effects.register_strategy(spec, (1, 1))
+    gs4.observe(gs4.node, NodeKey(kind='encounter'), sig=obs)
+    op4 = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=None)
+    with fast_sleep(op4):
+        res4 = op4.run()
+    assert res4.is_success
+    assert res4.data is not None and res4.data.trigger == 'battle_resolve'
+    assert entry4.remaining_uses == before_uses
+    r4 = list(gs4.receipts.value or [])
+    assert len(r4) == 1 and 'skip_substate' not in r4[0]
+
+
+def test_direct_call_on_shop_screen_fails_with_reason_without_click(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """直调时对局状态当前画面是「货币战争-备战-开商店」(商店面板开着,点出战
+    只会收起面板):带原因失败,零点击、不上报(节点不推进)、零回执。"""
+    ctrl = _make_controller(test_context, monkeypatch)
+    _match, gs = _attach_match(test_context, monkeypatch)
+    gs.observe(gs.current_screen, '货币战争-备战-开商店',
+               sig=ChannelSig(family='obs', actor='test'))
+    op = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=None)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success
+    assert '商店面板开着' in (result.status or '')
+    assert result.data is None
+    assert ctrl.recorded_clicks == []
+    assert ctrl.recorded_mouse_moves == []
+    assert list(gs.receipts.value or []) == []
+
+
+def test_bot_path_op_does_not_sleep_terminal_wait(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """终结等待的归属:直调时 op 自己等;bot 路径(执行环境在场)op 不等——
+    这段等待由执行器在 op 返回以后承担,op 里再等一次就是双倍等待。"""
+    ctrl = _make_controller(test_context, monkeypatch)
+    match, _gs = _attach_match(test_context, monkeypatch)
+    env = PrepExecEnv(op=_HostOp(test_context), match=match, config=None,
+                      executor=None)
+    op = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=env)
+
+    with fast_sleep(op) as skipped:
+        result = op.run()
+
+    assert result.is_success
+    assert len(ctrl.recorded_clicks) == 1
+    assert op.terminal_wait not in skipped
 
 
 def test_zero_screenshot_zero_find_on_run(

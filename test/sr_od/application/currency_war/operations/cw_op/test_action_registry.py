@@ -175,7 +175,8 @@ _PREP_OP_CASES: tuple[tuple[str, object, str, bool], ...] = (
     ('SynthesisCancel', CwActionSynthesisCancelParam(cx=1707, cy=325),
      'unit', False),
     ('LevelUp', CwActionLevelUpParam(cost=4, clicks=1), 'unit', True),
-    ('CollectOre', CwActionCollectOreParam(points=((960, 540),)), 'unit', True),
+    # 拾晶矿的点击点必须落在备战画面档「区域-奖励」矩形内(样例点取矩形内)
+    ('CollectOre', CwActionCollectOreParam(points=((1300, 400),)), 'unit', True),
     ('StartBattle', CwActionStartBattleParam(), 'unit', True),
 )
 

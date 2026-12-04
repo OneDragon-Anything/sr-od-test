@@ -427,3 +427,37 @@ def test_open_tome_action_key_rules() -> None:
     assert k1 != k9
     k_tag = action_key(CwActionOpenTomeParam(slot=1, route_tag='x'))
     assert k_tag == k1
+
+
+# ===== 买经验 / 拾晶矿 / 出战(直接调用形态:单价可省、坐标点从 JSON 列表转整数对)=====
+
+from sr_od.application.currency_war.kernel.cw_vocab import (  # noqa: E402
+    CwActionCollectOreParam,
+    CwActionLevelUpParam,
+    CwActionStartBattleParam,
+)
+
+
+def test_level_up_and_start_battle_from_dict_defaults() -> None:
+    """买经验 from_dict:单价可不传(缺省 None = 动作 op 取对局状态现算的
+    单击价),击数缺省 1;出战 from_dict 空字典即得实例。"""
+    p = CwActionLevelUpParam.from_dict({})
+    assert (p.cost, p.clicks, p.auth_basis, p.route_tag) == (None, 1, '', '')
+    p = CwActionLevelUpParam.from_dict(
+        {'clicks': 3, 'cost': 4, 'auth_basis': 'stay_gate'})
+    assert (p.cost, p.clicks, p.auth_basis) == (4, 3, 'stay_gate')
+    assert CwActionStartBattleParam.from_dict({}).route_tag == ''
+
+
+def test_collect_ore_from_dict_converts_points() -> None:
+    """拾晶矿 from_dict:坐标点从 JSON 列表转成整数对元组;形状不对抛带可用值
+    的 ValueError(文案里有合法样例)。"""
+    p = CwActionCollectOreParam.from_dict({'points': [[1300, 400], [1450, 430]]})
+    assert p.points == ((1300, 400), (1450, 430))
+    assert CwActionCollectOreParam.from_dict({}).points == ()
+
+    with pytest.raises(ValueError) as e1:
+        CwActionCollectOreParam.from_dict({'points': [[1300], [1, 2]]})
+    assert '[x, y] 两个整数' in str(e1.value) and '如 [1300, 400]' in str(e1.value)
+    with pytest.raises(ValueError, match='坐标点列表'):
+        CwActionCollectOreParam.from_dict({'points': 5})
