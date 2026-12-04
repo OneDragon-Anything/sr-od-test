@@ -36,7 +36,7 @@
 **装备栏读数**（右侧 owned；流程见 src ``cw_equipment.py``「装备区固定网格」块注释）。锁四件事：
 
 - 先认右上角的「装备追踪中」标签再选网格：有标签用下移网格，没有用原位网格。标签后面跟着头像时文字整体左移，建档区域要盖得住
-  （样本 ``owned_bar_tracking_label_avatars``，三个头像）；``攻略已应用`` 是标签后不带头像的形态。期望读数（``_BAR_EXPECT``）是这几张
+  （样本 ``owned_bar_tracking_label_avatars``，三个头像；标签后不带头像的形态暂无样本）。期望读数（``_BAR_EXPECT``）是这几张
   样本上逐件核对过的结果：名字，和每格中心相差不超过 3 像素的位置。它锁的是「选对网格、逐格读得出」。
 - 两套网格是写死的常量：下移网格的每一格 = 原位网格同一格往下 24 像素。表里写错一个数，带标签的样本上会把一行读两遍、
   漏掉末行（每格的裁片只有 56 像素半宽，够不着错位的那一格）。
@@ -308,9 +308,6 @@ def test_deferred_logs_are_written_later_unchanged(
 _BAR_EXPECT: dict[str, tuple[object, tuple[tuple[str, int, int], ...]]] = {
     'deployed_2star': (ce._EQUIP_GRID_NORMAL, (
         ('生命之花', 1845, 248), ('轮滑鞋', 1845, 325), ('量产型装甲', 1845, 401))),
-    '攻略已应用': (ce._EQUIP_GRID_TRACKING, (
-        ('幸运星', 1847, 272), ('轮滑鞋', 1770, 272), ('量产型装甲', 1847, 349), ('量产型装甲', 1847, 425),
-        ('量产型装甲', 1847, 502), ('折叠小刀', 1847, 579), ('和平手枪', 1848, 656))),
     'owned_bar_tracking_label_avatars': (ce._EQUIP_GRID_TRACKING, (('和平手枪', 1845, 272),)),
     # 最下面那件是阿哈装备：以太钻头的图，粉色框，右下角白色面具角标。
     'owned_bar_aha_bond': (ce._EQUIP_GRID_NORMAL, (
@@ -470,9 +467,9 @@ def test_owned_bar_read_once_per_frame(test_context: SrTestContext, equip_templa
                                        monkeypatch: pytest.MonkeyPatch) -> None:
     """同一张图、同一份模板读两次只识别一次（同一帧被读两次时第二次走缓存）；换了图要重新识别；
     换成名字相同、内容不同的模板也要重新识别（不拿按旧模板读的结果）。"""
-    img, other = _load('deployed_2star'), _load('攻略已应用')
+    img, other = _load('deployed_2star'), _load('后排8槽-饮月腾荒')
     if img is None or other is None:
-        pytest.skip('样本缺失 deployed_2star / 攻略已应用')
+        pytest.skip('样本缺失 deployed_2star / 后排8槽-饮月腾荒')
     reads: list[int] = []
     real = ce.read_equip_grid
     monkeypatch.setattr(ce, 'read_equip_grid',

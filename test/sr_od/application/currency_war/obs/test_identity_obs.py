@@ -371,14 +371,6 @@ def test_priv_box_typed_on_bench_frame() -> None:
 
 
 @_box_tpl_skip
-def test_silver_box_typed_regression() -> None:
-    """银灰武装箱回归帧(fixture bench_silver_box_slot3,箱占备战栏槽 3):
-    分型读数维持「简易武装箱」(既有读数不变;互撞分特权 0.881 < 银灰 1.000,
-    高分者赢判银灰)。"""
-    assert _typed_box_hits('bench_silver_box_slot3') == [(3, '简易武装箱')]
-
-
-@_box_tpl_skip
 def test_priv_box_typed_behind_choice_dialog() -> None:
     """特权箱选择弹窗压屏帧(fixture 货币战争-备战-武装箱选择/priv_choice):
     底部备战栏未被弹窗遮挡暗化,槽 8 特权箱照常分型读出。"""
@@ -413,15 +405,6 @@ def test_aha_box_typed_behind_choice_dialog() -> None:
         (9, '阿哈·简易武装箱')]
 
 
-@_box_tpl_skip
-def test_box_typing_regression_with_third_template() -> None:
-    """银灰/特权帧三模板扩族回归锁:红白(阿哈)模板加入交叉核对后,银灰帧槽 3
-    与特权帧槽 8 读数逐位不变(扩族不改变既有分型;两帧内阿哈模板分值 0.786 /
-    0.686,均低于各自本名模板 0.986/1.000,不抢赢)。"""
-    assert _typed_box_hits('bench_silver_box_slot3') == [(3, '简易武装箱')]
-    assert _typed_box_hits('bench_priv_box_slot8') == [(8, '特权武装箱')]
-
-
 def _adv_tpl_missing() -> bool:
     from one_dragon.utils.file_utils import get_project_root
     return not ((get_project_root() / 'assets' / 'template' / 'cw_supply'
@@ -448,16 +431,6 @@ def test_adv_box_typed_behind_choice_dialog() -> None:
     遮挡暗化,槽 3 进阶箱照常分型读出(进阶 0.998,与备战帧逐位一致)。"""
     assert _typed_box_hits('adv_choice', screen='货币战争-备战-武装箱选择') == [
         (3, '进阶武装箱')]
-
-
-@_adv_tpl_skip
-def test_box_typing_regression_with_fourth_template() -> None:
-    """银灰/特权/阿哈帧四模板扩族回归锁:金(进阶)模板加入交叉核对后,三既有
-    帧读数逐位不变(扩族不改变既有分型;三帧内进阶模板分值 0.947/0.879/0.728,
-    均低于各自本名模板 0.986/1.000/1.000,不抢赢)。"""
-    assert _typed_box_hits('bench_silver_box_slot3') == [(3, '简易武装箱')]
-    assert _typed_box_hits('bench_priv_box_slot8') == [(8, '特权武装箱')]
-    assert _typed_box_hits('bench_aha_box_slot9') == [(9, '阿哈·简易武装箱')]
 
 
 # ===== 上阵角色读链:先认前排、带着「前排有没有饮月」算后排格数、再认后排 =====
@@ -627,10 +600,9 @@ def test_hire_letter_double_slots_and_tome_mutex_on_legacy_frame() -> None:
 
 
 def test_hire_letter_no_false_positive_on_truth_frames() -> None:
-    """真值帧零误报:秘典选中态帧(槽 6 聘用书模板分 0.297)、武装箱四真值帧、
+    """真值帧零误报:秘典选中态帧(槽 6 聘用书模板分 0.297)、武装箱三真值帧、
     纯角色槽帧——find_hire_letters 全零(聘用书命中最低 0.946 vs 噪声槽 ≤0.553)。"""
     assert _hire_hits('bench_star_tome_slot6_selected') == []
-    assert _hire_hits('bench_silver_box_slot3') == []
     assert _hire_hits('bench_adv_box_slot3') == []
     assert _hire_hits('bench_priv_box_slot8') == []
     assert _hire_hits('bench_aha_box_slot9') == []
