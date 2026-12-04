@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import types
 
-import numpy as np
 import pytest
 
 import sr_od.application.currency_war.obs.cw_back_layout as mod
@@ -201,17 +200,15 @@ def test_cv_plus_one_reads_the_outer_slots_of_the_next_layout(test_context, plus
     assert mod.cv_plus_one(f['plain'], _xs(test_context, 7)) is False
 
 
-def test_cv_plus_one_abstains_when_ends_disagree() -> None:
-    """两端判断不一致 → None(不猜):拖拽中的卡停在排尾外面一格时就是这个形态,当成「有」
-    会多算一格。全暗的图两端都是「无格」→ False。画面不是图像 → None,不抛。"""
-    xs = _xs(types.SimpleNamespace(), 7)
-    dark = np.zeros((1080, 1920, 3), dtype=np.uint8)
-    one_side = dark.copy()
-    x = xs[0]
-    one_side[mod._PLUS_ONE_Y1:mod._PLUS_ONE_Y2, x - 60:x + 60] = 200   # 左格位一块亮方框:两侧边线明显
-    assert mod.cv_plus_one(one_side, xs) is None
-    assert mod.cv_plus_one(dark, xs) is False
-    assert mod.cv_plus_one(object(), xs) is None
+def test_plus_one_signal_abstains_when_ends_disagree() -> None:
+    """两侧判定合成画面信号:一侧有格、一侧没有 → None(不猜)——拖拽中的卡停在排尾外面
+    一格时正是这个形态,当成「有」会多算一格。两侧判定拿不到(画面算不了)→ None。
+    不喂合成图(测试仓 README「识别类测试的图片输入」禁止):「一侧有一侧没有」的真帧
+    目前没有,遇到时补一张。画面不是图像 → cv_plus_one 返回 None,不抛。"""
+    merge = mod._plus_one_of_states
+    assert (merge(('pedestal', 'blank')), merge(('blank', 'card'))) == (None, None)
+    assert merge(None) is None
+    assert mod.cv_plus_one(object(), _xs(types.SimpleNamespace(), 7)) is None
 
 
 def test_picture_signal_adds_the_slot_when_front_signal_is_zero(test_context, monkeypatch,
