@@ -9,10 +9,14 @@
   备战画面档,商店域(env 带 ShopActionExecutor)解析商店开画面档(两档
   同名 area 坐标逐位同的实证锁测——档案漂移分叉时此测先红);
 - round detail 组装形态:记账拒单帧 detail 带「记账拒单:<reason>(拖拽已
-  发生,账未落)」段,正常记账帧与 gs 缺席帧不带;
+  发生,账未落)」段,正常记账帧不带;
 - ledger:商店域 env 卖出帧 total_sell+1,备战域/env=None 无 ledger 零
   异常跳过;
 - sim 形态(port 关闭)机械零调用,自上报照走。
+
+回执形态(备战发 = detail 取 round status;店内发 = 无 detail、载荷带 action)与
+没有对局上下文时的入口失败由注册表参数化测试统一锁
+(operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
 """
 
 import types
@@ -126,9 +130,17 @@ def _attach_match_gs(sell_ctx, monkeypatch,
     return gs
 
 
-def test_guard_assertions(sell_ctx) -> None:
+def _attach_match(sell_ctx, monkeypatch) -> None:
+    """只挂假局、不种 bench 视图(用例只断言守卫或机械落点时用;入口检查要求有对局
+    上下文,视图内容不在这些用例的断言面)。"""
+    monkeypatch.setattr(sell_ctx, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
+
+
+def test_guard_assertions(sell_ctx, monkeypatch) -> None:
     """守卫断言:slot 0 / 负值 / 越界(>9)→ AssertionError 且零拖拽
     (零值与负下标回环防锁测——下界显式闭合)。"""
+    _attach_match(sell_ctx, monkeypatch)
     cases = [
         CwActionSellBenchParam(slot=-1),
         CwActionSellBenchParam(slot=0),
@@ -146,6 +158,7 @@ def test_guard_assertions(sell_ctx) -> None:
 def test_guard_empty_pts_archive_drift_sentinel(sell_ctx, monkeypatch) -> None:
     """空点表 = 建档漂移哨:画面档在但 备战栏-N area 缺失(row_area_centers
     返回空列)→ 同一断言响亮暴露,文案带画面档定位。"""
+    _attach_match(sell_ctx, monkeypatch)
     fake_si = types.SimpleNamespace(area_list=[])
     monkeypatch.setattr(sell_ctx.screen_loader, 'get_screen',
                         lambda name: fake_si)
@@ -157,10 +170,11 @@ def test_guard_empty_pts_archive_drift_sentinel(sell_ctx, monkeypatch) -> None:
     assert controller.recorded_drags == []
 
 
-def test_shop_domain_guard_unified(sell_ctx) -> None:
+def test_shop_domain_guard_unified(sell_ctx, monkeypatch) -> None:
     """守卫双域统一锁测:商店域 env 下 slot 越界 → AssertionError
     (getattr 容缺退役锁测——迁移前该形态静默拖拽,迁移后必须炸),文案
     带商店画面档定位(域分派生效证据)。"""
+    _attach_match(sell_ctx, monkeypatch)
     param = CwActionSellBenchParam(slot=10)
     env = _shop_env(sell_ctx, types.SimpleNamespace())
     op, controller = _make_op(sell_ctx, param, env=env)
@@ -170,11 +184,13 @@ def test_shop_domain_guard_unified(sell_ctx) -> None:
     assert '画面档=货币战争-备战-开商店' in str(exc_info.value)
 
 
-def test_prep_domain_drag_uses_prep_archive(sell_ctx) -> None:
+def test_prep_domain_drag_uses_prep_archive(sell_ctx, monkeypatch) -> None:
     """备战域形态(env=None):拖拽双端 = 备战画面档 备战栏-N 裸中心 →
-    区域-出售区中心(单一源落点);gs 缺席(无局)= 无 outcome,detail
-    不带拒单段且带 1 基槽号。"""
+    区域-出售区中心(单一源落点);正常记账帧 detail 不带拒单段且带 1 基槽号。"""
     param = CwActionSellBenchParam(slot=1, reason='m4_fuel_sell')
+    _attach_match_gs(
+        sell_ctx, monkeypatch,
+        [BenchSlot(kind='unit', unit=_unit('银狼'))] + [BenchSlot()] * 8)
     op, controller = _make_op(sell_ctx, param)
     with fast_sleep(op):
         result = op.run()
@@ -187,10 +203,11 @@ def test_prep_domain_drag_uses_prep_archive(sell_ctx) -> None:
     assert '记账拒单' not in (result.status or '')
 
 
-def test_shop_domain_drag_uses_shop_archive(sell_ctx) -> None:
+def test_shop_domain_drag_uses_shop_archive(sell_ctx, monkeypatch) -> None:
     """商店域形态(env 带 ShopActionExecutor):拖拽双端 = 商店画面档
     同名 area 中心(两档坐标逐位同的实证锁测——档案漂移分叉时此测先红
     = 域分派防线价值证明);访问账卖出计数落账。"""
+    _attach_match(sell_ctx, monkeypatch)
     param = CwActionSellBenchParam(slot=5, reason='shop_swap')
     env = _shop_env(sell_ctx, types.SimpleNamespace())
     op, controller = _make_op(sell_ctx, param, env=env)
@@ -204,10 +221,11 @@ def test_shop_domain_drag_uses_shop_archive(sell_ctx) -> None:
     assert env.ledger.total_sell == 1
 
 
-def test_prep_domain_env_without_ledger_skips(sell_ctx) -> None:
+def test_prep_domain_env_without_ledger_skips(sell_ctx, monkeypatch) -> None:
     """备战域 env(有 executor 无 ledger 字段与 screen_name 属性)→
     ledger 消费零异常跳过 + screen_name 缺省回落备战画面档(拖拽起点 =
     备战档 area 中心即证据)。"""
+    _attach_match(sell_ctx, monkeypatch)
     param = CwActionSellBenchParam(slot=2)
     env = types.SimpleNamespace(executor=types.SimpleNamespace())
     assert getattr(env, 'ledger', None) is None   # 备战域形态前提

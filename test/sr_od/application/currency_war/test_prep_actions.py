@@ -1,21 +1,23 @@
-"""出战发出链回归集(prep_actions;harness 剧本直调发出链函数)。
+"""出战发出链与备战执行器回归集(prep_actions;harness 剧本直调)。
 
-锁设计约定(armed/resume 两调用面;判据、顺序、计数、face 语义为发出链
-冻结面,design §2.8 第 3 条四路径):
+锁设计约定(armed/resume 两调用面、出战前守卫、分派出战前画面形态判定、回执归属):
 
-- 屏态复验 stale 放弃:执行时刻 fresh 帧备战两识别标志 miss →
-  ``(False, 'readiness_stale_screen')`` 零发出 + cw4_counters 分键计数
-  (切屏瞬间非备战屏上的拖空事故防线);
-- 浮层闸门 hold:身份分发名单命中非备战屏 → ``(False,
-  'readiness_overlay_hold:<屏名>')`` 零发出 + 分键计数(投资策略浮层盖
-  备战、识别标志穿透命中的事故防线);
-- armed 面发出序:部署原子序(策略层部署计划现算)依序发出、先于出战
-  点击,出战点击收尾返回 (True, detail);
+- armed 面发出序与回执归属:部署原子序依序发出、先于出战点击,出战点击收尾
+  返回 (True, detail);每次分派由动作 op 自己写恰一条回执(执行器不再尾写,
+  渠道来源名 actor = 动作 op 类名);
 - resume 面发出即写证据位:首调执行同步步部署原子序并置 Match 宿主的
-  ``locked_sync_done``;二调跳过同步步(部署计划零再执行)、
-  出战点击仍发。
+  ``locked_sync_done``;二调跳过同步步(部署计划零再执行)、出战点击仍发;
+- 出战前置席满守卫 / 团队规模超限守卫(受阻回执行 actor = PrepActionExecutor);
+- 分派出战前画面形态判定(``_claim_start_battle_form``):
+  - 茶歇预告帧 → 不分派、零点击、恰一条受阻回执「未执行:下一节点是幕后茶歇」、
+    ``last_launch_ok=False``;
+  - 补给已选过的补给锁定帧 → 照常发出、零断言;
+  - 奇遇介绍浮层帧 / 认不出备战形态 → 抛 ``AssertionError``、零点击、零回执;
+  - 装了模拟后端时按端口可见性两问(``not visible('按钮-出战') and visible('按钮-跳过')``):
+    战斗节点且免战牌在场 → 回执带 ``skip_substate=True``、免战次数递减;
+    非战斗节点即使免战牌在场也不误判跳过。
 
-驱动形态:发出链函数直调(不经 op 节点循环),宿主 op 只承载识别原语;
+驱动形态:发出链函数与执行器直调(不经 op 节点循环),宿主 op 只承载识别原语;
 动作 op 的模块级裸 ``time.sleep`` 经替身桩掉(harness ``fast_sleep`` 只
 覆盖宿主 MRO 内模块,不在其内的动作 op 模块单独桩——真机等待语义由
 生产路径保留,测试画面为 mock 无需等待)。
@@ -168,12 +170,20 @@ def _expected_center(ctx: SrTestContext, area_name: str
 
 def test_armed_deploys_then_battle_click(launch_env,
                                          monkeypatch) -> None:
-    """armed 面发出序:部署原子序依序发出(拖拽双端 = screen_info 裸中心
-    现算)、先于出战点击,出战点击命中「按钮-出战」返回 (True, detail)。
-    时序证据 = mouse_move 序(两次拖拽 settle 在前,出战按钮在后)。"""
+    """armed 面发出序 + 分派后恰一条回执:部署原子序依序发出(拖拽双端 =
+    screen_info 裸中心现算)、先于出战点击,出战点击命中「按钮-出战」返回
+    (True, detail);3 次分派共写恰 3 条回执且来源名均为各自动作 op 类名
+    (执行器不再代写)。"""
+    from sr_od.application.currency_war.kernel import cw_game_state
+    from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+    from sr_od.application.currency_war.telemetry.journal_query import row_sig
     test_context, host, ctrl = launch_env
     _require_frame(test_context)
     _set_frame(ctrl, _PREP_FRAME)
+    journal: list[dict] = []
+    monkeypatch.setattr(cw_game_state, '_STATE_JOURNAL_SINK', journal.append)
+    monkeypatch.setattr(cw_game_state, '_RUN_ID_PROVIDER',
+                        lambda: 'run_test_armed_receipt')
     match = types.SimpleNamespace(session=types.SimpleNamespace())
     monkeypatch.setattr(test_context, 'cw_match', match)
     moves = [
@@ -199,6 +209,19 @@ def test_armed_deploys_then_battle_click(launch_env,
          f'实际 {ctrl.recorded_mouse_moves}')
     assert ctrl.click_hit_area('货币战争-备战', '按钮-出战'), \
         f'出战点击应命中按钮-出战 area,实际 {ctrl.recorded_clicks}'
+    # 分派后恰一条回执(执行器不再代写):2 次拖角色 + 1 次出战 = 恰 3 条回执
+    receipts = list(game_state_of(match.session).receipts.value or [])
+    assert [r['op'] for r in receipts] == [
+        'CwActionMoveUnitParam',
+        'CwActionMoveUnitParam',
+        'CwActionStartBattleParam',
+    ], f'3 次分派应写恰 3 条回执,实际 {receipts}'
+    receipt_rows = [r for r in journal if r.get('field') == 'receipts']
+    assert [row_sig(r)['actor'] for r in receipt_rows] == [
+        'CwActionMoveUnitOp',
+        'CwActionMoveUnitOp',
+        'CwActionStartBattleOp',
+    ], f'回执渠道来源名应为动作 op 类名而非执行器,实际 {[row_sig(r) for r in receipt_rows]}'
 
 
 def test_resume_sync_once_writes_evidence(launch_env,
@@ -298,8 +321,8 @@ def test_overflow_guard_sells_then_battle(launch_env,
     _require_overflow_frame(test_context)
     _seed_overflow_gs(test_context, monkeypatch, bench_units=True)
     _patch_deploy_plan(monkeypatch, [])
-    # 截图序:守卫第一查(席满帧)→ 守卫复查(干净帧,告警消失)→ 出战按钮定位
-    # (干净帧)。卖出 op 自己不截图(动作 op 不读屏)。
+    # 截图序:守卫第一查(席满帧)→ 守卫复查(干净帧,告警消失)→ 规模守卫(干净帧);
+    # 卖出与出战 op 均不截图(动作 op 零读屏)。
     ctrl.set_phases([{'frame': _OVERFLOW_FRAME, 'exit': ('on_polls', 1)},
                      {'frame': _PREP_FRAME}])
 
@@ -434,3 +457,207 @@ def test_over_cap_guard_skips_in_sim(launch_env, monkeypatch) -> None:
                         _must_not_read)
     assert guard_team_size_over_cap_for_battle(
         host, test_context, PrepActionExecutor(host, test_context)) == (True, '')
+
+
+# ============================================================ 分派出战前画面形态判定
+#
+# 锁设计约定(PrepActionExecutor._claim_start_battle_form):
+# - 茶歇预告帧 → 不分派、零点击、恰一条受阻回执「未执行:下一节点是幕后茶歇」、
+#   last_launch_ok=False;
+# - 补给已选过的补给锁定帧 → 照常发出、零断言;
+# - 奇遇介绍浮层帧 / 认不出备战形态 → AssertionError 零点击零回执;
+# - 装了模拟后端时按端口可见性两问判免战跳过子态:战斗节点且免战牌在场 →
+#   skip_substate=True + 次数递减;非战斗节点不误判跳过。
+
+_TEA_BREAK_FRAME: tuple[str, str] = ('货币战争-备战-茶歇预告', '茶歇预告态')
+_SUPPLY_LOCK_FRAME: tuple[str, str] = ('货币战争-备战-补给锁定', '补给节点')
+_INTRO_OVERLAY_FRAME: tuple[str, str] = ('货币战争-备战-奇遇介绍', '介绍浮层')
+_NON_PREP_FRAME: tuple[str, str] = ('货币战争-投资环境', 'default')
+
+
+def _require_any_frame(test_context: SrTestContext,
+                       frame: tuple[str, str]) -> None:
+    if not test_context.has_screen(*frame):
+        pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+
+
+def test_start_battle_tea_break_preview_blocks_with_receipt(
+        launch_env, monkeypatch) -> None:
+    """宿主当轮帧是茶歇预告 → 分派出战零点击、恰一条受阻回执
+    「未执行:下一节点是幕后茶歇」、last_launch_ok=False。"""
+    from sr_od.application.currency_war.kernel import cw_game_state
+    from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+    from sr_od.application.currency_war.kernel.cw_vocab import (
+        CwActionStartBattleParam,
+    )
+    from sr_od.application.currency_war.prep_actions import PrepActionExecutor
+    from sr_od.application.currency_war.telemetry.journal_query import row_sig
+
+    test_context, host, ctrl = launch_env
+    _require_any_frame(test_context, _TEA_BREAK_FRAME)
+    _set_frame(ctrl, _TEA_BREAK_FRAME)
+    host.last_screenshot = ctrl.current_frame
+    journal: list[dict] = []
+    monkeypatch.setattr(cw_game_state, '_STATE_JOURNAL_SINK', journal.append)
+    monkeypatch.setattr(cw_game_state, '_RUN_ID_PROVIDER',
+                        lambda: 'run_test_tea_break_block')
+    match = types.SimpleNamespace(session=types.SimpleNamespace())
+    monkeypatch.setattr(test_context, 'cw_match', match)
+    executor = PrepActionExecutor(host, test_context)
+
+    executor.execute(CwActionStartBattleParam())
+
+    assert executor.last_launch_ok is False
+    assert executor.last_round_result is None
+    assert ctrl.recorded_clicks == []
+    assert ctrl.recorded_mouse_moves == []
+    receipts = list(game_state_of(match.session).receipts.value or [])
+    assert len(receipts) == 1, f'应恰一条受阻回执,实际 {receipts}'
+    row = receipts[0]
+    assert (row['op'], row['reason'], row['detail'], row['screen']) == (
+        'CwActionStartBattleParam',
+        '未执行:下一节点是幕后茶歇',
+        '未执行:下一节点是幕后茶歇',
+        '货币战争-备战',
+    )
+    receipt_rows = [r for r in journal if r.get('field') == 'receipts']
+    assert len(receipt_rows) == 1
+    assert row_sig(receipt_rows[0])['actor'] == 'PrepActionExecutor'
+
+
+def test_start_battle_supply_lock_confirmed_dispatches_normally(
+        launch_env, monkeypatch) -> None:
+    """宿主当轮帧是「补给已选过的补给锁定」→ 照常分派出战、零断言、恰一条回执。"""
+    from sr_od.application.currency_war.kernel.cw_game_state import (
+        ChannelSig,
+        game_state_of,
+    )
+    from sr_od.application.currency_war.kernel.cw_vocab import (
+        CwActionStartBattleParam,
+    )
+    from sr_od.application.currency_war.prep_actions import PrepActionExecutor
+
+    test_context, host, ctrl = launch_env
+    _require_any_frame(test_context, _SUPPLY_LOCK_FRAME)
+    _set_frame(ctrl, _SUPPLY_LOCK_FRAME)
+    host.last_screenshot = ctrl.current_frame
+    match = types.SimpleNamespace(session=types.SimpleNamespace())
+    monkeypatch.setattr(test_context, 'cw_match', match)
+    gs = game_state_of(match.session)
+    gs.observe(gs.chosen_supply, ('角色·测试', ('装备甲', '装备乙')),
+               evidence='test_seed',
+               sig=ChannelSig(family='obs', actor='test',
+                              screen='货币战争-备战-补给锁定', mode='read'))
+    executor = PrepActionExecutor(host, test_context)
+
+    executor.execute(CwActionStartBattleParam())
+
+    assert executor.last_launch_ok is True
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [
+        _expected_center(test_context, '按钮-出战')]
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1
+    assert receipts[0]['op'] == 'CwActionStartBattleParam'
+    assert 'skip_substate' not in receipts[0]
+
+
+@pytest.mark.parametrize(
+    'frame',
+    [_INTRO_OVERLAY_FRAME, _NON_PREP_FRAME],
+    ids=['奇遇介绍浮层', '认不出形态'],
+)
+def test_start_battle_unregistered_form_raises_assertion_zero_clicks(
+        launch_env, monkeypatch, frame: tuple[str, str]) -> None:
+    """宿主当轮帧认出奇遇介绍浮层或认不出备战形态 → 抛 AssertionError、零点击零回执。"""
+    from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+    from sr_od.application.currency_war.kernel.cw_vocab import (
+        CwActionStartBattleParam,
+    )
+    from sr_od.application.currency_war.prep_actions import PrepActionExecutor
+
+    test_context, host, ctrl = launch_env
+    _require_any_frame(test_context, frame)
+    _set_frame(ctrl, frame)
+    host.last_screenshot = ctrl.current_frame
+    match = types.SimpleNamespace(session=types.SimpleNamespace())
+    monkeypatch.setattr(test_context, 'cw_match', match)
+    executor = PrepActionExecutor(host, test_context)
+
+    with pytest.raises(AssertionError):
+        executor.execute(CwActionStartBattleParam())
+
+    assert ctrl.recorded_clicks == []
+    assert ctrl.recorded_mouse_moves == []
+    assert list(game_state_of(match.session).receipts.value or []) == []
+
+
+def test_start_battle_sim_backend_skip_card_visibility_gate(
+        launch_env, monkeypatch) -> None:
+    """装了模拟后端时按端口可见性两问(not visible 出战 and visible 跳过):
+    - 战斗节点 + 免战牌在场 → 回执带 skip_substate=True、免战次数递减、触发 battle_skip;
+    - 非战斗节点(奖励节点 1-1)即使免战牌仍在场 → 不误判跳过、次数不递减、触发 battle_resolve。"""
+    from sr_od.application.currency_war.kernel.cw_game_state import (
+        bind_session_container,
+    )
+    from sr_od.application.currency_war.kernel.cw_investments import STRATEGY_EFFECTS
+    from sr_od.application.currency_war.kernel.cw_vocab import (
+        CwActionStartBattleParam,
+    )
+    from sr_od.application.currency_war.prep_actions import PrepActionExecutor
+    from sr_od.application.currency_war.sim import cw_sim_backend, cw_sim_ports
+
+    test_context, host, ctrl = launch_env
+    backend = cw_sim_backend.SimBackend(
+        seed=0,
+        cfg=cw_sim_backend.RunConfig(selected_difficulty='A8',
+                                     enemy_difficulty=108),
+    )
+    cw_sim_ports.install_sim_backend(backend)
+    try:
+        class _Session:
+            pass
+
+        session = _Session()
+        bind_session_container(session, backend.gs)
+        monkeypatch.setattr(test_context, 'cw_match',
+                            types.SimpleNamespace(session=session))
+
+        # 1) 战斗节点(1-4)收店回备战 + 免战牌在场 → 命中跳过子态
+        from sr_od.application.currency_war.kernel.cw_world_decl import WorldDecl
+        backend._enter_node_window((1, 4))
+        backend.advance(WorldDecl(next_screen='货币战争-备战', trigger=''))
+        assert backend.gs.node.value is not None
+        assert backend.gs.node.value.kind == 'battle'
+        entry = backend.gs.effects.register_strategy(STRATEGY_EFFECTS['免战牌'],
+                                                     (1, 3))
+        uses_before = entry.remaining_uses
+        assert uses_before is not None and uses_before >= 2
+
+        host.last_screenshot = None   # 模拟局不依赖实机截图
+        executor = PrepActionExecutor(host, test_context)
+        executor.execute(CwActionStartBattleParam())
+
+        assert executor.last_launch_ok is True
+        assert ctrl.recorded_clicks == []   # 模拟局零机械点击
+        assert entry.remaining_uses == uses_before - 1
+        assert executor.last_round_result is not None
+        assert executor.last_round_result.data.trigger == 'battle_skip'
+        r_battle = list(backend.gs.receipts.value or [])
+        assert len(r_battle) == 1
+        assert r_battle[0]['op'] == 'CwActionStartBattleParam'
+        assert r_battle[0].get('skip_substate') is True
+
+        # 2) 非战斗节点(1-1,kind='reward')仍持免战牌 → 不误判跳过、次数不变
+        backend._enter_node_window((1, 1))
+        assert backend.gs.node.value.kind == 'reward'
+        uses_mid = entry.remaining_uses
+        executor.execute(CwActionStartBattleParam())
+
+        assert executor.last_launch_ok is True
+        assert entry.remaining_uses == uses_mid
+        assert executor.last_round_result.data.trigger == 'battle_resolve'
+        r_all = list(backend.gs.receipts.value or [])
+        assert len(r_all) == 2
+        assert 'skip_substate' not in r_all[-1]
+    finally:
+        cw_sim_ports.uninstall_sim_backend()

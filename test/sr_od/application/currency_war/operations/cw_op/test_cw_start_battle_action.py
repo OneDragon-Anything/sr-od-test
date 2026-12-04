@@ -1,19 +1,23 @@
-"""CwActionStartBattleOp 出战单击原子行为测试(harness 剧本)。
+"""CwActionStartBattleOp 出战单击原子行为测试(harness 剧本 + 固定坐标直点)。
 
-锁设计约定(单击原子:定位动作本体 → 单击一次 → 自上报 → round_success
-交回主循环;零收尾零验证——点击后的弹窗渲染/画面转移归下一帧观察,
-弹窗处理归独立弹窗 op 经主循环阶段一身份分发接管):
+锁设计约定(固定坐标单击原子:不截图、不找钮,按备战画面档「按钮-出战」中心
+单击一次 → 自上报 → 自己写恰一条回执 → round_success 交回主循环;零收尾
+零验证——点击后的弹窗渲染/画面转移归下一帧观察,弹窗处理归独立弹窗 op 经主
+循环阶段一身份分发接管):
 
-- 备战帧有「按钮-出战」→ 恰一次点击(落出战档)+ 上报出口
-  battle_resolve(next_screen = 结算屏)+ env.skip_substate=False + 终结返回;
-- 免战帧(免战与开商店叠加帧,出战按钮变「跳过」形态)→ fallback 点跳过
-  (不点出战)+ skip_substate=True 携带(env 回执位)+ 上报出口 battle_skip;
-- 出战点击后弹窗帧弹出(未达上限警告在场)→ 只点出战、零弹窗区点击、
-  直接返回(段间识别仅限动作本体定位,op 内无弹窗识别/收尾);
-- 弹窗主路径(loop 镜像锚,以 loop 分派层 ``_dispatch_identity_screen``
-  直调形态驱动):出战点击返回 → 下一帧弹窗帧 → 阶段一身份分发接住
-  弹窗 op → 确认点击 → 交回主循环(轮转等待)。未达上限警告与前台
-  无角色两形态同构覆盖。
+- 备战帧经执行器分派 → 点画面档「按钮-出战」中心 + 上报出口 battle_resolve
+  (next_screen = 结算屏)+ 恰一条回执(不带 skip_substate,detail='出战已点击');
+- 免战帧(「货币战争-备战-免战」)经执行器分派 → 执行器写 env.skip_substate=True
+  → 仍点「按钮-出战」中心(同位整钮)+ 上报出口 battle_skip + 回执带
+  skip_substate=True;
+- env=None 直调 → 按对局状态效果库存「免战牌」在场且余量 > 0 判:在场且有余量
+  → skip_substate=True、余量递减;不在账 → skip_substate=False 且 detail 带
+  「免战状态未读到」;在账但余量 0 → skip_substate=False、detail 不带未读到;
+- 零截图零查找:把 screenshot / round_by_find_* 打成抛异常桩,直调 op.run() 照常
+  成功、落点在「按钮-出战」中心;
+- 没有对局上下文(无局):入口检查先于点击失败,零点击零上报;
+- 出战点击后弹窗帧弹出 + 弹窗主路径(loop 镜像锚):出战 op 不处理弹窗,下一帧由
+  主循环阶段一身份分发接住未达上限警告 / 前台无角色两类弹窗 op 并确认交回。
 """
 
 import time
@@ -32,7 +36,11 @@ from test.harness.fixture_controller import (
 from one_dragon.base.operation.operation_round_result import (
     OperationRoundResultEnum,
 )
-from sr_od.application.currency_war.kernel.cw_game_state import SCREEN_SETTLE
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    SCREEN_SETTLE,
+    game_state_of,
+)
+from sr_od.application.currency_war.kernel.cw_investments import STRATEGY_EFFECTS
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionStartBattleParam,
 )
@@ -45,11 +53,12 @@ from sr_od.application.currency_war.prep_actions import (
     PrepActionExecutor,
     PrepExecEnv,
 )
+from sr_od.operations.sr_operation import SrOperation
 
-#: 备战帧存档(有「按钮-出战」)。
+#: 备战帧存档(右下主按钮文案「出战」)。
 _PREP_FRAME: tuple[str, str] = ('货币战争-备战', 'deployed_2star')
-#: 免战叠加帧存档(免战牌激活,出战按钮变「跳过」;与开商店态叠加)。
-_SKIP_FRAME: tuple[str, str] = ('货币战争-备战-开商店', '免战叠加态')
+#: 免战形态备战帧存档(右下主按钮文案「跳过」)。
+_SKIP_FRAME: tuple[str, str] = ('货币战争-备战-免战', '跳过态')
 #: 未达上限警告弹窗帧存档。
 _POPUP_DEPLOY_FRAME: tuple[str, str] = ('货币战争-未达上限警告', 'default')
 #: 前台无角色提示弹窗帧存档。
@@ -71,8 +80,7 @@ class _ClickRecordingController(FixtureController):
 
 
 class _HostOp(CwOperation):
-    """测试宿主 op(生产 = 备战画面 op;op 体仅消费其 screenshot /
-    round_by_find_area 原语,继承面用最小 CwOperation 形态)。"""
+    """测试宿主 op(生产 = 备战画面 op;供执行器取当轮截图与画面认领原语)。"""
 
     def __init__(self, ctx: SrTestContext) -> None:
         CwOperation.__init__(self, ctx, op_name='cw_start_battle_test_host',
@@ -84,11 +92,7 @@ class _WatchedStartBattle(WatchdogOperationMixin, CwActionStartBattleOp):
 
 
 class _NoSleepTime:
-    """模块级 time 替身:sleep 记 no-op,其余属性透传真模块。
-
-    覆盖「弹窗 op 模块内裸 import time 直睡」的写法(fast_sleep 按被测
-    op MRO 挂桩,分派层内部构造的 op 其模块不在桩面)。
-    """
+    """模块级 time 替身:sleep 记 no-op,其余属性透传真模块。"""
 
     def __init__(self, real_module: object) -> None:
         self._real_module: object = real_module
@@ -100,38 +104,212 @@ class _NoSleepTime:
         return getattr(self._real_module, name)
 
 
-def _require_screens(test_context: SrTestContext) -> None:
+def _require_screens(test_context: SrTestContext,
+                     *frames: tuple[str, str]) -> None:
     """存档缺失 skip(采到后自动恢复),不 error。"""
-    for screen_name, state in (_PREP_FRAME, _SKIP_FRAME,
-                               _POPUP_DEPLOY_FRAME, _POPUP_NO_FRONT_FRAME):
+    for screen_name, state in (frames or (_PREP_FRAME, _SKIP_FRAME,
+                                          _POPUP_DEPLOY_FRAME,
+                                          _POPUP_NO_FRONT_FRAME)):
         if not test_context.has_screen(screen_name, state):
             pytest.skip(f'存档截图缺失:screens/{screen_name}/{state}.webp')
 
 
-def _make_env(test_context: SrTestContext,
-              match: object) -> tuple[PrepExecEnv, PrepActionExecutor]:
-    """生产形态组装:宿主 op → 执行器 → 执行环境(op 体消费同一三件)。"""
-    host = _HostOp(test_context)
-    executor = PrepActionExecutor(host, test_context)
-    env = PrepExecEnv(op=host, match=match, config=None, executor=executor)
-    return env, executor
+def _expected_battle_center(ctx: SrTestContext) -> tuple[int, int]:
+    """期望点击点 = 备战画面档「按钮-出战」中心(同源派生非手抄)。"""
+    area = ctx.screen_loader.get_area('货币战争-备战', '按钮-出战')
+    assert area is not None and area.pc_rect is not None
+    rect = area.pc_rect
+    return ((rect.x1 + rect.x2) // 2, (rect.y1 + rect.y2) // 2)
 
 
-def _run_start_battle(test_context: SrTestContext,
-                      monkeypatch: pytest.MonkeyPatch,
-                      phases: list[dict],
-                      match: object = None,
-                      ) -> tuple[_ClickRecordingController, object,
-                                 PrepExecEnv]:
-    """装假控制器 + 跑完整 execute(),返回(控制器, 结果, env)供断言。"""
+def _make_controller(test_context: SrTestContext,
+                     monkeypatch: pytest.MonkeyPatch,
+                     phases: list[dict] | None = None,
+                     ) -> _ClickRecordingController:
     ctrl = _ClickRecordingController(
         ctx=test_context,
         standard_width=test_context.project_config.screen_standard_width,
         standard_height=test_context.project_config.screen_standard_height,
     )
     monkeypatch.setattr(test_context, 'controller', ctrl)
-    ctrl.set_phases(phases)
-    env, _executor = _make_env(test_context, match)
+    if phases is not None:
+        ctrl.set_phases(phases)
+    return ctrl
+
+
+def _attach_match(test_context: SrTestContext,
+                  monkeypatch: pytest.MonkeyPatch):
+    """挂假局(session 每次新建 = 独立 GameState),返回 (match, gs)。"""
+    match = types.SimpleNamespace(session=types.SimpleNamespace())
+    monkeypatch.setattr(test_context, 'cw_match', match)
+    return match, game_state_of(match.session)
+
+
+def test_prep_frame_dispatch_single_click_report_and_receipt(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """普通备战帧经执行器分派 → 点「按钮-出战」中心 + 上报 battle_resolve +
+    恰一条回执(不带 skip_substate)。"""
+    _require_screens(test_context, _PREP_FRAME)
+    ctrl = _make_controller(test_context, monkeypatch, [{'frame': _PREP_FRAME}])
+    _match, gs = _attach_match(test_context, monkeypatch)
+    host = _HostOp(test_context)
+    host.last_screenshot = ctrl.current_frame
+    executor = PrepActionExecutor(host, test_context)
+
+    executor.execute(CwActionStartBattleParam())
+
+    expected = _expected_battle_center(test_context)
+    assert executor.last_launch_ok is True
+    assert executor.last_round_result is not None
+    assert executor.last_round_result.is_success
+    assert ctrl.recorded_mouse_moves == [expected]
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [expected]
+    decl = executor.last_round_result.data
+    assert decl is not None and decl.trigger == 'battle_resolve'
+    assert decl.next_screen == SCREEN_SETTLE
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1
+    row = receipts[0]
+    assert (row['op'], row['reason'], row['detail'], row['screen']) == (
+        'CwActionStartBattleParam', '', '出战已点击', '货币战争-备战')
+    assert 'skip_substate' not in row
+
+
+def test_skip_frame_dispatch_sets_skip_substate_and_receipt(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """免战形态备战帧经执行器分派 → 执行器认出「货币战争-备战-免战」写
+    env.skip_substate=True → op 仍点「按钮-出战」中心 + 上报 battle_skip +
+    回执带 skip_substate=True。"""
+    _require_screens(test_context, _SKIP_FRAME)
+    ctrl = _make_controller(test_context, monkeypatch, [{'frame': _SKIP_FRAME}])
+    _match, gs = _attach_match(test_context, monkeypatch)
+    host = _HostOp(test_context)
+    host.last_screenshot = ctrl.current_frame
+    executor = PrepActionExecutor(host, test_context)
+
+    executor.execute(CwActionStartBattleParam())
+
+    expected = _expected_battle_center(test_context)
+    assert executor.last_launch_ok is True
+    assert ctrl.recorded_mouse_moves == [expected]
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [expected]
+    decl = executor.last_round_result.data
+    assert decl is not None and decl.trigger == 'battle_skip'
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1
+    row = receipts[0]
+    assert row['op'] == 'CwActionStartBattleParam'
+    assert row['detail'] == '出战已点击'
+    assert row['screen'] == '货币战争-备战'
+    assert row.get('skip_substate') is True
+
+
+def test_direct_env_none_reads_skip_card_from_game_state(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """env=None 直调按对局状态「免战牌」在场与余量判:
+    - 免战牌在场且余量 > 0 → battle_skip、回执带 skip_substate=True、余量递减;
+    - 免战牌不在账 → battle_resolve、回执不带 skip_substate 且 detail 带「免战状态未读到」;
+    - 免战牌在账但余量 0 → battle_resolve、回执不带 skip_substate 且 detail 为「出战已点击」。"""
+    spec = STRATEGY_EFFECTS['免战牌']
+    expected = _expected_battle_center(test_context)
+
+    # 1) 在场且有余量
+    ctrl1 = _make_controller(test_context, monkeypatch)
+    _m1, gs1 = _attach_match(test_context, monkeypatch)
+    entry = gs1.effects.register_strategy(spec, (1, 1))
+    before_uses = entry.remaining_uses
+    assert before_uses is not None and before_uses > 0
+    op1 = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=None)
+    with fast_sleep(op1):
+        res1 = op1.run()
+    assert res1.is_success
+    assert [(int(p.x), int(p.y)) for p in ctrl1.recorded_clicks] == [expected]
+    assert res1.data is not None and res1.data.trigger == 'battle_skip'
+    assert entry.remaining_uses == before_uses - 1
+    r1 = list(gs1.receipts.value or [])
+    assert len(r1) == 1 and r1[0].get('skip_substate') is True
+    assert r1[0]['detail'] == '出战已点击'
+
+    # 2) 不在账
+    ctrl2 = _make_controller(test_context, monkeypatch)
+    _m2, gs2 = _attach_match(test_context, monkeypatch)
+    op2 = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=None)
+    with fast_sleep(op2):
+        res2 = op2.run()
+    assert res2.is_success
+    assert [(int(p.x), int(p.y)) for p in ctrl2.recorded_clicks] == [expected]
+    assert res2.data is not None and res2.data.trigger == 'battle_resolve'
+    assert '免战状态未读到' in (res2.status or '')
+    r2 = list(gs2.receipts.value or [])
+    assert len(r2) == 1 and 'skip_substate' not in r2[0]
+    assert '免战状态未读到' in r2[0]['detail']
+
+    # 3) 在账但余量已耗尽
+    _make_controller(test_context, monkeypatch)
+    _m3, gs3 = _attach_match(test_context, monkeypatch)
+    exhausted = gs3.effects.register_strategy(spec, (1, 1))
+    exhausted.remaining_uses = 0
+    op3 = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=None)
+    with fast_sleep(op3):
+        res3 = op3.run()
+    assert res3.is_success
+    assert res3.data is not None and res3.data.trigger == 'battle_resolve'
+    assert res3.status == '出战已点击'
+    r3 = list(gs3.receipts.value or [])
+    assert len(r3) == 1 and 'skip_substate' not in r3[0]
+
+
+def test_zero_screenshot_zero_find_on_run(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """零截图零查找契约:把 screenshot 与 round_by_find_* 打成抛异常桩后,
+    直调 op.run() 不抛异常、点击落在「按钮-出战」中心。"""
+    ctrl = _make_controller(test_context, monkeypatch)
+    _attach_match(test_context, monkeypatch)
+
+    def _forbid(*_a, **_k):
+        raise AssertionError('动作 op 不得截图或找按钮')
+
+    monkeypatch.setattr(SrOperation, 'screenshot', _forbid)
+    monkeypatch.setattr(CwOperation, 'round_by_find_area', _forbid)
+    monkeypatch.setattr(CwOperation, 'round_by_find_and_click_area', _forbid)
+    env = PrepExecEnv(op=_HostOp(test_context), match=test_context.cw_match,
+                      config=None, executor=None, skip_substate=False)
+    op = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=env)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [
+        _expected_battle_center(test_context)]
+
+
+def test_no_match_context_fails_before_clicking(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """没有对局上下文(无局):入口检查先于点击失败,零点击零上报。"""
+    ctrl = _make_controller(test_context, monkeypatch)
+    monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
+    op = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=None)
+    with fast_sleep(op):
+        result = op.run()
+    assert not result.is_success
+    assert '没有对局上下文' in (result.status or '')
+    assert ctrl.recorded_clicks == []
+    assert ctrl.recorded_mouse_moves == []
+
+
+def test_popup_frame_clicks_battle_only_no_settle(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """出战点击后弹窗帧弹出(未达上限警告在场)→ op 只点出战、零弹窗区点击、
+    直接返回(零收尾:op 内无弹窗识别/勾选/确认)。"""
+    _require_screens(test_context, _PREP_FRAME, _POPUP_DEPLOY_FRAME)
+    ctrl = _make_controller(test_context, monkeypatch, [
+        {'frame': _PREP_FRAME,
+         'exit': ('on_click_in', _PREP_FRAME[0], '按钮-出战')},
+        {'frame': _POPUP_DEPLOY_FRAME},
+    ])
+    match, _gs = _attach_match(test_context, monkeypatch)
+    host = _HostOp(test_context)
+    env = PrepExecEnv(op=host, match=match, config=None,
+                      executor=PrepActionExecutor(host, test_context))
     op = _WatchedStartBattle(test_context, CwActionStartBattleParam(), env=env)
     op._init_watchdog()  # type: ignore[attr-defined]
     enter_running_state(test_context)
@@ -140,74 +318,13 @@ def _run_start_battle(test_context: SrTestContext,
             result = op.execute()
     finally:
         reset_running_state(test_context, op)
-    return ctrl, result, env
-
-
-def test_prep_frame_single_click_report_and_return(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """剧本 A:备战帧有「按钮-出战」→ 恰一次点击 + 上报出口
-    battle_resolve(skip=False)+ 终结返回。"""
-    _require_screens(test_context)
-    match = types.SimpleNamespace(session=types.SimpleNamespace())
-    monkeypatch.setattr(test_context, 'cw_match', match)
-    ctrl, result, env = _run_start_battle(
-        test_context, monkeypatch, [{'frame': _PREP_FRAME}], match=match)
-
-    assert result.success, f'出战点击应终结返回,实际 {result.status}'
-    assert len(ctrl.recorded_clicks) == 1, (
-        f'单击原子:应恰一次点击:{ctrl.recorded_clicks}')
-    assert len(ctrl.recorded_mouse_moves) == 1, (
-        f'点击前防吞 mouse_move 恰一次:{ctrl.recorded_mouse_moves}')
-    assert ctrl.click_hit_area(_PREP_FRAME[0], '按钮-出战')
-    assert env.skip_substate is False, '常规出战帧 skip_substate 应为 False'
-    # 上报出口(声明随 round 结果 data 回传):常规出口 = battle_resolve,
-    # next_screen = 结算屏。
-    assert result.data is not None and result.data.trigger == 'battle_resolve'
-    assert result.data.next_screen == SCREEN_SETTLE
-
-
-def test_skip_fallback_clicks_skip_button(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """剧本 B:免战帧只有「按钮-跳过」→ fallback 点跳过(不点出战)+
-    skip_substate 携带(env 回执位)+ 上报出口 battle_skip。"""
-    _require_screens(test_context)
-    match = types.SimpleNamespace(session=types.SimpleNamespace())
-    monkeypatch.setattr(test_context, 'cw_match', match)
-    ctrl, result, env = _run_start_battle(
-        test_context, monkeypatch, [{'frame': _SKIP_FRAME}], match=match)
-
-    assert result.success, f'免战跳过点击应终结返回,实际 {result.status}'
-    assert len(ctrl.recorded_clicks) == 1, (
-        f'单击原子:应恰一次点击:{ctrl.recorded_clicks}')
-    assert ctrl.click_hit_area(_PREP_FRAME[0], '按钮-跳过'), (
-        f'应点「按钮-跳过」档(area 单源备战屏):{ctrl.recorded_clicks}')
-    assert env.skip_substate is True, '跳过子态事实应写 env 回执位'
-    assert result.data is not None and result.data.trigger == 'battle_skip'
-
-
-def test_popup_frame_clicks_battle_only_no_settle(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """剧本 C:出战点击后弹窗帧弹出(未达上限警告在场)→ op 只点出战、
-    零弹窗区点击、直接返回(零收尾:op 内无弹窗识别/勾选/确认,弹窗帧
-    不再截屏不反应)。"""
-    _require_screens(test_context)
-    ctrl, result, _env = _run_start_battle(test_context, monkeypatch, [
-        {'frame': _PREP_FRAME,
-         'exit': ('on_click_in', _PREP_FRAME[0], '按钮-出战')},
-        {'frame': _POPUP_DEPLOY_FRAME},
-    ])
 
     assert result.success, f'出战点击应终结返回,实际 {result.status}'
     assert ctrl.click_hit_area(_PREP_FRAME[0], '按钮-出战')
-    assert len(ctrl.recorded_clicks) == 1, (
-        f'应只点出战一次:{ctrl.recorded_clicks}')
-    assert ctrl.phase_idx == 1, (
-        f'点击后弹窗帧已弹出(op 未再截屏不反应):phase_idx={ctrl.phase_idx}')
-    assert not ctrl.click_hit_area(_POPUP_DEPLOY_FRAME[0], '按钮-确认'), (
-        f'出战 op 不得处理弹窗(确认点击残留):{ctrl.recorded_clicks}')
-    assert not ctrl.click_hit_area(
-        _POPUP_DEPLOY_FRAME[0], '勾选-本局不再提示'), (
-        f'出战 op 不得勾选弹窗(勾选点击残留):{ctrl.recorded_clicks}')
+    assert len(ctrl.recorded_clicks) == 1
+    assert ctrl.phase_idx == 1
+    assert not ctrl.click_hit_area(_POPUP_DEPLOY_FRAME[0], '按钮-确认')
+    assert not ctrl.click_hit_area(_POPUP_DEPLOY_FRAME[0], '勾选-本局不再提示')
 
 
 def _run_popup_main_path(test_context: SrTestContext,
@@ -217,41 +334,28 @@ def _run_popup_main_path(test_context: SrTestContext,
                          dispatch_screen: str,
                          tmp_path) -> tuple[_ClickRecordingController,
                                             object, object]:
-    """弹窗主路径剧本(loop 镜像锚,分派层直调形态):
-
-    出战点击返回 → 下一帧弹窗帧 → 阶段一身份分发接住弹窗 op → 确认 →
-    交回。分派层用 ``CwLoop._dispatch_identity_screen`` 直调(最小壳:
-    该分支消费 ctx + 分派包装,不触循环体其余分支)。
-    """
-    ctrl = _ClickRecordingController(
-        ctx=test_context,
-        standard_width=test_context.project_config.screen_standard_width,
-        standard_height=test_context.project_config.screen_standard_height,
-    )
-    monkeypatch.setattr(test_context, 'controller', ctrl)
-    ctrl.set_phases([
+    """弹窗主路径剧本(loop 镜像锚,分派层直调形态):出战点击返回 → 下一帧
+    弹窗帧 → 阶段一身份分发接住弹窗 op → 确认 → 交回。"""
+    ctrl = _make_controller(test_context, monkeypatch, [
         {'frame': _PREP_FRAME,
          'exit': ('on_click_in', _PREP_FRAME[0], '按钮-出战')},
         {'frame': popup_frame,
          'exit': ('on_click_in', popup_frame[0], confirm_area)},
         {'frame': _PREP_FRAME},
     ])
-    env, _executor = _make_env(test_context, match=None)
+    match, _gs = _attach_match(test_context, monkeypatch)
+    host = _HostOp(test_context)
+    env = PrepExecEnv(op=host, match=match, config=None,
+                      executor=PrepActionExecutor(host, test_context))
     op = _WatchedStartBattle(test_context, CwActionStartBattleParam(), env=env)
     op._init_watchdog()  # type: ignore[attr-defined]
     enter_running_state(test_context)
     try:
         with fast_sleep(op):
             start_result = op.execute()
-        assert start_result.success, (
-            f'出战点击应终结返回,实际 {start_result.status}')
-        assert ctrl.phase_idx == 1, (
-            f'出战点击应推进到弹窗帧:phase_idx={ctrl.phase_idx}')
+        assert start_result.success
+        assert ctrl.phase_idx == 1
 
-        # —— 分派层直调形态的装缝(零真实落盘):决策帧留存证据桩
-        # (先例 = harness/sim_backend_runner 装配缝 1)+ 弹窗 op 模块内
-        # 裸 time 直睡桩(fast_sleep 桩面按被测 op MRO,分派内部构造的
-        # op 模块不在其中)。
         monkeypatch.setattr(
             'sr_od.application.currency_war.operations.cw_loop.'
             'save_decision_frame', lambda *a, **k: None)
@@ -278,37 +382,30 @@ def _run_popup_main_path(test_context: SrTestContext,
 def test_popup_main_path_deploy_not_full(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path) -> None:
-    """剧本 D(未达上限警告形态):出战点击返回 → 下一帧弹窗帧 → 阶段一
-    身份分发接住弹窗 op → 勾选 + 确认 → 交回主循环。"""
-    _require_screens(test_context)
+    """未达上限警告形态:出战点击返回 → 下一帧弹窗帧 → 阶段一身份分发接住
+    弹窗 op → 勾选 + 确认 → 交回主循环。"""
+    _require_screens(test_context, _PREP_FRAME, _POPUP_DEPLOY_FRAME)
     ctrl, _start_result, dispatch_result = _run_popup_main_path(
         test_context, monkeypatch, _POPUP_DEPLOY_FRAME,
         confirm_area='按钮-确认', dispatch_screen='货币战争-未达上限警告',
         tmp_path=tmp_path)
 
-    assert ctrl.click_hit_area(_POPUP_DEPLOY_FRAME[0], '按钮-确认'), (
-        f'弹窗 op 应发确认点击:{ctrl.recorded_clicks}')
-    assert ctrl.phase_idx == 2, (
-        f'确认点击应推进到交回帧:phase_idx={ctrl.phase_idx}')
-    # 交回语义 = 分派包装默认映射 round_wait(轮转等待,交回主循环)。
-    assert dispatch_result.result == OperationRoundResultEnum.WAIT, (
-        f'弹窗 op 处理完应交回主循环,实际 {dispatch_result.result}')
+    assert ctrl.click_hit_area(_POPUP_DEPLOY_FRAME[0], '按钮-确认')
+    assert ctrl.phase_idx == 2
+    assert dispatch_result.result == OperationRoundResultEnum.WAIT
 
 
 def test_popup_main_path_no_front_hint(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path) -> None:
-    """剧本 D(前台无角色形态):出战点击返回 → 下一帧弹窗帧 → 阶段一
-    身份分发接住弹窗 op → 确认 → 交回主循环。"""
-    _require_screens(test_context)
+    """前台无角色形态:出战点击返回 → 下一帧弹窗帧 → 阶段一身份分发接住
+    弹窗 op → 确认 → 交回主循环。"""
+    _require_screens(test_context, _PREP_FRAME, _POPUP_NO_FRONT_FRAME)
     ctrl, _start_result, dispatch_result = _run_popup_main_path(
         test_context, monkeypatch, _POPUP_NO_FRONT_FRAME,
         confirm_area='按钮-确认', dispatch_screen='货币战争-提示-前台无角色',
         tmp_path=tmp_path)
 
-    assert ctrl.click_hit_area(_POPUP_NO_FRONT_FRAME[0], '按钮-确认'), (
-        f'弹窗 op 应发确认点击:{ctrl.recorded_clicks}')
-    assert ctrl.phase_idx == 2, (
-        f'确认点击应推进到交回帧:phase_idx={ctrl.phase_idx}')
-    assert dispatch_result.result == OperationRoundResultEnum.WAIT, (
-        f'弹窗 op 处理完应交回主循环,实际 {dispatch_result.result}')
+    assert ctrl.click_hit_area(_POPUP_NO_FRONT_FRAME[0], '按钮-确认')
+    assert ctrl.phase_idx == 2
+    assert dispatch_result.result == OperationRoundResultEnum.WAIT

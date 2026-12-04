@@ -6,9 +6,10 @@ screens/货币战争-备战.md「合成确认浮层」节;与确认合成动作 
   (光标必须先移开再等——✕ 中心也对着装备栏右列下一行的格子,悬停会弹出框架接不住的
   装备详情浮窗);
 - 零写:上报不改状态容器的浮层字段;round data 携「动作后仍在备战画面」的后果声明;
-- 回执恰一条:经执行器分派 = 执行器写、op 不写;直接调用且有对局上下文 = op 自己写;
-  没有对局上下文的直接调用 = 不写;
-- 坐标越界 = 守卫断言,零点击;终结动作;sim 装配下机械分支静默跳过。
+- 回执归属:无论经执行器分派还是直接调用,动作 op 都自己写恰一条回执
+  (op = 参数类名, detail = round status, screen = 货币战争-备战);
+- 坐标越界 = 守卫断言,零点击;没有对局上下文 = 入口失败零点击;终结动作;
+  sim 装配下机械分支静默跳过、自上报与回执照写。
 """
 
 from __future__ import annotations
@@ -122,38 +123,37 @@ def test_clicks_once_parks_cursor_then_waits(cancel_ctx, monkeypatch) -> None:
     # 零写:浮层字段保持上一帧的读数(「浮层已处理」只由下一帧观察写)
     assert gs.synthesis_overlay.value == _OVERLAY_READING
     receipts = list(gs.receipts.value or [])
-    assert [(r['op'], r['reason'], r['screen']) for r in receipts] == [
-        ('CwActionSynthesisCancelOp', '', _PREP_SCREEN)]
+    assert [(r['op'], r['reason'], r['detail'], r['screen']) for r in receipts] == [
+        ('CwActionSynthesisCancelParam', '', result.status, _PREP_SCREEN)]
 
 
 @pytest.mark.parametrize(
-    ('env', 'with_match', 'expected_receipts'),
+    'env',
     [
-        (types.SimpleNamespace(executor=object()), True, 0),   # 经执行器分派:执行器写
-        (None, True, 1),                                        # 直接调用、有对局上下文
-        (None, False, 0),                                       # 没有对局上下文
+        types.SimpleNamespace(executor=object()),
+        None,
     ],
-    ids=['经执行器分派', '直接调用有对局', '直接调用无对局'],
+    ids=['经执行器分派', '直接调用'],
 )
-def test_receipt_written_exactly_once_per_dispatch(cancel_ctx, monkeypatch, env,
-                                                   with_match, expected_receipts) -> None:
-    """每个动作 op 恰一条回执:经执行器分派时 op 内不写(执行器已写);直接调用且
-    备有对局上下文时 op 写一条;没有对局上下文时不写。点击在三种情形下都照发。"""
-    gs = _attach_match(cancel_ctx, monkeypatch) if with_match else None
+def test_receipt_written_exactly_once_per_dispatch(cancel_ctx, monkeypatch, env) -> None:
+    """回执归动作 op 自己写:无论 env 是否带执行器,op 都写恰一条回执(旧「经执行器
+    分派跳过」分支已删,执行器不再代写)。"""
+    gs = _attach_match(cancel_ctx, monkeypatch)
     result, _skipped, events = _run(cancel_ctx, monkeypatch, env, _POINT)
 
     assert events[:2] == [('mouse_move', _POINT), ('click', _POINT)]
     assert result.is_success
-    if gs is None:
-        assert result.data is None   # 无处记账:零上报零声明
-        return
     assert isinstance(result.data, WorldDecl)
-    assert len(list(gs.receipts.value or [])) == expected_receipts
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1
+    assert receipts[0]['op'] == 'CwActionSynthesisCancelParam'
+    assert receipts[0]['detail'] == result.status
 
 
 @pytest.mark.parametrize('point', [(-1, 325), (1707, -1), (1920, 325), (1707, 1080)])
-def test_out_of_screen_point_rejects_before_clicking(cancel_ctx, point) -> None:
+def test_out_of_screen_point_rejects_before_clicking(cancel_ctx, monkeypatch, point) -> None:
     """坐标越界(负值或超出 1080p 画面)= 守卫断言,零点击。"""
+    _attach_match(cancel_ctx, monkeypatch)
     op = mod.CwActionSynthesisCancelOp(cancel_ctx,
                                        CwActionSynthesisCancelParam(*point))
     with pytest.raises(AssertionError, match='坐标越界'), fast_sleep(op):
@@ -162,12 +162,13 @@ def test_out_of_screen_point_rejects_before_clicking(cancel_ctx, point) -> None:
 
 
 def test_sim_skips_mechanical(cancel_ctx, monkeypatch) -> None:
-    """sim 装配下机械分支静默跳过(不移鼠标、不点击、不等),自上报照走。"""
+    """sim 装配下机械分支静默跳过(不移鼠标、不点击、不等),自上报与回执照走。"""
     monkeypatch.setattr(cw_sim_ports, 'mechanical_io_allowed', lambda: False)
-    _attach_match(cancel_ctx, monkeypatch)
+    gs = _attach_match(cancel_ctx, monkeypatch)
     result, skipped, events = _run(cancel_ctx, monkeypatch, None, _POINT)
 
     assert events == []
     assert skipped == []
     assert result.is_success
     assert isinstance(result.data, WorldDecl)
+    assert len(list(gs.receipts.value or [])) == 1

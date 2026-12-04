@@ -492,8 +492,8 @@ def test_locked_redispatch_hits_check0_zero_pre_segment(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """剧本 6 锁定重派发帧:段3b retry 耗尽 → 访问 fail → 重派发新访问
     经第 0 查直达段3b,断言零前置段接触(heavy 观察未在锁定帧执行)。
-    出战失败注入 = 错屏帧(遭遇节点)出战按钮 find 落空(执行前屏态复验
-    防线已退役,错屏误发出面由本剧本锁 retry 网承接形态)。"""
+    出战失败注入 = 错屏帧(遭遇节点)在分派出战前认不出备战形态抛
+    AssertionError(执行器零点击,框架按节点异常走 retry 预算)。"""
     test_context, ctrl = prep_env
     _require_frame(test_context)
     ctrl.set_phases([{'frame': _STALE_FRAME}])   # 无 exit:错屏帧出战恒未执行
@@ -512,8 +512,8 @@ def test_locked_redispatch_hits_check0_zero_pre_segment(
     op1 = CwScreenPrep(test_context)
     op2: CwScreenPrep | None = None
     try:
-        # —— 第一次访问:段3b retry 耗尽 → 访问 fail(错屏帧出战点击落空
-        # → 出战未执行 → round_retry;框架节点预算 3 耗尽 = 首跑 + 3 retry
+        # —— 第一次访问:段3b retry 耗尽 → 访问 fail(错屏帧在分派出战前认不出
+        # 备战形态抛 AssertionError → 框架节点异常重试预算 3 耗尽 = 首跑 + 3 retry
         # = 4 次)
         with fast_sleep(op1):
             result1 = op1.execute()
@@ -547,7 +547,7 @@ def test_locked_redispatch_hits_check0_zero_pre_segment(
 
     # —— 零前置段接触(两访问合计):
     # ① 无探针/收店/返回补给类点击(唯一合法触达面 = 出战发出链,错屏帧
-    #    出战按钮 find 落空不产生点击 → 全程零点击);
+    #    分派前认不出备战形态即断言零点击 → 全程零点击);
     assert ctrl.recorded_clicks == [], \
         f'锁定帧零前置段接触:不应有任何点击,实际 {ctrl.recorded_clicks}'
     # ② heavy 观察未执行:帧代次未标 full(常规路径在入口 heavy 后无条件
@@ -1266,3 +1266,58 @@ def test_select_hero_anchor_never_appears_fails_bounded(
     assert order == [], f'连等 fail 帧同样跳全部前置段,实际 {order!r}'
     assert gs.frame_class_prep == 'none', \
         (f'跳前置段:帧代次应保持 none,实际 {gs.frame_class_prep!r}')
+
+
+def test_decision_loop_non_terminal_action_fail_ends_visit_with_round_fail(
+        prep_env: tuple[SrTestContext, _PrepTestController],
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """备战决策环读取非终结动作 op 的 round 结果:动作 op 返回 round_fail 时,
+    决策环不继续推进也不写续段 token,本次备战访问以 round_fail 结束并透传
+    动作 op 的失败原因。"""
+    from sr_od.application.currency_war.kernel.cw_vocab import (
+        CwActionSellBenchParam,
+    )
+    from sr_od.application.currency_war.operations.cw_op.cw_prep_sell_bench_action import (
+        CwActionSellBenchOp,
+    )
+
+    class _NonTerminalStrategy:
+        def __init__(self) -> None:
+            self.calls: int = 0
+
+        def decide_prep_screen(self) -> CwActionSellBenchParam:
+            self.calls += 1
+            return CwActionSellBenchParam(slot=1)
+
+    test_context, ctrl = prep_env
+    _require_frame(test_context)
+    ctrl.set_phases([{'frame': _PREP_FRAME}])
+    strategy = _NonTerminalStrategy()
+    match = _attach_match(test_context, monkeypatch, strategy=strategy,
+                          counters={},
+                          opened_via='new_game',
+                          locked_resume=False, locked_sync_done=True)
+    gs = game_state_of(match.session)
+    _seed_regular_gs(gs)
+    _stub_heavy_recognition(monkeypatch)
+    monkeypatch.setattr(
+        CwActionSellBenchOp, 'run',
+        lambda self: self.round_fail('对局状态未就绪(测试注入)', wait=0))
+
+    op = CwScreenPrep(test_context)
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    assert not result.success, (
+        f'非终结动作交回失败应以 round_fail 结束访问,实际 {result.status!r}')
+    assert '未成功:对局状态未就绪(测试注入)' in (result.status or ''), (
+        f'失败文案应透传动作 op 的 status,实际 {result.status!r}')
+    assert strategy.calls == 1, (
+        f'失败后应立即结束本次访问、不再继续决策,实际调用 {strategy.calls} 次')
+    assert ctrl.recorded_clicks == []
+    assert ctrl.recorded_drags == []
+    assert strategy_state_of(match.session).cw4_frame_action_record is None

@@ -11,8 +11,8 @@
   顺序锁测);
 - 自上报:正常帧腾位记账(bookcard → empty)+ expert_invite 登记 +
   round data 携 WorldDecl;拒单帧 round detail 带「记账拒单:
-  bookcard_slot_missing(点击已发生,账未落)」段零写;gs 缺席帧机械
-  已发零上报零声明;
+  bookcard_slot_missing(点击已发生,账未落)」段零写;没有对局上下文(无局)
+  入口失败零点击零上报零声明;
 - sim 形态(port 关闭)机械零调用,自上报照走;env=None 全链跑通。
 """
 
@@ -106,10 +106,17 @@ def _attach_match_gs(bookcard_ctx, monkeypatch,
     return gs
 
 
-def test_none_slot_guard_rejects(bookcard_ctx) -> None:
+def _attach_match(bookcard_ctx, monkeypatch) -> None:
+    """只挂假局、不种 bench 视图(用例只断言守卫时用;入口检查要求有对局上下文)。"""
+    monkeypatch.setattr(bookcard_ctx, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
+
+
+def test_none_slot_guard_rejects(bookcard_ctx, monkeypatch) -> None:
     """slot 必填守卫(审计 bug 修复锁):slot=None → AssertionError(文案
     含「必填」与废除申报)且零点击——迁移前该形态走 op 内 gs 现算分支,
     迁移后响亮拒绝(报错点前移至参数面)。"""
+    _attach_match(bookcard_ctx, monkeypatch)
     op, controller = _make_op(bookcard_ctx,
                               CwActionOpenBookcardParam(slot=None))
     with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
@@ -120,9 +127,10 @@ def test_none_slot_guard_rejects(bookcard_ctx) -> None:
     assert controller.recorded_clicks == []
 
 
-def test_guard_assertions(bookcard_ctx) -> None:
+def test_guard_assertions(bookcard_ctx, monkeypatch) -> None:
     """越界守卫:slot=0 / 负值 / 越界(≥10)→ AssertionError 且零点击
     (负下标回环防锁测——下界 1 显式闭合;备战栏建档 9 槽,10/99 越上界)。"""
+    _attach_match(bookcard_ctx, monkeypatch)
     cases = [
         CwActionOpenBookcardParam(slot=0),
         CwActionOpenBookcardParam(slot=-1),
@@ -182,16 +190,20 @@ def test_round_detail_carries_reject_code(bookcard_ctx, monkeypatch) -> None:
     assert gs.screen_changes.pending == []   # 拒单帧零登记(登记与落地同点)
 
 
-def test_gs_absent_frame_mechanical_fires_silently(bookcard_ctx) -> None:
-    """gs 缺席帧(无局):机械已发 + 零上报零声明零异常(无处记账跳过
-    形态锁测)——round data 无声明载体。"""
+def test_no_match_context_fails_before_clicking(bookcard_ctx,
+                                                monkeypatch) -> None:
+    """没有对局上下文(无局):入口检查先于点击与上报失败,零点击零声明。"""
+    declared: list = []
+    monkeypatch.setattr(cw_sim_ports, 'declare_world', declared.append)
     op, controller = _make_op(bookcard_ctx, CwActionOpenBookcardParam(slot=3))
     with fast_sleep(op):
         result = op.run()
-    assert result.is_success
-    assert len(controller.recorded_clicks) == 1
-    assert '记账拒单' not in (result.status or '')
-    assert result.data is None   # gs 缺席 = 无声明载体
+    assert not result.is_success
+    assert '没有对局上下文' in (result.status or '')
+    assert controller.recorded_events == []
+    assert controller.recorded_clicks == []
+    assert declared == []
+    assert result.data is None
 
 
 def test_sim_shape_mechanical_silent_report_walks(bookcard_ctx, monkeypatch

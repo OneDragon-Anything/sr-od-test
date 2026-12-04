@@ -7,8 +7,13 @@
   权威派生式,期望值从同源 yml 现算非手抄);后排扩格槽按 back_slot_count
   档位表解析(旧守卫表长只匹配基线 6 的潜在 bug 已消灭);
 - round detail 组装形态:记账拒单帧 detail 带「记账拒单:<reason>(拖拽已
-  发生,账未落)」段,正常记账帧与 gs 缺席帧不带;
+  发生,账未落)」段,正常记账帧不带;
+- 站位闸门(force=False 且源 / 目标槽上的角色前后台站位与目标排不符)= 守卫
+  断言 AssertionError 零拖拽(参数契约:跨排拖动必须显式传 force=True);
 - sim 形态(port 关闭)机械零调用,自上报照走。
+
+没有对局上下文时本 op 在入口就失败——那条契约由注册表参数化测试统一锁
+(operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
 """
 
 import types
@@ -108,9 +113,17 @@ def _attach_match_gs(move_ctx, monkeypatch, bench_slots: list,
     return gs
 
 
-def test_guard_assertions(move_ctx) -> None:
+def _attach_match(move_ctx, monkeypatch) -> None:
+    """只挂假局、不种任何视图(用例只断言守卫或机械落点时用;入口检查要求有对局
+    上下文,视图内容不在这些用例的断言面)。"""
+    monkeypatch.setattr(move_ctx, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
+
+
+def test_guard_assertions(move_ctx, monkeypatch) -> None:
     """守卫断言:domain 非法 / slot 越界(三域 1 基含 0 与负下标)/ back_slot_count
     域外 → AssertionError 且零拖拽。"""
+    _attach_match(move_ctx, monkeypatch)
     cases = [
         CwActionMoveUnitParam(src_domain='mid', src_slot=1,
                               dst_domain='front', dst_slot=1),
@@ -139,11 +152,15 @@ def test_guard_assertions(move_ctx) -> None:
         assert controller.recorded_drags == []
 
 
-def test_live_drag_bench_to_front(move_ctx) -> None:
-    """实机形态:拖拽双端 = 备战栏/前排 area 裸中心(角色拖动族权威式)。"""
+def test_live_drag_bench_to_front(move_ctx, monkeypatch) -> None:
+    """实机形态:拖拽双端 = 备战栏/前排 area 裸中心(角色拖动族权威式);正常
+    记账帧 detail 不带拒单段(锁 detail 组装形态)。"""
     param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                   dst_domain='front', dst_slot=2,
                                   reason='deploy_diff_place')
+    _attach_match_gs(move_ctx, monkeypatch,
+                     bench_slots=[BenchSlot(kind='unit', unit=_unit('银狼'))]
+                     + [BenchSlot(kind='empty')] * 8)
     op, controller = _make_op(move_ctx, param)
     with fast_sleep(op):
         result = op.run()
@@ -152,13 +169,13 @@ def test_live_drag_bench_to_front(move_ctx) -> None:
     assert controller.recorded_mouse_moves[0] == expected_start
     assert controller.recorded_drags == [(expected_start, expected_end)]
     assert result.is_success
-    # gs 缺席(无局)= 无 outcome,detail 不带拒单段(锁 detail 组装形态)
     assert '记账拒单' not in (result.status or '')
 
 
-def test_back_expanded_slot_resolves_archive(move_ctx) -> None:
+def test_back_expanded_slot_resolves_archive(move_ctx, monkeypatch) -> None:
     """后排扩格槽新行为:back_slot_count=7 → 后排7槽档 area 表解析
     (行为修复锁测——旧点表只匹配基线 6 槽形态下 slot 7 必拒)。"""
+    _attach_match(move_ctx, monkeypatch)
     param = CwActionMoveUnitParam(src_domain='bench', src_slot=2,
                                   dst_domain='back', dst_slot=7,
                                   back_slot_count=7)
@@ -232,7 +249,8 @@ def test_sim_shape_mechanical_silent_report_walks(move_ctx, monkeypatch
 
 
 def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
-    """默认 force=False 时，仅前台角色拖到后台直接返回失败且不拖拽；force=True 放行。"""
+    """默认 force=False 时，仅前台角色拖到后台：守卫断言 AssertionError 且零拖拽；
+    force=True 放行。"""
     from sr_od.application.currency_war.data.cw_chars import CHARACTERS
 
     front_only = next(c.name for c in CHARACTERS if c.position == 'front')
@@ -241,15 +259,14 @@ def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
         bench_slots=[BenchSlot(kind='unit', unit=_unit(front_only))]
         + [BenchSlot(kind='empty')] * 8)
 
-    # 默认拦截：失败、零拖拽、状态不变
+    # 默认拦截：守卫断言、零拖拽、状态不变
     param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                   dst_domain='back', dst_slot=1)
     op, controller = _make_op(move_ctx, param)
-    with fast_sleep(op):
-        result = op.run()
-    assert not result.is_success
-    assert '站位不匹配' in (result.status or '')
-    assert front_only in (result.status or '')
+    with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
+        op.run()
+    assert '站位不匹配' in str(exc_info.value)
+    assert front_only in str(exc_info.value)
     assert controller.recorded_drags == []
     assert gs.bench.value.slots[0].kind == 'unit'
     assert gs.deployed.value.back_slots[0] is None
@@ -289,9 +306,9 @@ def test_position_mismatch_on_swap_blocked(move_ctx, monkeypatch) -> None:
     param = CwActionMoveUnitParam(src_domain='back', src_slot=1,
                                   dst_domain='front', dst_slot=1)
     op, controller = _make_op(move_ctx, param)
-    with fast_sleep(op):
-        result = op.run()
-    assert not result.is_success
-    assert front_only in (result.status or '')
+    with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
+        op.run()
+    assert front_only in str(exc_info.value)
     assert controller.recorded_drags == []
+    assert gs.deployed.value.front_slots[0].char_id == front_only   # 断言零拖拽零记账
 

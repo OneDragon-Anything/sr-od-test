@@ -5,11 +5,10 @@
 - 读数可信性判定(走真识别,不桩):合成确认浮层在场帧、角色详情面板帧、商店面板
   展开帧 → 拒写 round_fail(浮层期 owned_equips 把预览框误读为已入库的毒化防线;
   面板盖装备栏、商店开着时不识别右侧装备),状态带「未执行:读数不可信」与原因;
-- 无局(session 缺)→ 不写、data 照返回(调用方取坐标可拖,记账将恒拒单
-  的 docstring 契约);
+- 没有对局上下文(无局)→ 入口失败零截图零读零写(不触游戏、不调共享读、不写状态容器);
 - 有局 → gs.observe 双键整表覆盖(equips + owned_equip_xy,obs 通道);
 - 识别域未就绪(共享读返 None)→ 不写保现值(宁缺勿造),round_fail;
-- sim 装配 → 零读零写跳过;MCP 可运行单元契约:构造仅 ctx。
+- sim 装配(有对局上下文)→ 零读零写跳过;MCP 可运行单元契约:构造仅 ctx。
 """
 
 import inspect
@@ -93,6 +92,8 @@ def test_untrusted_frame_refuses_write(test_context, monkeypatch,
                                        reason: str) -> None:
     """读数不可信的三种帧 → 拒写 round_fail:状态带「未执行:读数不可信」与原因;
     共享读函数根本不被调(读数不可信就不读装备栏)。"""
+    monkeypatch.setattr(test_context, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
     monkeypatch.setattr(cw_equip_inventory_refresh,
                         'read_owned_equips_dual_key',
                         lambda ctx, f: pytest.fail(f'不可信帧不应读装备栏:{reason}'))
@@ -102,14 +103,17 @@ def test_untrusted_frame_refuses_write(test_context, monkeypatch,
     assert reason in (result.status or '')
 
 
-def test_no_session_readonly_returns_data(test_context, monkeypatch) -> None:
-    """无局(session 缺)→ 不写、data 照返回(无局只读语义)。"""
-    _stub_dual_ready(monkeypatch)
+def test_no_match_context_fails_before_reading(test_context, monkeypatch) -> None:
+    """没有对局上下文(无局)→ 入口检查先于截图与读装备失败,零截图零读零写。"""
+    monkeypatch.setattr(CwEquipInventoryRefresh, 'screenshot',
+                        lambda self: pytest.fail('无局不应截图'))
+    monkeypatch.setattr(cw_equip_inventory_refresh,
+                        'read_owned_equips_dual_key',
+                        lambda ctx, frame: pytest.fail('无局不应触发共享读'))
     result, _ = _run_op(test_context, monkeypatch, _PREP_FRAME)
-    assert result.is_success
-    assert '无局只读' in (result.status or '')
-    assert result.data == {'owned_equips': _STUB_NAMES,
-                           'owned_equip_xy': _STUB_XY}
+    assert not result.is_success
+    assert '没有对局上下文' in (result.status or '')
+    assert result.data is None
 
 
 def test_with_session_observes_dual_key(test_context, monkeypatch) -> None:
@@ -144,8 +148,10 @@ def test_read_not_ready_keeps_current(test_context, monkeypatch) -> None:
 
 
 def test_sim_installed_skips(test_context, monkeypatch) -> None:
-    """sim 装配 → 零读零写跳过(机械面零触及;共享读不被调)。"""
+    """sim 装配(有对局上下文)→ 零读零写跳过(机械面零触及;共享读不被调)。"""
     from sr_od.application.currency_war.sim import cw_sim_ports
+    monkeypatch.setattr(test_context, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
     monkeypatch.setattr(cw_sim_ports, 'sim_backend_installed', lambda: True)
     monkeypatch.setattr(cw_equip_inventory_refresh,
                         'read_owned_equips_dual_key',

@@ -8,8 +8,11 @@
   从同源 yml 现算非手抄);后排 slot > 6 新行为 = 按档位 area 表解析
   (旧守卫表长只匹配基线 6 的潜在 bug 已消灭);
 - round detail 组装形态:记账拒单帧 detail 带「记账拒单:<码>(拖拽已
-  发生,账未落)」段,正常记账帧与 gs 缺席帧不带;
+  发生,账未落)」段,正常记账帧不带;
 - sim 形态(port 关闭)机械零调用,自上报照走。
+
+回执形态与没有对局上下文时的入口失败由注册表参数化测试统一锁
+(operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
 """
 
 import types
@@ -103,8 +106,16 @@ def _attach_match_gs(wear_ctx, monkeypatch, xy: dict | None) -> GameState:
     return gs
 
 
-def test_guard_assertions(wear_ctx) -> None:
+def _attach_match(wear_ctx, monkeypatch) -> None:
+    """只挂假局、不种装备域(用例只断言守卫或机械落点时用;入口检查要求有对局
+    上下文,记账内容不在这些用例的断言面)。"""
+    monkeypatch.setattr(wear_ctx, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
+
+
+def test_guard_assertions(wear_ctx, monkeypatch) -> None:
     """守卫断言三形:row 非法 / back_slot_count 域外 / slot 越界。"""
+    _attach_match(wear_ctx, monkeypatch)
     cases = [
         CwActionWearEquipParam(src_cx=1, src_cy=2, row='middle', slot=1),
         CwActionWearEquipParam(src_cx=1, src_cy=2, row='back', slot=1,
@@ -118,11 +129,14 @@ def test_guard_assertions(wear_ctx) -> None:
         assert controller.recorded_drags == []
 
 
-def test_live_drag_start_and_end(wear_ctx) -> None:
-    """实机形态:拖拽起点 = 显式坐标,终点 = 前排-N 档案派生拖点。"""
+def test_live_drag_start_and_end(wear_ctx, monkeypatch) -> None:
+    """实机形态:拖拽起点 = 显式坐标,终点 = 前排-N 档案派生拖点;正常记账帧
+    detail 不带拒单段。"""
     param = CwActionWearEquipParam(src_cx=1740, src_cy=210, row='front',
                                    slot=2, item_name='量产型装甲',
                                    char_name='银狼')
+    _attach_match_gs(wear_ctx, monkeypatch,
+                     xy={'量产型装甲': [(1740, 210)]})
     op, controller = _make_op(wear_ctx, param)
     with fast_sleep(op):
         result = op.run()
@@ -130,12 +144,12 @@ def test_live_drag_start_and_end(wear_ctx) -> None:
     assert controller.recorded_mouse_moves == [(1740, 210)]
     assert controller.recorded_drags == [((1740, 210), expected)]
     assert result.is_success
-    # gs 缺席(无局)= 无 outcome,detail 不带拒单段(锁 detail 组装形态)
     assert '记账拒单' not in (result.status or '')
 
 
-def test_back_slot_beyond_six_resolves_archive(wear_ctx) -> None:
+def test_back_slot_beyond_six_resolves_archive(wear_ctx, monkeypatch) -> None:
     """后排 slot > 6 新行为:7 槽档 area 表解析(行为修复锁测)。"""
+    _attach_match(wear_ctx, monkeypatch)
     param = CwActionWearEquipParam(src_cx=100, src_cy=200, row='back',
                                    slot=7, back_slot_count=7,
                                    item_name='量产型装甲', char_name='刃')

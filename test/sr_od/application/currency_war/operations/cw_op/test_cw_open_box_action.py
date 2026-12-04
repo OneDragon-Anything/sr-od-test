@@ -16,7 +16,8 @@
   且携被点开槽(overlay 登记锁测)+ round data 携 WorldDecl(next_screen =
   底层屏推导值、trigger='open_box'、slots=(slot,)——有声明携槽形态锁测)
   + detail 无拒单段(零写族恒 applied=True);
-- gs 缺席帧(无局种子)机械已发零上报零异常(data=None,无处记账跳过);
+- 没有对局上下文(无局):入口失败零点击零上报零声明(不截图、不读、不点;
+  状态文案指路先调开局原语);
 - sim 形态(port 关闭)机械零调用,自上报照走(登记与声明照写);
   env=None 全链跑通。
 """
@@ -110,11 +111,19 @@ def _attach_match_gs(open_box_ctx, monkeypatch,
     return gs
 
 
-def test_none_slot_guard_rejects(open_box_ctx) -> None:
+def _attach_match(open_box_ctx, monkeypatch) -> None:
+    """只挂假局、不种 bench 视图(用例只断言守卫时用;入口检查要求有对局上下文,
+    视图内容不在这些用例的断言面)。"""
+    monkeypatch.setattr(open_box_ctx, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
+
+
+def test_none_slot_guard_rejects(open_box_ctx, monkeypatch) -> None:
     """slot 必填守卫(审计 bug 修复锁,第三例收官):slot=None →
     AssertionError(文案含「必填」与 kind='supply_box' 双口径指引关键词)
     且零点击——迁移前该形态走 op 内 gs 现算分支,迁移后响亮拒绝(报错点
     前移至参数面)。"""
+    _attach_match(open_box_ctx, monkeypatch)
     op, controller = _make_op(open_box_ctx,
                               CwActionOpenBoxParam(slot=None))
     with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
@@ -126,9 +135,10 @@ def test_none_slot_guard_rejects(open_box_ctx) -> None:
     assert controller.recorded_clicks == []
 
 
-def test_guard_assertions(open_box_ctx) -> None:
+def test_guard_assertions(open_box_ctx, monkeypatch) -> None:
     """越界守卫:slot=0 / 负值 / 越界(≥10)→ AssertionError 且零点击
     (负下标回环防锁测——下界 1 显式闭合;备战栏建档 9 槽,10/99 越上界)。"""
+    _attach_match(open_box_ctx, monkeypatch)
     cases = [
         CwActionOpenBoxParam(slot=0),
         CwActionOpenBoxParam(slot=-1),
@@ -178,15 +188,20 @@ def test_click_uses_armory_button_center_and_order(open_box_ctx,
     assert result.data.slots == (5,)
 
 
-def test_gs_absent_frame_mechanical_fires_silently(open_box_ctx) -> None:
-    """gs 缺席帧(无局):机械已发 + 零上报零声明零异常(无处记账跳过
-    形态锁测)——round data 无声明载体。"""
+def test_no_match_context_fails_before_clicking(open_box_ctx,
+                                                monkeypatch) -> None:
+    """没有对局上下文(无局):入口检查先于点击与上报失败,零点击零声明。"""
+    declared: list = []
+    monkeypatch.setattr(cw_sim_ports, 'declare_world', declared.append)
     op, controller = _make_op(open_box_ctx, CwActionOpenBoxParam(slot=3))
     with fast_sleep(op):
         result = op.run()
-    assert result.is_success
-    assert len(controller.recorded_clicks) == 1
-    assert result.data is None   # gs 缺席 = 无声明载体
+    assert not result.is_success
+    assert '没有对局上下文' in (result.status or '')
+    assert controller.recorded_events == []
+    assert controller.recorded_clicks == []
+    assert declared == []
+    assert result.data is None
 
 
 def test_sim_shape_mechanical_silent_report_walks(open_box_ctx,

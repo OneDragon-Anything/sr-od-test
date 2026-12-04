@@ -14,7 +14,7 @@
   WorldDecl(trigger='open_tome', slots=(slot,))且同一声明经
   ``cw_sim_ports.declare_world`` 喂入恰一次 + detail 无拒单段(零写族恒
   applied=True,无拒单出口);
-- gs 缺席帧机械已发零上报零异常(data=None,无处记账跳过);
+- 没有对局上下文(无局):入口失败零点击零上报零声明;
 - sim 形态(port 关闭)机械零调用,自上报照走(登记与声明照写);env=None
   全链跑通。
 """
@@ -108,9 +108,16 @@ def _attach_match_gs(tome_ctx, monkeypatch,
     return gs
 
 
-def test_none_slot_guard_rejects(tome_ctx) -> None:
+def _attach_match(tome_ctx, monkeypatch) -> None:
+    """只挂假局、不种 bench 视图(用例只断言守卫时用;入口检查要求有对局上下文)。"""
+    monkeypatch.setattr(tome_ctx, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
+
+
+def test_none_slot_guard_rejects(tome_ctx, monkeypatch) -> None:
     """slot 必填守卫(审计 bug 修复锁):slot=None → AssertionError(文案
     含「必填」、kind=tome 直调指引与废除申报)且零点击。"""
+    _attach_match(tome_ctx, monkeypatch)
     op, controller = _make_op(tome_ctx, CwActionOpenTomeParam(slot=None))
     with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
         op.run()
@@ -121,9 +128,10 @@ def test_none_slot_guard_rejects(tome_ctx) -> None:
     assert controller.recorded_clicks == []
 
 
-def test_guard_assertions(tome_ctx) -> None:
+def test_guard_assertions(tome_ctx, monkeypatch) -> None:
     """越界守卫:slot=0 / 负值 / 越界(≥10)→ AssertionError 且零点击
     (负下标回环防锁测——下界 1 显式闭合;备战栏建档 9 槽,10/99 越上界)。"""
+    _attach_match(tome_ctx, monkeypatch)
     cases = [
         CwActionOpenTomeParam(slot=0),
         CwActionOpenTomeParam(slot=-1),
@@ -172,16 +180,19 @@ def test_click_uses_archive_center_and_order(tome_ctx, monkeypatch) -> None:
     assert len(fed) == 1 and fed[0] is result.data
 
 
-def test_gs_absent_frame_mechanical_fires_silently(tome_ctx) -> None:
-    """gs 缺席帧(无局):机械已发 + 零上报零异常(无处记账跳过形态锁测)
-    ——round data 无声明载体。"""
+def test_no_match_context_fails_before_clicking(tome_ctx, monkeypatch) -> None:
+    """没有对局上下文(无局):入口检查先于点击与上报失败,零点击零声明。"""
+    declared: list = []
+    monkeypatch.setattr(cw_sim_ports, 'declare_world', declared.append)
     op, controller = _make_op(tome_ctx, CwActionOpenTomeParam(slot=3))
     with fast_sleep(op):
         result = op.run()
-    assert result.is_success
-    assert len(controller.recorded_clicks) == 1
-    assert '记账拒单' not in (result.status or '')
-    assert result.data is None   # gs 缺席 = 无声明载体
+    assert not result.is_success
+    assert '没有对局上下文' in (result.status or '')
+    assert controller.recorded_events == []
+    assert controller.recorded_clicks == []
+    assert declared == []
+    assert result.data is None
 
 
 def test_sim_shape_mechanical_silent_report_walks(tome_ctx, monkeypatch) -> None:

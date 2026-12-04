@@ -9,8 +9,11 @@
   后排扩格槽按 back_slot_count 档位表解析(back_slot_count=7 → 后排7槽
   档,旧点表只匹配基线 6 的必拒形态已消灭);
 - round detail 组装形态:记账拒单帧 detail 带「记账拒单:<reason>(拖拽已
-  发生,账未落)」段,正常记账帧与 gs 缺席帧不带;
+  发生,账未落)」段,正常记账帧不带;
 - sim 形态(port 关闭)机械零调用,自上报照走。
+
+回执形态与没有对局上下文时的入口失败由注册表参数化测试统一锁
+(operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
 """
 
 import types
@@ -107,9 +110,17 @@ def _attach_match_gs(sell_ctx, monkeypatch,
     return gs
 
 
-def test_guard_assertions(sell_ctx) -> None:
+def _attach_match(sell_ctx, monkeypatch) -> None:
+    """只挂假局、不种 deployed 视图(用例只断言守卫或机械落点时用;入口检查要求
+    有对局上下文,视图内容不在这些用例的断言面)。"""
+    monkeypatch.setattr(sell_ctx, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
+
+
+def test_guard_assertions(sell_ctx, monkeypatch) -> None:
     """守卫断言:row 非法 / slot 0·负值·越界(前排 >4 或后排 >back_slot_count)/
     后排槽 back_slot_count 域外 → AssertionError 且零拖拽。"""
+    _attach_match(sell_ctx, monkeypatch)
     cases = [
         CwActionSellDeployedParam(row='mid', slot=1),
         CwActionSellDeployedParam(row='front', slot=0),
@@ -128,9 +139,10 @@ def test_guard_assertions(sell_ctx) -> None:
         assert controller.recorded_drags == []
 
 
-def test_front_slot_ignores_back_slot_count_domain(sell_ctx) -> None:
+def test_front_slot_ignores_back_slot_count_domain(sell_ctx, monkeypatch) -> None:
     """前排域 back_slot_count 域外不拦(域不涉则忽略,MoveUnit 同式):
     row='front', slot=2 + 档域外值 → 正常拖前排-2 → 出售区。"""
+    _attach_match(sell_ctx, monkeypatch)
     param = CwActionSellDeployedParam(row='front', slot=2, back_slot_count=99)
     op, controller = _make_op(sell_ctx, param)
     with fast_sleep(op):
@@ -142,11 +154,14 @@ def test_front_slot_ignores_back_slot_count_domain(sell_ctx) -> None:
     assert result.is_success
 
 
-def test_live_drag_front_slot_to_sell_point(sell_ctx) -> None:
+def test_live_drag_front_slot_to_sell_point(sell_ctx, monkeypatch) -> None:
     """实机形态:拖拽双端 = 前排 area 裸中心 → 区域-出售区中心(单一源
-    落点);gs 缺席(无局)= 无 outcome,detail 不带拒单段。"""
+    落点);正常记账帧 detail 不带拒单段。"""
     param = CwActionSellDeployedParam(row='front', slot=3,
                                       reason='evict_replaced')
+    _attach_match_gs(
+        sell_ctx, monkeypatch,
+        front_slots=[None, None, _unit('银狼'), None])
     op, controller = _make_op(sell_ctx, param)
     with fast_sleep(op):
         result = op.run()
@@ -158,10 +173,11 @@ def test_live_drag_front_slot_to_sell_point(sell_ctx) -> None:
     assert '记账拒单' not in (result.status or '')
 
 
-def test_back_expanded_slot_resolves_archive(sell_ctx) -> None:
+def test_back_expanded_slot_resolves_archive(sell_ctx, monkeypatch) -> None:
     """后排扩格槽新行为:back_slot_count=7 → 后排7槽档 area 表解析
     (row='back', slot=7;行为修复锁测——旧点表只匹配基线 6 槽形态下后排
     slot 7 直卖必拒)。"""
+    _attach_match(sell_ctx, monkeypatch)
     param = CwActionSellDeployedParam(row='back', slot=7, back_slot_count=7)
     op, controller = _make_op(sell_ctx, param)
     with fast_sleep(op):

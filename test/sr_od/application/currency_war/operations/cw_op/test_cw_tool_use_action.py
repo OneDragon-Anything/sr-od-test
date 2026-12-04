@@ -13,6 +13,9 @@
 - round detail 组装形态:记账拒单帧 detail 带「记账拒单:<码>(拖拽已
   发生,账未落)」段,正常记账帧不带;
 - sim 形态(port 关闭)机械零调用,自上报照走(占位坐标反查记账)。
+
+回执形态与没有对局上下文时的入口失败由注册表参数化测试统一锁
+(operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
 """
 
 import types
@@ -106,9 +109,17 @@ def _attach_match_gs(tool_ctx, monkeypatch, xy: dict | None,
     return gs
 
 
-def test_guard_assertions(tool_ctx) -> None:
+def _attach_match(tool_ctx, monkeypatch) -> None:
+    """只挂假局、不种装备域(用例只断言守卫或机械落点时用;入口检查要求有对局
+    上下文,记账内容不在这些用例的断言面)。"""
+    monkeypatch.setattr(tool_ctx, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
+
+
+def test_guard_assertions(tool_ctx, monkeypatch) -> None:
     """守卫断言清单:target_kind 非法 / equip 缺目标坐标 / 源目标同格 /
     row 非法 / slot 越界 / back_slot_count 域外 → AssertionError 零拖拽。"""
+    _attach_match(tool_ctx, monkeypatch)
     cases = [
         CwActionFurnaceUseParam(target_kind='both', tool_cx=1, tool_cy=2,
                                 tgt_cx=3, tgt_cy=4),
@@ -128,12 +139,15 @@ def test_guard_assertions(tool_ctx) -> None:
         assert controller.recorded_drags == []
 
 
-def test_live_equip_drag_uses_explicit_coords(tool_ctx) -> None:
-    """实机形态(equip 模式):拖拽双端 = 显式坐标,env=None 全链,
-    gs 缺席(无局)= 无拒单段。"""
+def test_live_equip_drag_uses_explicit_coords(tool_ctx, monkeypatch) -> None:
+    """实机形态(equip 模式):拖拽双端 = 显式坐标,env=None 全链;正常记账帧
+    detail 不带拒单段。"""
     param = CwActionFurnaceUseParam(
         target_kind='equip', tool_cx=1660, tool_cy=120,
         tgt_cx=1740, tgt_cy=210, item_name='量产型装甲')
+    _attach_match_gs(tool_ctx, monkeypatch,
+                     xy={'冶金炉': [(1660, 120)], '量产型装甲': [(1740, 210)]},
+                     owned=['冶金炉', '量产型装甲'])
     op, controller = _make_op(tool_ctx, param)
     with fast_sleep(op):
         result = op.run()
@@ -143,8 +157,9 @@ def test_live_equip_drag_uses_explicit_coords(tool_ctx) -> None:
     assert '记账拒单' not in (result.status or '')
 
 
-def test_live_char_drag_resolves_archive_point(tool_ctx) -> None:
+def test_live_char_drag_resolves_archive_point(tool_ctx, monkeypatch) -> None:
     """实机形态(char 模式):终点 = 前排-N 档案派生拖点(中心 x + y1+21)。"""
+    _attach_match(tool_ctx, monkeypatch)
     param = CwActionWrenchUseParam(tool_cx=1620, tool_cy=120, row='front',
                                    slot=2, back_slot_count=6,
                                    char_name='罗刹')
@@ -163,8 +178,9 @@ def test_live_char_drag_resolves_archive_point(tool_ctx) -> None:
     (9, 9, '后排9槽-9'),
 ])
 def test_back_slot_beyond_six_resolves_archive(
-        tool_ctx, back_slot_count: int, slot: int, area_name: str) -> None:
+        tool_ctx, monkeypatch, back_slot_count: int, slot: int, area_name: str) -> None:
     """后排 slot > 6 新行为:7/8/9 槽档 area 表解析(行为修复锁测)。"""
+    _attach_match(tool_ctx, monkeypatch)
     param = CwActionWrenchUseParam(tool_cx=1620, tool_cy=120, row='back',
                                    slot=slot, back_slot_count=back_slot_count)
     op, controller = _make_op(tool_ctx, param)
