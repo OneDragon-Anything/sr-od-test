@@ -404,7 +404,8 @@ def test_header_three_states_and_unattached_counts(tmp_path: Path):
     recs_null = recs_ok + [
         mkrec('probe:2', 'decide_partner', node=None,
               op='CwActionPickPartnerParam'),   # node=null → 不入章级
-        mkrec('probe:3', 'decide_supply', node=(5, 5)),   # 无归属章
+        mkrec('probe:3', 'decide_supply', node=(5, 5),
+              op='CwActionPickSupplyParam'),   # 无归属章
     ]
     report_n, md_n = build_t(rows, recs_null, tmp_path)
     assert '- 策略遥测: probe (3 条)(未归属 2 条)' in md_n
@@ -442,3 +443,142 @@ def test_cli_strategy_telemetry_end_to_end(tmp_path: Path, capsys: Any):
     assert '    - k_members: ["爻光"]' in md
     assert mod.main(argv + ['--strategy-telemetry',
                             str(tmp_path / 'nope')]) == 2   # 显式缺路径 = 用法错
+
+
+# ---------------------------------------------------------------------------
+# 选择族动作 op 写回执以后(replay-renderer §5):新旧档案一套规则
+# ---------------------------------------------------------------------------
+
+
+def _encounter_rows(with_receipt: bool) -> list[dict[str, Any]]:
+    rows = [mkrow('t1', 'current_screen', '货币战争-遭遇节点',
+                  node=(1, 1, 'encounter'), screen='货币战争-遭遇节点')]
+    if with_receipt:
+        rows.append(receipts_row(
+            't2', receipt('CwActionPickEncounterParam',
+                          screen='货币战争-遭遇节点', dtag='probe:1'),
+            node=(1, 1, 'encounter')))
+    return rows
+
+
+def _encounter_recs() -> list[dict[str, Any]]:
+    return [mkrec('probe:1', 'decide_encounter', node=(1, 1),
+                  op='CwActionPickEncounterParam', payload={'slot': 1}),
+            mkrec('probe:2', 'decide_encounter', node=(1, 1),
+                  op='CwActionPickEncounterParam', payload={'slot': 2})]
+
+
+def test_legacy_archive_keeps_select_basis_on_chapter_level(tmp_path: Path):
+    """存量档案形态(选择族动作不产回执、带选择族的遥测记录):10 个选择族入口照旧
+    章级挂载(0 观察后的「#### 策略依据」小节,同键多章按先后分配),不写「策略决策
+    未落地」。"""
+    rows = [
+        *_encounter_rows(False),
+        mkrow('t3', 'current_screen', '货币战争-备战', node=(1, 1, 'encounter'),
+              screen='货币战争-备战'),
+        mkrow('t4', 'current_screen', '货币战争-遭遇节点',
+              node=(1, 1, 'encounter'), screen='货币战争-遭遇节点'),
+    ]
+    report, md = build_t(rows, _encounter_recs(), tmp_path)
+    encounter = [s for s in section_of_kind(report, 'node').screens
+                 if s.title == '画面-遭遇']
+    assert [[r.dtag for r in s.strategy_records] for s in encounter] \
+        == [['probe:1'], ['probe:2']]
+    assert not any(s.actions for s in encounter)
+    assert '#### 策略依据' in md
+    assert '策略决策未落地' not in md
+    assert not report.strategy.unattached
+
+
+def test_new_archive_mounts_select_basis_on_action_node(tmp_path: Path):
+    """新形态档案(有选择族回执):选择族的依据挂在对应动作节下(与备战、商店一致),
+    不再出章级小节;没有回执匹配的选择族记录 → 「策略决策未落地」。"""
+    report, md = build_t(_encounter_rows(True), _encounter_recs(), tmp_path)
+    scr = section_of_kind(report, 'node').screens[0]
+    assert [r.dtag for a in scr.actions for r in a.basis] == ['probe:1']
+    assert not scr.strategy_records
+    assert '- 策略依据: probe:1(entry=decide_encounter, ' \
+           'op=CwActionPickEncounterParam)' in md
+    assert '    - slot: 1' in md
+    assert '#### 策略依据' not in md
+    assert '- 策略决策未落地: probe:2(CwActionPickEncounterParam)' in md
+
+
+def test_reobserve_record_is_not_unlanded_nor_unattached(tmp_path: Path):
+    """发出动作是 ``CwActionObsParam`` 的记录(执行器尾写删掉以后不再有回执可认领):
+    不注记「策略决策未落地」,也不进未归属计数——重观察是 bot 的重读屏,不是对局
+    动作。"""
+    rows = [
+        mkrow('t1', 'current_screen', '货币战争-备战', screen='货币战争-备战'),
+        mkrow('t2', 'deployed', {'front_slots': [None, None, None, None],
+                                 'back_slots': [None] * 6},
+              screen='货币战争-备战', family='logic_action', actor='CwScreenPrep'),
+    ]
+    recs = [mkrec('probe:1', 'decide_prep_screen', op='CwActionObsParam'),
+            mkrec('probe:2', 'decide_prep_screen', op='CwActionObsParam',
+                  node=None)]
+    report, md = build_t(rows, recs, tmp_path)
+    assert '策略决策未落地' not in md
+    assert '- 策略遥测: probe (2 条)' in md
+    assert '未归属' not in md
+    assert report.strategy.unattached == []
+
+
+def test_refresh_advice_records_become_one_summary_note(tmp_path: Path):
+    """刷新建议(补给 / 遭遇 / 投资环境 / 投资策略四屏的刷新由画面 op 内联执行、不产
+    回执):记录不注记「策略决策未落地」,改为在所属章的注记里汇总一行「刷新建议 N 条
+    (画面 op 内联执行,无回执)」。"""
+    rows = [
+        _encounter_rows(True)[0],
+        receipts_row('t2', receipt('CwActionPickEncounterParam',
+                                   screen='货币战争-遭遇节点', dtag='probe:1'),
+                     node=(1, 1, 'encounter')),
+        mkrow('t3', 'current_screen', '货币战争-补给', node=(1, 1, 'supply'),
+              screen='货币战争-补给'),
+        receipts_row('t4', receipt('CwActionPickSupplyParam',
+                                   screen='货币战争-补给', dtag='probe:2'),
+                     node=(1, 1, 'supply')),
+    ]
+    recs = [
+        mkrec('probe:1', 'decide_encounter', node=(1, 1),
+              op='CwActionPickEncounterParam'),
+        mkrec('probe:2', 'decide_supply', node=(1, 1), op='CwActionPickSupplyParam'),
+        mkrec('probe:3', 'decide_encounter', node=(1, 1),
+              op='CwActionRefreshNodeOptionsParam'),
+        mkrec('probe:4', 'decide_encounter', node=(1, 1),
+              op='CwActionRefreshNodeOptionsParam'),
+        mkrec('probe:5', 'decide_supply', node=(1, 1),
+              op='CwActionRefreshSupplyParam'),
+    ]
+    report, md = build_t(rows, recs, tmp_path)
+    screens = {s.title: s for s in section_of_kind(report, 'node').screens}
+    assert '刷新建议 2 条(画面 op 内联执行,无回执)' in screens['画面-遭遇'].annots
+    assert '刷新建议 1 条(画面 op 内联执行,无回执)' in screens['画面-补给'].annots
+    assert '刷新建议 2 条(画面 op 内联执行,无回执)' in md
+    assert '策略决策未落地' not in md
+    assert not report.strategy.unattached
+
+
+def test_cli_match_detects_telemetry_without_explicit_path(tmp_path: Path,
+                                                            monkeypatch: Any):
+    """命令行 ``--match`` 不带 ``--strategy-telemetry`` 也能探到遥测:探测根 = 遥测
+    写入根下的 ``live/``(遥测写入点在 ``<遥测根>/live/strategy/``);按 matches 目录
+    的父级去探会探到不存在的 ``<遥测根>/strategy``,策略依据整块不出现。"""
+    rows = _encounter_rows(False)
+    telemetry = tmp_path / 'telemetry'
+    matches = telemetry / 'matches'
+    matches.mkdir(parents=True)
+    (matches / 'match_g_x.json').write_text(json.dumps(
+        {'slices': {mod.JOURNAL_REL: rows}}, ensure_ascii=False), encoding='utf-8')
+    live = telemetry / 'live' / 'strategy'
+    live.mkdir(parents=True)
+    (live / 'probe_run_t.jsonl').write_text(json.dumps(mkrec(
+        'probe:1', 'decide_encounter', node=(1, 1),
+        op='CwActionPickEncounterParam', payload={'k': 1}), ensure_ascii=False),
+        encoding='utf-8')
+    monkeypatch.setattr(mod, 'DEFAULT_MATCHES_DIR', matches)
+    out = tmp_path / 'out.md'
+    assert mod.main(['--match', 'g_x', '--out', str(out)]) == 0
+    md = out.read_text(encoding='utf-8')
+    assert '- 策略遥测: probe (1 条)' in md
+    assert '#### 策略依据' in md   # 没有选择族回执的档案:依据照旧在章级
