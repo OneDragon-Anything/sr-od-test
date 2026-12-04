@@ -206,24 +206,26 @@ def test_legacy_applied_key_receipts_render_clean():
 
 def test_delta_causal_flush_and_cross_node_chain():
     """状态差分因果归属(出处 = skills/sr-od-dev-currency-war/scripts/replay_to_md.py 模块头「渲染结构」
-    章内差分规则):logic_action 写入行挂其后最近回执的动作节——动作的
-    效果写入先于其回执落盘(journal 实测形态:写 v=N,回执窗更新 v=N+k),
-    修「效果显影滞后一节」;前值 = 之前最近同 field 写入行 after(链跨行);
-    组尾无回执认领的挂起写入 → 组尾扫入章内变化块(防静默丢行)。"""
+    章内差分规则):logic_action 写入行按写入者分桶,由同名的动作 op 回执认领
+    进该动作节——动作的效果写入先于其回执落盘(journal 实测形态:写 v=N,
+    回执窗更新 v=N+k),修「效果显影滞后一节」;前值 = 之前最近同 field 写入行
+    after(链跨行);组尾无回执认领的挂起写入 → 组尾扫入章内变化块并注记
+    来源(防静默丢行)。"""
     rows = [
-        # 节点 1-1:gold 首写(无前值)在回执前 → 因果归 BuyCard 节
+        # 节点 1-1:gold 首写(无前值)在回执前 → 因果归买牌节
         mkrow('t1', 'gold', 30, screen='货币战争-备战',
-              family='logic_action', actor='PrepActionExecutor'),
-        receipts_row('t2', receipt('BuyCard')),
+              family='logic_action', actor='CwActionBuyCardOp'),
+        receipts_row('t2', receipt('CwActionBuyCardParam', screen='货币战争-备战')),
         mkrow('t3', 'gold', 29, screen='货币战争-备战',
-              family='logic_action', actor='PrepActionExecutor'),
+              family='logic_action', actor='CwActionBuyCardOp'),
         # 节点 1-2:1-1 组尾的 gold29 无回执认领 → 尾扫 1-1 章内变化块;
         # 1-2 基准节吸收组内待认领写入,前值跨组接链(29)
         mkrow('t4', 'hp', 78, node=(1, 2, 'reward'), screen='货币战争-备战'),
-        receipts_row('t5', receipt('BuyCard'), node=(1, 2, 'reward')),
+        receipts_row('t5', receipt('CwActionBuyCardParam', screen='货币战争-备战'),
+                     node=(1, 2, 'reward')),
         mkrow('t6', 'gold', 27, node=(1, 2, 'reward'),
               screen='货币战争-备战', family='logic_action',
-              actor='PrepActionExecutor'),
+              actor='CwActionBuyCardOp'),
     ]
     report, md = build(rows)
     secs = [s for s in report.sections if s.kind == 'node']
@@ -635,7 +637,8 @@ def test_match_boundary_resets_baseline_for_next_match_opening():
 def test_match_boundary_keeps_baseline_when_rows_after_final_carry_old_board():
     """局终行之后还有同一局的尾行(旧档案里有:结算之后的收尾写入,快照带着
     终局羁绊):局终行之后第一条 board 可知的行 board 非空,基准不复位,
-    不出「(空) → 终局羁绊」。"""
+    不出「(空) → 终局羁绊」。开局上阵那一行没有同来源的回执,落章内变化并
+    注记来源。"""
     final = {'仙舟': 2, '公司': 1}
     settled = {'hp_after': 0, 'killed': True, 'progress_delta': 0,
                'gold': None, 'level': 6, 'xp': [0, 6], 'streak_after': 0}
@@ -662,7 +665,8 @@ def test_match_boundary_keeps_baseline_when_rows_after_final_carry_old_board():
     report, md = build(rows)
     # 只有开局上阵那一行;局终行之后的尾行没有再出「(空) → 终局羁绊」
     board_rows = [ln for ln in md.splitlines() if '| 羁绊计数(board) |' in ln]
-    assert board_rows == ['| 羁绊计数(board) | (空) → 仙舟×2、公司×1 | (派生) |']
+    assert board_rows == ['| 羁绊计数(board) | (空) → 仙舟×2、公司×1 | '
+                          '(派生) (未认领,来源 CwActionMoveUnitOp) |']
 
 
 def test_legacy_board_hook_row_without_anchor_goes_to_trailing_changes():

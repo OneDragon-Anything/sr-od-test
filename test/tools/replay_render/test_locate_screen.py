@@ -352,8 +352,8 @@ def test_aura_replace_confirm_rollback_row_opens_own_chapter():
     """主角光环替换确认弹窗的画面 op(``CwScreenAuraReplaceConfirm``)点「取消」
     时写回旧光环:这一行的来源名如实写画面 op 自己,没有同来源回执。它有登记,
     按来源名单独成章(辅助 op 形态:章名取画面名「画面-主角光环替换确认」、
-    无观察键、非决策面),不报缺口;回滚写回的字段落本章的章内变化,不挂进
-    任何动作节。"""
+    无观察键、非决策面),不报缺口;回滚写回的字段落本章的章内变化并注记来源
+    (它没有同来源的回执),不挂进任何动作节。"""
     rows = [
         mkrow('t1', 'aura_select_opts', ['光环甲', '光环乙'],
               actor='CwScreenAuraSelect@mcp'),
@@ -368,8 +368,9 @@ def test_aura_replace_confirm_rollback_row_opens_own_chapter():
     assert confirm.screen_id == 'CwScreenAuraReplaceConfirm'
     assert confirm.entry == []
     assert not confirm.has_decision
-    assert [(d.field, d.before, d.after) for d in confirm.trailing_changes] \
-        == [('chosen_aura', None, '光环甲')]
+    assert [(d.field, d.before, d.after, d.note) for d in confirm.trailing_changes] \
+        == [('chosen_aura', None, '光环甲',
+             '(未认领,来源 CwScreenAuraReplaceConfirm)')]
     assert not any(s.actions for s in scr.screens)
     assert '缺口' not in md
     assert '| 已选(aura) | (起点) → 光环甲 |' in md
