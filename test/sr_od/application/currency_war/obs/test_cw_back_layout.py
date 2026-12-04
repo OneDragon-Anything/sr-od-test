@@ -9,7 +9,11 @@
 - 同一写端:只读识别标记设着(``frame_is_readonly()`` 为真,即 ``analyze`` 的识别器段
   在处理这一帧)→ 零调用;出了标记(画面 op、画面观察器的观察链就是这样调的)照常写;
 - ``_cv_confirm_readings``:离线帧零睡眠、返回 ``[首读, None, None]``(与「重读不可得」
-  同形);实时帧照常隔 1s 重读两次。
+  同形);实时帧照常隔 1s 重读两次;
+- 「多一格」的画面信号(``cv_plus_one`` / ``_plus_one_centres``):四张真帧的判定、两端不一致
+  时弃权、居中公式和画面档对得上;两个信号在 ``resolve_back_slots`` 里取或——角色信号为 0
+  时靠画面信号加回一格、角色信号在画面信号不在时仍加 1 并留证、数字读不出时画面信号
+  不生效。
 
 零副作用约定:状态容器写经 ``game_state_of`` 打桩记录,不建真实 GameState。
 """
@@ -17,6 +21,7 @@ from __future__ import annotations
 
 import types
 
+import numpy as np
 import pytest
 
 import sr_od.application.currency_war.obs.cw_back_layout as mod
@@ -82,7 +87,7 @@ def test_cv_confirm_readings_offline_no_sleep(monkeypatch: pytest.MonkeyPatch) -
     assert sleeps == [1.0, 1.0]
 
 
-# ===== 公式的「前排召唤物占格」加项(resolve_back_slots 的 extra_slots / front_summon_extra)=====
+# ===== 「多一格」的加项(resolve_back_slots 的 extra_slots / front_summon_extra)=====
 
 def _layout_env(monkeypatch: pytest.MonkeyPatch, *, cap: int, level: int, cv_n) -> types.SimpleNamespace:
     """公式通道的夹具:上限、等级、像素实测读数全部打桩成定值,只留公式和对账在跑。
@@ -149,3 +154,106 @@ def test_back_slots_from_cap_diff_is_the_plain_formula() -> None:
     """纯公式函数不带加项、封顶 9:加项加在调用它的地方,不并进「上限 − 等级」里。"""
     assert [mod.back_slots_from_cap_diff(d) for d in (0, 1, 2, 3, 5)] == [6, 7, 8, 9, 9]
     assert mod.back_slots_from_cap_diff(-1) == 6, '上限比等级小按读错处理,退基线'
+
+
+# ===== 「多一格」的画面信号(cv_plus_one / _plus_one_centres)与两个信号取或 =====
+
+#: 真帧,都是这个版本的画面:(键, (画面目录, 帧))。依次 = 饮月腾荒(后排 8 格档,排尾是
+#: 虚线空框)、7 格档、茶歇锁定(6 格档,排尾台座发蓝光)、普通 6 格档。
+_PLUS_ONE_FRAMES: dict[str, tuple[str, str]] = {
+    'tenghuang': ('货币战争-备战', '后排8槽-饮月腾荒'),
+    'seven': ('货币战争-备战', '后排7槽-奇遇伙伴杨叔局'),
+    'teabreak': ('货币战争-备战-茶歇锁定', '返回备战子态'),
+    'plain': ('货币战争-备战', 'equipped_front_three'),
+}
+
+
+@pytest.fixture(scope='module')
+def plus_one_frames() -> dict[str, object]:
+    """四张真帧各读一次(慢加载),本节的用例共用。"""
+    from one_dragon.utils import cv2_utils
+    from one_dragon.utils.file_utils import get_project_root
+    base = get_project_root() / 'sr-od-test' / 'screens'
+    frames: dict[str, object] = {}
+    for key, (folder, name) in _PLUS_ONE_FRAMES.items():
+        f = base / folder / f'{name}.webp'
+        if not f.is_file():
+            pytest.skip(f'存档截图缺失:screens/{folder}/{name}.webp')
+        frames[key] = cv2_utils.read_image(str(f))
+    return frames
+
+
+def _xs(ctx, n: int) -> tuple[int, int]:
+    """第 n 格档两端的格心;拿不到就让用例失败。"""
+    xs = mod._plus_one_centres(ctx, n)
+    assert xs is not None, f'第 {n} 格档的格心没拿到'
+    return xs
+
+
+def test_cv_plus_one_reads_the_outer_slots_of_the_next_layout(test_context, plus_one_frames) -> None:
+    """画面信号看「数字格数 + 1」那一档的最外侧两格:腾荒帧(上限 10、等级 9 → 数字 7 格,
+    实际 8 格)判「在」;7 格档的帧看 8 格档两端、6 格档的帧看 7 格档两端,都判「不在」。
+    茶歇锁定那张排尾的空台座发着蓝光,是「有格子」的一种,不碍判。"""
+    f = plus_one_frames
+    assert mod.cv_plus_one(f['tenghuang'], _xs(test_context, 8)) is True
+    assert mod.cv_plus_one(f['seven'], _xs(test_context, 8)) is False
+    assert mod.cv_plus_one(f['teabreak'], _xs(test_context, 7)) is False
+    assert mod.cv_plus_one(f['plain'], _xs(test_context, 7)) is False
+
+
+def test_cv_plus_one_abstains_when_ends_disagree() -> None:
+    """两端判断不一致 → None(不猜):拖拽中的卡停在排尾外面一格时就是这个形态,当成「有」
+    会多算一格。全暗的图两端都是「无格」→ False。画面不是图像 → None,不抛。"""
+    xs = _xs(types.SimpleNamespace(), 7)
+    dark = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    one_side = dark.copy()
+    x = xs[0]
+    one_side[mod._PLUS_ONE_Y1:mod._PLUS_ONE_Y2, x - 60:x + 60] = 200   # 左格位一块亮方框:两侧边线明显
+    assert mod.cv_plus_one(one_side, xs) is None
+    assert mod.cv_plus_one(dark, xs) is False
+    assert mod.cv_plus_one(object(), xs) is None
+
+
+def test_picture_signal_adds_the_slot_when_front_signal_is_zero(test_context, monkeypatch,
+                                                                 plus_one_frames) -> None:
+    """召唤者站后排、前排认不出(角色信号 0)时,靠画面信号把格数加回来:上限 10、等级 9 →
+    数字 7 格,实际 8 格。像素探针不打桩——这张帧排尾是空框,它本来就给不出数。"""
+    monkeypatch.setattr(mod, '_observe_back_layout_to_container', lambda *_a, **_k: None)
+    r = mod.resolve_back_slots(test_context, plus_one_frames['tenghuang'], level=9, cap=10, extra_slots=0)
+    assert (r['n'], r['prefix'], r['pic_extra']) == (8, '后排8槽', True)
+
+
+def test_front_signal_wins_without_the_slot_and_leaves_evidence(test_context, monkeypatch,
+                                                                 plus_one_frames) -> None:
+    """角色信号在、画面信号不在 → 仍加 1,并留一条证据。6 格档的茶歇锁定帧(上限 5、
+    等级 5),extra_slots=1 → 7 格。像素探针打桩成不可判:这条用例考两个信号,不考对账
+    (不打桩的话探针读出 6、和公式的 7 不一致,会走进占用仲裁)。"""
+    import sr_od.application.currency_war.kernel.cw_observe as cw_observe
+    monkeypatch.setattr(mod, 'cv_back_slots', lambda scr: None)
+    monkeypatch.setattr(mod, '_observe_back_layout_to_container', lambda *_a, **_k: None)
+    notes: list = []
+    monkeypatch.setattr(cw_observe, 'obs_conflict',
+                        lambda field, old, new, screen=None, **kw: notes.append((field, old, new)))
+    monkeypatch.setattr(mod, '_channel_conflict_ts', {})
+    r = mod.resolve_back_slots(test_context, plus_one_frames['teabreak'], level=5, cap=5, extra_slots=1)
+    assert (r['n'], r['pic_extra']) == (7, False)
+    assert [n for n in notes if n[0] == 'back_layout_plus_one'] == [('back_layout_plus_one', 1, False)]
+
+
+def test_static_centres_match_screen_info_within_a_pixel(test_context, plus_one_frames) -> None:
+    """上下文没有画面档加载器时退居中公式:和画面档的格心相差不超过 1 像素(8 格档画面档是
+    464 / 1458、公式是 463 / 1457),两组坐标喂进画面信号判定相同。没建档的档位拿不到格心。"""
+    bare = types.SimpleNamespace()
+    for n in (7, 8, 9):
+        assert all(abs(a - b) <= 1 for a, b in zip(_xs(test_context, n), _xs(bare, n), strict=True)), n
+    frame = plus_one_frames['tenghuang']
+    assert (mod.cv_plus_one(frame, _xs(test_context, 8)), mod.cv_plus_one(frame, _xs(bare, 8))) == (True, True)
+    assert mod._plus_one_centres(bare, 10) is None
+
+
+def test_picture_signal_is_off_when_numbers_are_unreadable(monkeypatch, plus_one_frames) -> None:
+    """上限读不出(差值按 0 兜底)时画面信号不生效:「数字读不出就默认 6 格」那条路径的行为
+    不变。8 格的腾荒帧若让画面信号生效,会被抬到 7 格。"""
+    ctx = _layout_env(monkeypatch, cap=None, level=9, cv_n=None)
+    r = mod.resolve_back_slots(ctx, plus_one_frames['tenghuang'], level=9)
+    assert (r['pic_extra'], r['formula_raw'], r['n']) == (None, 6, 6)
