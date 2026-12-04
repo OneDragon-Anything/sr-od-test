@@ -19,6 +19,9 @@ from test.harness.cw_fixture_controller import CwFixtureController
 from test.harness.fixture_controller import fast_sleep
 
 from sr_od.application.currency_war.kernel import cw_game_state
+from sr_od.application.currency_war.kernel.cw_action_report.zero_writes import (
+    report_action_refresh_train_shop_param,
+)
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     game_state_of,
@@ -89,6 +92,13 @@ def test_direct_call_clicks_refresh_card_zero_write_and_one_receipt(
     row = receipts[0]
     assert (row['op'], row['reason'], row['screen'], row['detail']) == (
         'CwActionRefreshTrainShopParam', '', PIONEER_SHOP_SCREEN_NAME, '刷新开拓商店商品池')
+
+    # 披露行:零写上报的 reason 记这是个什么动作。
+    journal.clear()
+    outcome = report_action_refresh_train_shop_param(
+        gs, param, ChannelSig(family='logic_action', actor='test', mode='compute'))
+    assert outcome.applied and outcome.reason == 'zero_write(refresh_train_shop)'
+    assert [r for r in journal if r.get('row') == 'write'] == []
 
 
 def test_invalid_slot_asserts_without_clicking(
