@@ -1112,6 +1112,8 @@ class TestDispatchNewScreens:
          'CwScreenAdventureDialog'),
         ('货币战争-主角光环选择', '主角光环', 'flow_aura_select',
          'CwScreenAuraSelect'),
+        ('货币战争-主角光环选择-替换确认', '主角光环替换确认',
+         'flow_aura_replace_confirm', 'CwScreenAuraReplaceConfirm'),
     ]
 
     #: 锁定族「屏名 → 返回按钮」接线对(与生产对照表 ``_LOCK_RETURN_AREAS`` 逐字同源,
@@ -1150,6 +1152,9 @@ class TestDispatchNewScreens:
         from sr_od.application.currency_war.operations.cw_screen.cw_screen_adventure_dialog import (
             CwScreenAdventureDialog,
         )
+        from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_replace_confirm import (
+            CwScreenAuraReplaceConfirm,
+        )
         from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select import (
             CwScreenAuraSelect,
         )
@@ -1165,12 +1170,14 @@ class TestDispatchNewScreens:
 
         for cls in (CwScreenTeaBreak, CwScreenTeaBreakReward,
                     CwScreenAdventureDialog, CwScreenAuraSelect,
+                    CwScreenAuraReplaceConfirm,
                     CwScreenPrepLockedReturn):
             def _fake_exec(self_op, _cls=cls):
                 dispatched.append((
                     type(self_op).__name__,
                     getattr(self_op, '_screen_name', None),
-                    getattr(self_op, '_entry_area', None)))
+                    getattr(self_op, '_entry_area', None),
+                    getattr(self_op, 'decision', None)))
                 return SimpleNamespace(success=True, status='stub')
 
             monkeypatch.setattr(cls, 'execute', _fake_exec)
@@ -1201,6 +1208,10 @@ class TestDispatchNewScreens:
             f'桩 execute 成功应映射 ok,实际 {journals!r}'
         assert tags == [e[2] for e in self._EXPECT], \
             (f'frame_tag 应与接线对一致,实际 {tags!r}')
+        # 替换确认弹窗 bot 固定点「确认」(光环固定决策「左卡 + 前排 1」的延伸)
+        replace_confirm = [d for d in dispatched if d[0] == 'CwScreenAuraReplaceConfirm']
+        assert [d[3] for d in replace_confirm] == ['confirm'], (
+            f'替换确认弹窗分支应固定以 decision=confirm 派发,实际 {replace_confirm!r}')
 
     @pytest.mark.parametrize(('screen_name', 'area_name'),
                              list(_LOCK_PAIRS.items()))
@@ -1229,7 +1240,7 @@ class TestDispatchNewScreens:
             f'{screen_name} 不在分发清单里,对局循环的阶段一识别认不出它;'
             f'实际清单 {CwLoop.CW_DISPATCH_SCREENS}')
         assert dispatched == [('CwScreenPrepLockedReturn',
-                               screen_name, area_name)], \
+                               screen_name, area_name, None)], \
             (f'{screen_name} 应派发带参对锁定 op,实际 {dispatched!r}')
         assert journals == [('备战暗色锁定', 'ok')], \
             (f'锁定分支 journal 名应维持现役共用名,实际 {journals!r}')

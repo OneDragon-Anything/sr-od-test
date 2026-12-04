@@ -6,8 +6,8 @@
 (伪失败形态,test_prep_special_flow 同款教训)。本扩展补记录面:
 
 - ``recorded_mouse_moves`` = mouse_move 坐标序(机械时序断言);
-- ``recorded_drags`` = drag_to 双端序(拖拽源/终点断言,CwSelectProtagonist
-  三步链与换抓点序列的断言载体)。
+- ``recorded_drags`` = drag_to 双端序(拖拽源/终点断言,选主角光环动作 op
+  CwActionPickAura 三步链的断言载体)。
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ class CwFixtureController(FixtureController):
                     else None)
         self.recorded_drags.append((start_pt, (int(end.x), int(end.y))))
         # 剧本推进:on_action 的 phase 任意动作(含拖拽)都推进——基类只在
-        # click/input 路径上推进,CwSelectProtagonist 的拖角色/微距确认
+        # click/input 路径上推进,CwActionPickAura 的拖角色/微距确认
         # 都走 drag_to,缺它则拖后帧永远不切换(判效帧错位)。
         exit_spec = self._current_exit()
         if exit_spec is not None and exit_spec[0] == 'on_action':
