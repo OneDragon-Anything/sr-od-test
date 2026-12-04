@@ -20,7 +20,9 @@ import pytest
 from test.conftest import SrTestContext
 
 from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+from sr_od.application.currency_war.kernel.cw_obs_core import area_center
 from sr_od.application.currency_war.obs.cw_invest_strategy_obs import (
+    INVEST_STRATEGY_SCREEN,
     InvestStrategyFrameReading,
 )
 from sr_od.application.currency_war.operations.cw_screen import (
@@ -68,10 +70,17 @@ def _state(gs) -> tuple:
     return gs.invest_strategy_opts.value, gs.strategy_refresh_left.value
 
 
+def _points(test_context: SrTestContext) -> list[tuple[int, int]]:
+    """三张卡的点击点:x 取读数里的卡名横坐标,y 取画面档「区域-卡名行」中心。"""
+    row = area_center(test_context, '区域-卡名行', INVEST_STRATEGY_SCREEN)
+    assert row is not None
+    return [(x, row.y) for _name, x, _y in _CANONICAL]
+
+
 def test_observe_reads_frame_once_and_reports(test_context: SrTestContext,
                                               monkeypatch: pytest.MonkeyPatch) -> None:
     """有对局上下文:认一遍只做一次;状态容器里的卡名(名单里的写法)和逐卡刷新次数都是这一次读到的,
-    刷新用完的那张写 0。"""
+    刷新用完的那张写 0;每张卡的点击点随名单一并写进对局状态(动作 op 按槽位从这里取点)。"""
     match = _match(test_context, monkeypatch)
     reads: list[object] = []
     monkeypatch.setattr(omod, 'read_invest_strategy_frame',
@@ -83,6 +92,7 @@ def test_observe_reads_frame_once_and_reports(test_context: SrTestContext,
     assert obs.names_unread is False and obs.names_unlisted is False
     assert obs.invest_strategy.options == _CANONICAL
     assert _state(match.gs) == (['固定理财', '退化', '爆晶矿·金'], _LEFT_MAP)
+    assert match.gs.invest_strategy_opts_xy.value == _points(test_context)
 
 
 def test_unlisted_names_write_nothing(test_context: SrTestContext,
@@ -140,14 +150,14 @@ def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext
         receipt = InvestStrategyObserver().observe(test_context, object(), None)
 
     assert receipt['written'] is False and receipt['reason'] == OFFLINE_FRAME_REASON
-    assert receipt['extras'] == invest_strategy_extras_of(_reading())
+    assert receipt['extras'] == invest_strategy_extras_of(_reading(), _points(test_context))
     assert _state(match.gs) == before
 
 
 def test_observer_without_match_writes_nothing_and_gives_extras(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """没有对局上下文(agent 还没建立对局):不写状态;回执原因写明;给 agent 的结果取自这一帧的读数,
-    键集和字段说明一致。"""
+    每张卡带点击坐标,键集和字段说明一致。"""
     monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
     monkeypatch.setattr(omod, 'read_invest_strategy_frame', lambda ctx, screen: _reading())
     monkeypatch.setattr(omod, 'report_screen_invest_strategy_obs',
@@ -156,5 +166,5 @@ def test_observer_without_match_writes_nothing_and_gives_extras(
     receipt = InvestStrategyObserver().observe(test_context, object(), None)
 
     assert receipt['written'] is False and receipt['reason'] == NO_MANUAL_MATCH_REASON
-    assert receipt['extras'] == invest_strategy_extras_of(_reading())
+    assert receipt['extras'] == invest_strategy_extras_of(_reading(), _points(test_context))
     assert set(receipt['extras']) == set(InvestStrategyObserver.extras_doc)
