@@ -249,6 +249,33 @@ def test_prep_frame_block_reason_raises_on_recognition_error(
                                 np.zeros((2, 2, 3), dtype=np.uint8))
 
 
+@pytest.mark.parametrize(('overlay_state', 'expected'), [
+    (overlay_mod.STATE_ABSENT, None),
+    (overlay_mod.STATE_PRESENT, 'synthesis_overlay'),
+    (overlay_mod.STATE_AMBIGUOUS, 'synthesis_overlay'),
+], ids=['不在场', '在场', '有歧义'])
+def test_prep_frame_block_reason_uses_overlay_state_from_caller(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        overlay_state: str, expected: str | None) -> None:
+    """调用方已经读到浮层状态时,门直接拿它判,自己不再识别(同一帧识别两遍,主线程每帧多花约 100 毫秒)。
+    不是「不在场」的状态都算浮层在场;没传状态才自己识别。
+
+    期望表现:帧用浮层真在场的那一张,传「不在场」也照传的算 → None,识别函数一次都没被调。"""
+    if not test_context.has_screen(*_OVERLAY_FRAME):
+        pytest.skip(f'存档截图缺失:screens/{_OVERLAY_FRAME[0]}/{_OVERLAY_FRAME[1]}.webp')
+    image = test_context.load_screen(*_OVERLAY_FRAME)
+    reads: list[int] = []
+
+    def _counting_read(ctx, screen):  # noqa: ANN001
+        reads.append(1)
+        return overlay_mod.read_synthesis_overlay_of(ctx, screen)
+
+    monkeypatch.setattr(overlay_mod, 'read_synthesis_overlay_of', _counting_read)
+
+    assert prep_frame_block_reason(test_context, image, overlay_state=overlay_state) == expected
+    assert reads == [], f'调用方传了浮层状态,门不该自己识别,实际识别了 {len(reads)} 次'
+
+
 @pytest.mark.parametrize(('recognized_size', 'candidate_count', 'paddle_x', 'expected'), [
     (6, 1, 6, True),        # 相等:场上没有留给未知的位置
     (5, 1, 6, False),       # 已认出规模小于画面数:分不清

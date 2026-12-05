@@ -166,6 +166,7 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     monkeypatch.setattr(mod, 'is_merge_effect_window', lambda _s: False)
     monkeypatch.setattr(mod, 'read_front_aura_slot', rec.stub('aura', 3))
     monkeypatch.setattr(mod, 'read_synthesis_overlay', rec.stub('synthesis', SimpleNamespace(state=mod.STATE_ABSENT)))
+    monkeypatch.setattr(mod, 'read_unknown_slots', rec.stub('unknown', mod.UnknownSlotReading()))
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=0, y1=0, x2=10, y2=10))
     monkeypatch.setattr(mod, 'read_node_sequence', rec.stub('node', [{'idx': 0}]))
     monkeypatch.setattr(mod, 'find_giftbox_sight', lambda *_a: (3,))
@@ -197,7 +198,7 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     names = [c[0] for c in rec.calls]
     for once in ('probe', 'front_row', 'front_extra', 'resolve', 'back_row', 'game_state', 'portraits',
                  'equip_grays', 'equip_sift', 'bench_row', 'ores', 'boxes', 'after_bench',
-                 'after_deployed', 'aura', 'synthesis', 'node', 'owned', 'rail', 'moon', 'elation',
+                 'after_deployed', 'aura', 'synthesis', 'unknown', 'node', 'owned', 'rail', 'moon', 'elation',
                  'chimera_cv', 'chimera_text'):
         assert names.count(once) == 1, once
     assert names.count('occupied') == 2, '前后排占用各读一次（轻段没读）'
@@ -291,7 +292,7 @@ def _stub_prep_read(monkeypatch: pytest.MonkeyPatch, *, portraits, extra: int = 
     monkeypatch.setattr(mod, 'after_deployed_row_read', rec.stub('after_deployed'))
     monkeypatch.setattr(mod, 'is_merge_effect_window', lambda _s: False)
     monkeypatch.setattr(mod, 'read_front_aura_slot', lambda *_a: None)
-    monkeypatch.setattr(mod, '_read_synthesis_overlay', lambda *_a: (None, None))
+    monkeypatch.setattr(mod, '_read_synthesis_overlay', lambda *_a: (None, None, None))
     monkeypatch.setattr(mod, '_read_overflow_card', lambda *_a: '')
     monkeypatch.setattr(mod, 'read_node_sequence', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_owned_equips_cells', lambda *_a: None)
@@ -300,6 +301,7 @@ def _stub_prep_read(monkeypatch: pytest.MonkeyPatch, *, portraits, extra: int = 
     monkeypatch.setattr(mod, 'read_elation_banner', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_chimera_banner_cv', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_chimera_energy_text', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_unknown_slots', lambda *_a, **_k: mod.UnknownSlotReading())
     return _Stubs(rec=rec, worn_prefixes=worn_prefixes, front_hits=front_hits, layout=layout,
                   back_slots=back_slots)
 
@@ -381,7 +383,7 @@ def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.
     monkeypatch.setattr(mod, 'after_deployed_row_read', lambda *_a, **_k: None)
     monkeypatch.setattr(mod, 'is_merge_effect_window', lambda _s: False)
     monkeypatch.setattr(mod, 'read_front_aura_slot', lambda *_a: None)
-    monkeypatch.setattr(mod, '_read_synthesis_overlay', lambda *_a: (None, None))
+    monkeypatch.setattr(mod, '_read_synthesis_overlay', lambda *_a: (None, None, None))
     monkeypatch.setattr(mod, '_read_overflow_card', lambda *_a: '')
     monkeypatch.setattr(mod, 'read_node_sequence', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_owned_equips_cells', lambda *_a: None)
@@ -390,6 +392,7 @@ def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.
     monkeypatch.setattr(mod, 'read_elation_banner', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_chimera_banner_cv', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_chimera_energy_text', lambda *_a: None)
+    monkeypatch.setattr(mod, 'read_unknown_slots', lambda *_a, **_k: mod.UnknownSlotReading())
     ctx = SimpleNamespace()
 
     reading = mod.read_prep_frame(ctx, object(), session=None, find_area=lambda *_a: False,
@@ -432,6 +435,7 @@ def test_read_prep_frame_skips_occluded_reads_when_shop_open(monkeypatch: pytest
     monkeypatch.setattr(mod, 'read_elation_banner', rec.stub('elation', {'present': False}))
     monkeypatch.setattr(mod, 'read_chimera_banner_cv', rec.stub('chimera_cv', None))
     monkeypatch.setattr(mod, 'read_chimera_energy_text', rec.stub('chimera_text', None))
+    monkeypatch.setattr(mod, 'read_unknown_slots', rec.stub('unknown', mod.UnknownSlotReading()))
 
     reading = mod.read_prep_frame(
         SimpleNamespace(), object(), session=None, find_area=lambda *_a: False,
@@ -549,9 +553,10 @@ def test_synthesis_overlay_read_on_frame(test_context: SrTestContext, is_present
         pytest.skip(f'存档截图缺失：screens/{screen_dir}/{state}')
     frame = test_context.load_screen(screen_dir, state)
 
-    state_out, reading = mod._read_synthesis_overlay(test_context, frame, equip_grays, False)
+    state_out, reading, raw = mod._read_synthesis_overlay(test_context, frame, equip_grays, False)
 
     assert state_out == (mod.STATE_PRESENT if is_present else mod.STATE_ABSENT)
+    assert raw == state_out, '认得出的时候识别函数原样交回的状态和给出的状态相同'
     if not is_present:
         assert reading is None
         return
@@ -564,7 +569,7 @@ def test_synthesis_overlay_not_read_when_shop_open(monkeypatch: pytest.MonkeyPat
     calls: list = []
     monkeypatch.setattr(mod, 'read_synthesis_overlay', lambda *_a, **_k: calls.append(1))
 
-    assert mod._read_synthesis_overlay(SimpleNamespace(), object(), {'g': object()}, True) == (None, None)
+    assert mod._read_synthesis_overlay(SimpleNamespace(), object(), {'g': object()}, True) == (None, None, None)
     assert calls == []
 
 
@@ -581,7 +586,8 @@ def test_unreadable_synthesis_overlay_gives_nothing(
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: object())
     ctx = SimpleNamespace(template_loader=SimpleNamespace(get_template=lambda *_a, **_k: object()))
 
-    assert mod._read_synthesis_overlay(ctx, object(), {'g': object()}, False) == (None, None)
+    assert mod._read_synthesis_overlay(ctx, object(), {'g': object()}, False) == (
+        None, None, None if state == 'raise' else state)
     data = mod.prep_extras_of(_reading(synthesis_overlay_state=None), full_read=True)
     assert 'synthesis_overlay' not in data
 
