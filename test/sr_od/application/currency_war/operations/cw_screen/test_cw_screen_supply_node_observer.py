@@ -35,7 +35,7 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_supply_node_o
 )
 from sr_od.context.frame_source import offline_frame
 
-#: 双排装备帧上的读数(五列、剩余 1 次、备战阶段 1-5)。
+#: 读数样例(两列、第一列带第二行装备、剩余 1 次、备战阶段 1-5)。
 _READING = SupplyFrameReading(
     options=[(SupplyOption(slot=1, char='灵砂', equip='和平手枪', extra_equips=('折叠小刀',),
                            anchor_text='灵砂'), Point(256, 550)),

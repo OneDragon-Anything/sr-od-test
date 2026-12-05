@@ -29,7 +29,8 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_supply_node i
     CwScreenSupplyNode,
 )
 
-_FRAME: tuple[str, str] = ('货币战争-补给', '双排装备')
+#: 本赛季箱卡帧(五列「简易武装箱+装备」+「剩余次数:1」)。
+_FRAME: tuple[str, str] = ('货币战争-补给', 'supply_box_combo')
 
 
 def test_observe_writes_state_and_refresh_clicks_left_of_count_text(
@@ -55,7 +56,7 @@ def test_observe_writes_state_and_refresh_clicks_left_of_count_text(
         reset_running_state(test_context, op)
 
     assert result.success, f'刷新分支应 success,实际 {result.status!r}'
-    assert [o.char for o in match.gs.supply.value.options] == ['灵砂', '姬子·启行', '丹恒·饮月', '万敌', '娜塔莎']
+    assert [(o.kind, o.char) for o in match.gs.supply.value.options] == [('supply_box', '')] * 5
     assert match.gs.supply_refresh_left.value == 1
     # 点卡点随观察上报进状态容器坐标域(动作 op 按 slot 自取),五列齐。
     assert len(match.gs.supply_opts_xy.value or []) == 5
