@@ -8,8 +8,8 @@ src cw_screen_machinist_module_select.py / cw_pick_module_action.py)。
 - 矛盾帧(描边说选了 ∧ 红条说没选)→ 具名 round_fail 零点击;
 - 非本画面入口 → round_fail;
 - 动作 op:点击序列 = 候选坐标(来自状态容器 ``machinist_module_opts[slot - 1].xy``)→
-  「按钮-确认选择」;slot 越界 / 缺 xy / opts 空 → AssertionError 零点击;
-  round data 携纯画面转移声明(trigger='',next_screen = 当前节点屏推导值)。
+  「按钮-确认选择」;slot 越界 → 构造 op 时抛 ValueError;缺 xy → AssertionError;opts 空 →
+  带原因失败;都零点击;round data 携纯画面转移声明(trigger='',next_screen = 当前节点屏推导值)。
 
 演法 = harness 归档帧剧本(机心巧匠弹窗帧),``fast_sleep`` 跳过框架等待;
 controller 用记录型 stub。
@@ -181,8 +181,8 @@ def test_wrong_screen_named_fail(test_context: SrTestContext,
 
 def test_action_op_guards_zero_click(test_context: SrTestContext,
                                      monkeypatch: pytest.MonkeyPatch) -> None:
-    """动作 op 守卫:opts 空 / slot 越界 / 缺 xy → AssertionError 零点击;
-    合法 → 候选 → 确认;round data 携 WorldDecl(trigger='')。"""
+    """动作 op 拒绝:opts 空 → 带原因失败;slot 越界 → 构造时抛 ValueError;缺 xy → AssertionError;
+    都零点击;合法 → 候选 → 确认;round data 携 WorldDecl(trigger='')。"""
     controller, gs, fed, host = _attach(
         test_context, monkeypatch, '四卡-未选', CwActionPickModuleParam(slot=1))
     # opts 空(未上报)→ round_fail 带原因、零点击。
@@ -206,10 +206,10 @@ def test_action_op_guards_zero_click(test_context: SrTestContext,
         return CwActionPickModuleOp(
             test_context, CwActionPickModuleParam(slot=slot))
 
-    with fast_sleep(host), pytest.raises(AssertionError, match='越界'):
-        _op(3).run()
-    with fast_sleep(host), pytest.raises(AssertionError, match='越界'):
-        _op(0).run()
+    with pytest.raises(ValueError, match='越界'):
+        _op(3)
+    with pytest.raises(ValueError, match='越界'):
+        _op(0)
     with fast_sleep(host), pytest.raises(AssertionError, match='缺 xy'):
         _op(2).run()
     assert controller.events == [] and fed == [], '守卫应在任何点击前'

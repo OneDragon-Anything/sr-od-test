@@ -18,8 +18,8 @@
   共守四条契约(details/action-ops.md §1.2「两类失败出口」、§3.5「点卡前读名单」):
   1) 没有对局上下文 → 入口第一句返回失败,零点击零回执;
   2) 名单缺席(对局状态没就绪)→ 首轮即返回失败且文案带原因,零点击零回执零上报;
-  3) 槽位相对名单越界(参数不合法)→ 守卫断言;经引擎派发时每一遍重试都在点卡前
-     断言,重试预算走满后返回失败,点击计数恒 0、零回执零上报;
+  3) 槽位相对名单越界(参数不合法)→ 构造 op 时抛 ValueError 带原因,op 没有被执行,
+     零点击零回执零上报;
   4) 名单就绪 → 零截图零查找,恰写一条回执:``op`` = 参数类名、``reason`` = ''、
      ``screen`` = 动作发出画面名、``detail`` 带名单里的名字,``actor`` = op 类名。
 """
@@ -32,9 +32,7 @@ import pytest
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import (
     FixtureController,
-    enter_running_state,
     fast_sleep,
-    reset_running_state,
 )
 
 from sr_od.application.currency_war.kernel import cw_game_state
@@ -539,33 +537,19 @@ def test_pick_action_ops_roster_absent_fails_first_round(
 
 @pytest.mark.parametrize(('label', 'param', 'oob', '_seed', '_screen'),
                          _PICK_OP_CASES, ids=_PICK_IDS)
-def test_pick_action_ops_slot_out_of_range_zero_click_through_retries(
+def test_pick_action_ops_slot_out_of_range_rejected_at_construction(
         prep_op_env, monkeypatch: pytest.MonkeyPatch,
         label: str, param: object, oob: object,
         _seed: Callable[[GameState], str], _screen: str) -> None:
-    """槽位相对名单越界(参数不合法)= 守卫断言。经引擎派发时节点异常被转成重试:
-    重试预算内每一遍都在点卡之前断言,预算走满后返回失败,点击计数恒 0、零回执零上报。"""
+    """槽位相对名单越界(参数不合法)= 构造 op 时抛 ValueError 带原因:op 没有被执行,
+    零点击零回执零上报。"""
     ctx, ctrl, journal = prep_op_env
     _seed(_pick_match(ctx, monkeypatch))
-    rounds: list[int] = []
-
-    def _count_round_shot(self) -> None:
-        rounds.append(1)
-        self.last_screenshot = None     # 引擎每轮自己截一张图;这里不截图也不存现场图
-
-    monkeypatch.setattr(CwOperation, 'screenshot', _count_round_shot)
     op_cls = action_op_class_for(oob)
-    op = op_cls(ctx, oob)
-    enter_running_state(ctx)
-    try:
-        with fast_sleep(op):
-            result = op.execute()
-    finally:
-        reset_running_state(ctx, op)
 
-    assert not result.success, f'{label} 越界应最终失败,实际 {result.status!r}'
-    assert len(rounds) == 1 + op.node_max_retry_times, \
-        f'{label} 重试预算应走满,实际跑了 {len(rounds)} 遍'
+    with pytest.raises(ValueError, match='越界'):
+        op_cls(ctx, oob)
+
     _assert_zero_mechanical(ctrl, label)
     assert _pick_rows(journal, op_cls.__name__) == []
 

@@ -9,7 +9,8 @@ cw_pick_chimera_action.py)。
   结束本次访问、零点击;
 - 道具面板案:具名 round_fail 零点击;
 - 动作 op:点击序列 = 候选坐标(来自状态容器 ``chimera_opts[slot - 1].xy``)→「按钮-确认选择」;
-  slot 越界 / 缺 xy → AssertionError 零点击;round data 携纯画面转移声明(trigger='',next_screen = 备战)。
+  slot 越界 → 构造 op 时抛 ValueError;缺 xy → AssertionError;都零点击;
+  round data 携纯画面转移声明(trigger='',next_screen = 备战)。
 
 演法 = harness 归档帧剧本(局 51 面板帧),``fast_sleep`` 跳过框架等待;controller 用记录型 stub。
 """
@@ -176,7 +177,8 @@ def test_item_panel_named_fail_zero_click(test_context: SrTestContext,
 def test_action_op_guards_zero_click(test_context: SrTestContext,
                                      monkeypatch: pytest.MonkeyPatch,
                                      ) -> None:
-    """动作 op 守卫:slot 越界 / 缺 xy → AssertionError 零点击;合法 → 候选 → 确认。"""
+    """动作 op 拒绝:槽位越界 → 构造时抛 ValueError;选项缺坐标 → AssertionError;都零点击;
+    合法 → 候选 → 确认。"""
     controller, gs, fed, host = _attach(
         test_context, monkeypatch, '3档-未选择', CwActionPickChimeraParam(slot=1))
 
@@ -190,8 +192,8 @@ def test_action_op_guards_zero_click(test_context: SrTestContext,
             ChimeraOption(slot=2, name='乙', xy=None)],
         selected=False))
     controller.events.clear()
-    with fast_sleep(host), pytest.raises(AssertionError, match='越界'):
-        _op(3).run()
+    with pytest.raises(ValueError, match='越界'):
+        _op(3)
     with fast_sleep(host), pytest.raises(AssertionError, match='缺 xy'):
         _op(2).run()
     assert controller.events == [] and fed == [], '守卫应在任何点击前'

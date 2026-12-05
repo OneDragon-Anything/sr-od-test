@@ -6,7 +6,7 @@ details/action-ops.md §3.2(候选对象自带坐标的屏:动作 op 按 slot �
 确认步按已发出簿记)。通用契约在 ``test_action_registry`` 的选择族参数化用例里;「已选中
 帧只点确认」(要不要先点卡由动作 op 自读 ``chimera_selected`` 判)在
 ``test_cw_screen_chimera_select`` 里经画面 op 全链覆盖。本文件只锁:字典参数经
-``coerce_params`` 构造后执行、点卡与确认两个落点、模拟局。
+``coerce_params`` 构造后执行、点卡与确认两个落点、槽位号不是整数时构造 op 被拒、模拟局。
 """
 from __future__ import annotations
 
@@ -102,3 +102,16 @@ def test_sim_skips_clicks_but_still_reports_and_notes_receipt(
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1, receipts
     assert receipts[0]['op'] == 'CwActionPickChimeraParam'
+
+
+def test_non_integer_slot_rejected_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """槽位号不是整数(JSON 的小数 2.0):提交前的校验放行,构造 op 时报 ValueError 并带原因,
+    op 没有执行、零点击(出处:skills/sr-od-dev-currency-war/references/flow/action-op.md §1「校验落点契约」)。"""
+    ctrl, _gs = _attach(test_context, monkeypatch)
+    param = coerce_params(mod.CwActionPickChimeraOp, {'param': {'slot': 2.0}})['param']
+
+    with pytest.raises(ValueError, match='槽位号必须是整数'):
+        mod.CwActionPickChimeraOp(test_context, param)
+
+    assert ctrl.recorded_clicks == []

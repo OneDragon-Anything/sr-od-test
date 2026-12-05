@@ -6,8 +6,9 @@ cw_set_dance_partners_action.py)。
   SetDancePartners 终结);决策动作断言:ready ∧ slots 非空 / (not ready) ∧
   len(slots)+selected != 2 → AssertionError;
 - 动作 op:点击序列 = 逐个 slots 的 ``dream_dance_opts[s - 1].xy``(段间固定等待)→
-  「按钮-确认选择」;slots 空 = 只确认;含已选槽位 / 越界 / 缺 xy / 非升序 →
-  AssertionError 零点击;round data 携纯画面转移声明(trigger='',next_screen = 备战);
+  「按钮-确认选择」;slots 空 = 只确认;含已选槽位;越界 / 非升序 / 超过 2 个 →
+  构造 op 时抛 ValueError,缺 xy → AssertionError,都零点击;
+  round data 携纯画面转移声明(trigger='',next_screen = 备战);
 - 矛盾帧 / 候选不足帧 / 非本画面入口 → 具名 round_fail 零点击。
 
 演法 = harness 归档帧剧本(六帧 fixture),``fast_sleep`` 跳过框架等待;controller 用记录型 stub。
@@ -213,8 +214,8 @@ def test_wrong_screen_named_fail(test_context: SrTestContext,
 
 def test_action_op_guards_zero_click(test_context: SrTestContext,
                                      monkeypatch: pytest.MonkeyPatch) -> None:
-    """动作 op 守卫:越界 / 缺 xy / 非升序 → AssertionError 零点击;
-    合法 → 逐卡 → 确认;round data 携声明(next_screen = 备战)。
+    """动作 op 拒绝:槽位越界 / 非升序 / 超过 2 个 → 构造时抛 ValueError;选项缺坐标 → AssertionError;
+    都零点击;合法 → 逐卡 → 确认;round data 携声明(next_screen = 备战)。
     「已带「已选择」标记的目标不点」两形态在 ``test_cw_set_dance_partners_action`` 里。"""
     controller, gs, fed, host = _attach(
         test_context, monkeypatch, 'initial', CwActionSetDancePartnersParam(slots=(1,)))
@@ -229,10 +230,12 @@ def test_action_op_guards_zero_click(test_context: SrTestContext,
 
     with fast_sleep(host), pytest.raises(AssertionError, match='缺 xy'):
         _op((2,)).run()
-    with fast_sleep(host), pytest.raises(AssertionError, match='越界'):
-        _op((4,)).run()
-    with fast_sleep(host), pytest.raises(AssertionError, match='严格升序'):
-        _op((2, 1)).run()
+    with pytest.raises(ValueError, match='越界'):
+        _op((4,))
+    with pytest.raises(ValueError, match='严格升序'):
+        _op((2, 1))
+    with pytest.raises(ValueError, match='超过 2 个'):
+        _op((1, 2, 3))
     assert controller.events == [] and fed == [], '守卫应在任何点击前'
 
     controller.events.clear()
