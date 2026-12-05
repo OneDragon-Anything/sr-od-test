@@ -35,6 +35,8 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     Unit,
     consume_defect_sink,
     game_state_of,
+    unit_is_unknown,
+    unknown_unit,
 )
 from sr_od.application.currency_war.kernel.cw_mismatch_policy import (
     set_reconcile_andon_hook,
@@ -50,11 +52,14 @@ _SIG_OBS = ChannelSig(family='obs', actor='CwScreenPrep',
                       screen='货币战争-备战', mode='read')
 
 
-def _u(char_id: str, star: int = 1) -> BenchSlot:
-    return BenchSlot(kind='unit', unit=Unit(char_id=char_id, star=star))
+def _u(char_id: str, star: int = 1,
+       equips: list[str] | None = None) -> BenchSlot:
+    return BenchSlot(kind='unit', unit=Unit(char_id=char_id, star=star,
+                                            equips=equips or []))
 
 
 _E = BenchSlot(kind='empty')
+_UNK = BenchSlot(kind='unknown')
 
 
 def _slot(view: BenchView, slot: int) -> str:
@@ -283,3 +288,98 @@ def test_merge_effect_window_outranks_rand_baseline_adoption(
     assert len(after) == 2, after
     _, kw = after[1]
     assert kw['verdict'].startswith(cw_reconcile.STAR_ADOPT_RAND_BASELINE_PREFIX)
+
+
+def test_identity_unreadable_then_restored_via_sidecar(
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """对账的身份变化与身份旁表(``reconcile_tracking`` 逐格比;规则出处 game-state.md
+    「读不到就不写」的例外(格子的身份)):现值刃★2 带装备、读数未知 → 写未知、判词含
+    「身份读不出」和装备名、不记「对账纠漂」、旁表里有刃;下一帧读数刃★2 → 写刃、装备接回来、
+    旁表条目删掉;再一帧读数是别的角色 → 写那个角色、旧装备不接、条目删掉、判词含「旧装备未接续」。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    cur = BenchView(slots=[_u('刃', 2, ['蓄能帆'])] + [_E] * 8, capacity=9)
+    unreadable = BenchView(slots=[_UNK] + [_E] * 8, capacity=9)
+    gs.observe(gs.bench, cur, sig=_SIG_OBS)
+    consume_defect_sink()   # 开局种子 → 真值的首个 observe 落 logic_rand_outcome
+
+    _, b1, _ = cw_reconcile.reconcile_tracking(
+        session, unreadable, DeployedView(), screen=None, source='director')
+    assert b1.slots[0].kind == 'unknown'
+    verdicts = [kw['verdict'] for _, kw in conflict_log]
+    assert any(v.startswith('身份读不出:备战席1') and '刃★2' in v
+               and '蓄能帆' in v for v in verdicts), verdicts
+    assert not any('对账纠漂' in v for v in verdicts), verdicts
+    assert cw_reconcile.identity_sidecar_of(gs) == {
+        ('bench', 1): cw_reconcile._IdentitySidecar(
+            prev=Unit(char_id='刃', star=2, equips=['蓄能帆']))}
+
+    gs.observe(gs.bench, b1, sig=_SIG_OBS)
+    conflict_log.clear()
+    # 读链不读角色身上的装备:读数里的刃★2 自带装备恒空
+    _, b2, _ = cw_reconcile.reconcile_tracking(
+        session, BenchView(slots=[_u('刃', 2)] + [_E] * 8, capacity=9),
+        DeployedView(), screen=None, source='director')
+    assert b2.slots[0] == _u('刃', 2, ['蓄能帆']), '同一格认出同名角色:装备接回来'
+    assert cw_reconcile.identity_sidecar_of(gs) == {}
+    assert [kw['verdict'] for _, kw in conflict_log] == [
+        '身份恢复:备战席1 未知 → 刃★2']
+
+    gs.observe(gs.bench, b2, sig=_SIG_OBS)
+    _, b3, _ = cw_reconcile.reconcile_tracking(
+        session, unreadable, DeployedView(), screen=None, source='director')
+    gs.observe(gs.bench, b3, sig=_SIG_OBS)
+    conflict_log.clear()
+    _, b4, _ = cw_reconcile.reconcile_tracking(
+        session, BenchView(slots=[_u('姬子')] + [_E] * 8, capacity=9),
+        DeployedView(), screen=None, source='director')
+    assert b4.slots[0] == _u('姬子'), '认出的是别的角色:旧装备不接'
+    assert cw_reconcile.identity_sidecar_of(gs) == {}
+    verdicts = [kw['verdict'] for _, kw in conflict_log]
+    assert len(verdicts) == 1, verdicts
+    assert verdicts[0].startswith('身份恢复:备战席1') and '旧装备未接续' in verdicts[0]
+
+
+def test_one_frame_conservative_unknown(
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """一帧保守未知(``reconcile_tracking``;规则出处 game-state.md §6):现值 [刃, 姬子, 灵砂]、
+    读数 [未知, 空, 空] → 写 [未知, 未知, 未知],三行「身份读不出」;再给一帧同样的读数 →
+    写 [未知, 空, 空]。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.bench, BenchView(slots=[_u('刃'), _u('姬子'), _u('灵砂')]
+                                   + [_E] * 6, capacity=9), sig=_SIG_OBS)
+    consume_defect_sink()
+    read = BenchView(slots=[_UNK, _E, _E] + [_E] * 6, capacity=9)
+
+    _, b1, _ = cw_reconcile.reconcile_tracking(
+        session, read, DeployedView(), screen=None, source='director')
+    assert [s.kind for s in b1.slots[:3]] == ['unknown'] * 3
+    verdicts = [kw['verdict'] for _, kw in conflict_log]
+    assert sum(v.startswith('身份读不出') for v in verdicts) == 3, verdicts
+    assert not any('对账纠漂' in v for v in verdicts), verdicts
+
+    gs.observe(gs.bench, b1, sig=_SIG_OBS)
+    _, b2, _ = cw_reconcile.reconcile_tracking(
+        session, read, DeployedView(), screen=None, source='director')
+    assert [s.kind for s in b2.slots[:3]] == ['unknown', 'empty', 'empty']
+
+
+def test_unknown_entry_equips_continue_by_slot() -> None:
+    """装备按格子续接(``reconcile_tracking``;规则出处 game-state.md §6):现值里未知条目名下
+    有一件装备、新读那一格还是未知 → 续接后的视图里那一格带着这件装备。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.deployed, DeployedView(
+        front_slots=[Unit(char_id='', star=1, equips=['蓄能帆']),
+                     None, None, None],
+        back_slots=[None] * 6), sig=_SIG_OBS)
+    consume_defect_sink()
+
+    _, _, d1 = cw_reconcile.reconcile_tracking(
+        session, BenchView(),
+        DeployedView(front_slots=[unknown_unit(), None, None, None],
+                     back_slots=[None] * 6),
+        screen=None, source='director')
+    assert unit_is_unknown(d1.front_slots[0])
+    assert d1.front_slots[0].equips == ['蓄能帆']
