@@ -1,10 +1,10 @@
 """CwActionOpenBookcardOp 参数面迁移执行体测试(harness 剧本 + 真建档派生)。
 
 锁的设计约定(开书册卡参数面迁移形态;被测单一源 = cw_open_bookcard_action):
-- slot 必填守卫(审计 bug 修复锁):slot=None → AssertionError(文案含
+- slot 必填(审计 bug 修复锁):slot=None → 构造 op 时抛 ValueError(文案含
   「必填」与废除申报)且零点击——迁移前该形态走 op 内 gs 现算分支
   (机械路径消费 game state + 双出口 AssertionError),迁移后响亮拒绝;
-- 越界守卫:slot=0 / 负值 / 越界(≥10)→ AssertionError 零点击(负下标
+- 槽位越界:slot=0 / 负值 / 越界(≥10)→ 构造 op 时抛 ValueError 零点击(负下标
   回环防锁,下界显式闭合);
 - 机械面全自持:点击 = 备战栏-N 建档直查同名 area 中心(裸中心同源锁测,
   期望值从同源 yml 现算非手抄);mouse_move 先于 click(防吞点击口径
@@ -113,14 +113,13 @@ def _attach_match(bookcard_ctx, monkeypatch) -> None:
 
 
 def test_none_slot_guard_rejects(bookcard_ctx, monkeypatch) -> None:
-    """slot 必填守卫(审计 bug 修复锁):slot=None → AssertionError(文案
+    """slot 必填(审计 bug 修复锁):slot=None → 构造 op 时抛 ValueError(文案
     含「必填」与废除申报)且零点击——迁移前该形态走 op 内 gs 现算分支,
     迁移后响亮拒绝(报错点前移至参数面)。"""
     _attach_match(bookcard_ctx, monkeypatch)
-    op, controller = _make_op(bookcard_ctx,
-                              CwActionOpenBookcardParam(slot=None))
-    with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
-        op.run()
+    controller = bookcard_ctx.controller
+    with pytest.raises(ValueError) as exc_info:
+        CwActionOpenBookcardOp(bookcard_ctx, CwActionOpenBookcardParam(slot=None))
     assert '必填' in str(exc_info.value)
     assert '废除' in str(exc_info.value)
     assert controller.recorded_events == []
@@ -128,9 +127,10 @@ def test_none_slot_guard_rejects(bookcard_ctx, monkeypatch) -> None:
 
 
 def test_guard_assertions(bookcard_ctx, monkeypatch) -> None:
-    """越界守卫:slot=0 / 负值 / 越界(≥10)→ AssertionError 且零点击
+    """槽位越界:slot=0 / 负值 / 越界(≥10)→ 构造 op 时抛 ValueError 且零点击
     (负下标回环防锁测——下界 1 显式闭合;备战栏建档 9 槽,10/99 越上界)。"""
     _attach_match(bookcard_ctx, monkeypatch)
+    controller = bookcard_ctx.controller
     cases = [
         CwActionOpenBookcardParam(slot=0),
         CwActionOpenBookcardParam(slot=-1),
@@ -139,9 +139,8 @@ def test_guard_assertions(bookcard_ctx, monkeypatch) -> None:
         CwActionOpenBookcardParam(slot=99),
     ]
     for param in cases:
-        op, controller = _make_op(bookcard_ctx, param)
-        with pytest.raises(AssertionError), fast_sleep(op):
-            op.run()
+        with pytest.raises(ValueError, match='越界'):
+            CwActionOpenBookcardOp(bookcard_ctx, param)
         assert controller.recorded_events == []
         assert controller.recorded_clicks == []
 

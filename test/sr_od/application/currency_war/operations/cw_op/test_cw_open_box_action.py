@@ -1,11 +1,11 @@
 """CwActionOpenBoxOp 参数面迁移执行体测试(harness 剧本 + 真建档派生)。
 
 锁的设计约定(开简易武装箱参数面迁移形态;被测单一源 = cw_open_box_action):
-- slot 必填守卫(审计 bug 修复锁,开件族第三例收官):slot=None →
-  AssertionError(文案含「必填」与 kind='supply_box' 双口径指引关键词)
+- slot 必填(审计 bug 修复锁,开件族第三例收官):slot=None →
+  构造 op 时抛 ValueError(文案含「必填」与 kind='supply_box' 双口径指引关键词)
   且零点击——迁移前该形态走 op 内 gs 现算分支(机械路径消费 game state
   + 双出口 AssertionError),迁移后响亮拒绝;
-- 越界守卫:slot=0 / 负值 / 越界(≥10)→ AssertionError 零点击(负下标
+- 槽位越界:slot=0 / 负值 / 越界(≥10)→ 构造 op 时抛 ValueError 零点击(负下标
   回环防锁,下界显式闭合);
 - 机械面全自持:点击 = 武装箱开启位-N 建档直查同名 area 中心(裸中心
   同源锁测,期望值从同源 yml 现算非手抄——派生域与 tome/bookcard 不同:
@@ -119,15 +119,14 @@ def _attach_match(open_box_ctx, monkeypatch) -> None:
 
 
 def test_none_slot_guard_rejects(open_box_ctx, monkeypatch) -> None:
-    """slot 必填守卫(审计 bug 修复锁,第三例收官):slot=None →
-    AssertionError(文案含「必填」与 kind='supply_box' 双口径指引关键词)
+    """slot 必填(审计 bug 修复锁,第三例收官):slot=None →
+    构造 op 时抛 ValueError(文案含「必填」与 kind='supply_box' 双口径指引关键词)
     且零点击——迁移前该形态走 op 内 gs 现算分支,迁移后响亮拒绝(报错点
     前移至参数面)。"""
     _attach_match(open_box_ctx, monkeypatch)
-    op, controller = _make_op(open_box_ctx,
-                              CwActionOpenBoxParam(slot=None))
-    with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
-        op.run()
+    controller = open_box_ctx.controller
+    with pytest.raises(ValueError) as exc_info:
+        CwActionOpenBoxOp(open_box_ctx, CwActionOpenBoxParam(slot=None))
     assert '必填' in str(exc_info.value)
     assert 'supply_box' in str(exc_info.value)      # 口径①指引关键词
     assert 'armory_boxes' in str(exc_info.value)    # 口径②指引关键词
@@ -136,9 +135,10 @@ def test_none_slot_guard_rejects(open_box_ctx, monkeypatch) -> None:
 
 
 def test_guard_assertions(open_box_ctx, monkeypatch) -> None:
-    """越界守卫:slot=0 / 负值 / 越界(≥10)→ AssertionError 且零点击
+    """槽位越界:slot=0 / 负值 / 越界(≥10)→ 构造 op 时抛 ValueError 且零点击
     (负下标回环防锁测——下界 1 显式闭合;备战栏建档 9 槽,10/99 越上界)。"""
     _attach_match(open_box_ctx, monkeypatch)
+    controller = open_box_ctx.controller
     cases = [
         CwActionOpenBoxParam(slot=0),
         CwActionOpenBoxParam(slot=-1),
@@ -147,9 +147,8 @@ def test_guard_assertions(open_box_ctx, monkeypatch) -> None:
         CwActionOpenBoxParam(slot=99),
     ]
     for param in cases:
-        op, controller = _make_op(open_box_ctx, param)
-        with pytest.raises(AssertionError), fast_sleep(op):
-            op.run()
+        with pytest.raises(ValueError, match='越界'):
+            CwActionOpenBoxOp(open_box_ctx, param)
         assert controller.recorded_events == []
         assert controller.recorded_clicks == []
 

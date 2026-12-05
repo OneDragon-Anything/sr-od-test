@@ -9,7 +9,7 @@ screens/货币战争-备战.md「合成确认浮层」节):
   「动作后仍在备战画面」的后果声明;
 - 回执归属:无论经执行器分派还是直接调用,动作 op 都自己写恰一条回执
   (op = 参数类名, detail = round status, screen = 货币战争-备战);
-- 坐标越界 = 守卫断言,零点击;没有对局上下文 = 入口失败零点击;终结动作;
+- 坐标越界 = 构造 op 时抛 ValueError,零点击;没有对局上下文 = 入口失败零点击;终结动作;
   sim 装配下机械分支静默跳过、自上报与回执照写。
 """
 
@@ -153,12 +153,11 @@ def test_receipt_written_exactly_once_per_dispatch(confirm_ctx, monkeypatch, env
 
 @pytest.mark.parametrize('point', [(-1, 325), (1821, -1), (1920, 325), (1821, 1080)])
 def test_out_of_screen_point_rejects_before_clicking(confirm_ctx, monkeypatch, point) -> None:
-    """坐标越界(负值或超出 1080p 画面)= 守卫断言,零点击。"""
+    """坐标越界(负值或超出 1080p 画面)= 构造 op 时抛 ValueError,零点击。"""
     _attach_match(confirm_ctx, monkeypatch)
-    op = mod.CwActionSynthesisConfirmOp(confirm_ctx,
-                                        CwActionSynthesisConfirmParam(*point))
-    with pytest.raises(AssertionError, match='坐标越界'), fast_sleep(op):
-        op.run()
+    with pytest.raises(ValueError, match='坐标越界'):
+        mod.CwActionSynthesisConfirmOp(confirm_ctx,
+                                       CwActionSynthesisConfirmParam(*point))
     assert confirm_ctx.controller.events == []
 
 
