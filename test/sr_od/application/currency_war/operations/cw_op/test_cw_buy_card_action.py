@@ -3,8 +3,8 @@
 锁的设计约定:
 - 参数只带槽位:被买的牌 = 对局状态商店牌面里第 slot 槽的那张,点击点 = 执行环境点表里
   第 slot 槽的点;牌对象自带的 slot 属性(0 或过期)不影响定位;
-- 点牌之前的检查:空槽 / 越界 → 守卫断言,零点击、不写回执、不上报;提案的 expect 与
-  槽里现在的牌不一致 → 守卫断言(分派前拦下);
+- 点牌之前的检查:空槽 / 越界 → 构造 op 时抛 ValueError,零点击、不写回执、不上报;提案的 expect 与
+  槽里现在的牌不一致 → 守卫断言(分派前拦下);牌面没读进对局状态时,直接调用带原因失败、bot 路径照旧断言;
 - 上报清槽:先清被点的那一槽(店里同名牌〔试用版与普通版〕点第 N 槽清第 N 槽);
 - 回执自己写:执行完恰一条,店内形态(op = 参数类名、reason = ''、无 detail、
   screen = 开商店),载荷带被买的整张牌——上报已经清掉那一槽,回执里仍有完整的牌、
@@ -125,22 +125,43 @@ def test_buys_by_slot_and_writes_one_receipt_with_full_card(
             if r.get('field') == 'receipts'] == ['CwActionBuyCardOp']
 
 
-def test_empty_or_out_of_range_slot_asserts_before_clicking(
+def test_empty_or_out_of_range_slot_rejected_at_construction(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """空槽(3)、越界(0、6):守卫断言,零点击、不写回执、不上报。"""
+    """空槽(3)、越界(0、6):构造 op 时抛 ValueError,零点击、不写回执、不上报。"""
     for slot in (3, 0, 6):
         ctrl, gs, match, journal = _make(
             test_context, monkeypatch,
             shop_cards=[ShopSlot(kind='content',
                                  card=ShopCard(name='桂乃芬', cost=1))]
             + [ShopSlot(kind='empty')] * 4)
-        op = _op(test_context, match, gs, CwActionBuyCardParam(slot=slot))
         journal.clear()
-        with fast_sleep(op), pytest.raises(AssertionError):
-            op.run()
+        with pytest.raises(ValueError, match='没有可买的牌'):
+            _op(test_context, match, gs, CwActionBuyCardParam(slot=slot))
         assert ctrl.recorded_clicks == []
         assert list(gs.receipts.value or []) == []
         assert [r for r in journal if r.get('row') == 'write'] == []
+
+
+def test_shop_cards_not_loaded_fails_with_reason_only_on_direct_call(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """牌面没读进对局状态就调买牌 op:直接调用(不传执行环境)时构造不报错、run 回带原因的失败,
+    零点击零回执;带执行环境(bot 的商店循环那一路)时 run 照旧抛 AssertionError
+    (出处:skills/sr-od-dev-currency-war/references/flow/action-op.md §1「校验落点契约」)。"""
+    ctrl, gs, match, journal = _make(test_context, monkeypatch)
+    op = mod.CwActionBuyCardOp(test_context, CwActionBuyCardParam(slot=1))
+    journal.clear()
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success and '商店牌面没读到' in (result.status or '')
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+    assert [r for r in journal if r.get('row') == 'write'] == []
+
+    bot_op = _op(test_context, match, gs, CwActionBuyCardParam(slot=1))
+    with fast_sleep(bot_op), pytest.raises(AssertionError, match='没有可买的牌'):
+        bot_op.run()
 
 
 def test_expect_mismatch_is_blocked_before_dispatch(

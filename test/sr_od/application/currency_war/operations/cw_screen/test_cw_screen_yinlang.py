@@ -10,8 +10,8 @@ AssertionError(禁钳位)——三守卫均在取点与派发前、零点击。
 
 演法 = 直调决策动作 node 方法:观察 node 产物 ``op._obs`` 由测试装配
 (节点方法不替换——替换 @operation_node 方法会丢节点元数据);派发接缝 =
-``cw_action_registry.action_op_for`` 模块级名字(act 内函数级 import,
-monkeypatch 承接并计数)。
+``cw_action_registry.action_op_for`` 模块级名字(act 经共用助手
+``CwOperation.run_action_op`` 派发,助手内函数级 import,monkeypatch 承接并计数)。
 """
 
 from __future__ import annotations

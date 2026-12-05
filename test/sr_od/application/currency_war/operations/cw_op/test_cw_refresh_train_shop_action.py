@@ -4,7 +4,7 @@
 - 零读屏:点击点 = 画面档「商品卡-N」中心(N = 刷新卡所在的槽);截图与找钮打成抛异常桩
   以后 ``run()`` 照常跑完;
 - 点卡前的检查:商品池没写进对局状态 → 首轮返回失败、文案带原因(先读屏);槽位越界、
-  该槽不是「全部刷新」卡 → 守卫断言。两种都零点击、不写回执;
+  该槽不是「全部刷新」卡 → 构造 op 时抛 ValueError。两种都零点击、不写回执;
 - 点击后上报零字段写(流水里除回执以外没有写入行)、写恰一条回执(画面名 = 开拓商店);
 - 没有对局上下文在入口失败、零点击。
 """
@@ -103,13 +103,13 @@ def test_direct_call_clicks_refresh_card_zero_write_and_one_receipt(
 
 def test_invalid_slot_asserts_without_clicking(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """槽位越界(0、5)、该槽不是刷新卡(商品槽 1、认不出槽 4):守卫断言,零点击零回执。"""
-    for slot in (0, 5, 1, 4):
+    """槽位越界(0、5)、该槽不是刷新卡(商品槽 1、认不出槽 4):构造 op 时抛 ValueError,零点击零回执。"""
+    for slot, word in ((0, '商品槽越界'), (5, '商品槽越界'),
+                       (1, '不是「全部刷新」卡'), (4, '不是「全部刷新」卡')):
         ctrl, gs, _journal = _make(test_context, monkeypatch)
-        op = CwActionRefreshTrainShop(
-            test_context, CwActionRefreshTrainShopParam(slot=slot))
-        with fast_sleep(op), pytest.raises(AssertionError):
-            op.run()
+        with pytest.raises(ValueError, match=word):
+            CwActionRefreshTrainShop(
+                test_context, CwActionRefreshTrainShopParam(slot=slot))
         assert ctrl.recorded_clicks == []
         assert list(gs.receipts.value or []) == []
 
