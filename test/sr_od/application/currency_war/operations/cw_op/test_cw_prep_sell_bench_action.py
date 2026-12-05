@@ -1,9 +1,9 @@
 """CwActionSellBenchOp 参数面迁移执行体测试(harness 剧本 + 真建档派生)。
 
 锁的设计约定(卖备战席参数面迁移形态;被测单一源 = cw_prep_sell_bench_action):
-- 守卫断言双域统一:slot 0/负值/越界(>9) → AssertionError 响亮暴露零拖拽
-  (商店域不再 getattr 容缺跳守卫——迁移前该形态静默拖拽);非法画面档
-  空点表 = 建档漂移哨同断言(文案带画面档定位);
+- 参数不合法双域统一:slot 0/负值/越界(>9) → 构造 op 时抛 ValueError 带原因,
+  零拖拽(商店域不再 getattr 容缺跳守卫——迁移前该形态静默拖拽);非法画面档
+  空点表 = 建档漂移哨,节点里的画面档缺区域断言暴露(文案带画面档定位);
 - 双域形态:拖点 = row_area_centers 裸中心(角色拖动族权威派生式,期望值
   从同源 yml 现算非手抄)+ 区域-出售区单一源落点;备战域(env=None)解析
   备战画面档,商店域(env 带 ShopActionExecutor)解析商店开画面档(两档
@@ -140,9 +140,10 @@ def _attach_match(sell_ctx, monkeypatch) -> None:
 
 
 def test_guard_assertions(sell_ctx, monkeypatch) -> None:
-    """守卫断言:slot 0 / 负值 / 越界(>9)→ AssertionError 且零拖拽
+    """参数不合法:slot 0 / 负值 / 越界(>9)→ 构造 op 时抛 ValueError 且零拖拽
     (零值与负下标回环防锁测——下界显式闭合)。"""
     _attach_match(sell_ctx, monkeypatch)
+    controller = sell_ctx.controller
     cases = [
         CwActionSellBenchParam(slot=-1),
         CwActionSellBenchParam(slot=0),
@@ -150,16 +151,15 @@ def test_guard_assertions(sell_ctx, monkeypatch) -> None:
         CwActionSellBenchParam(slot=99),
     ]
     for param in cases:
-        op, controller = _make_op(sell_ctx, param)
-        with pytest.raises(AssertionError), fast_sleep(op):
-            op.run()
+        with pytest.raises(ValueError, match='越界'):
+            CwActionSellBenchOp(sell_ctx, param)
         assert controller.recorded_drags == []
         assert controller.recorded_mouse_moves == []
 
 
 def test_guard_empty_pts_archive_drift_sentinel(sell_ctx, monkeypatch) -> None:
     """空点表 = 建档漂移哨:画面档在但 备战栏-N area 缺失(row_area_centers
-    返回空列)→ 同一断言响亮暴露,文案带画面档定位。"""
+    返回空列)→ 节点里的画面档缺区域断言响亮暴露,文案带画面档定位。"""
     _attach_match(sell_ctx, monkeypatch)
     fake_si = types.SimpleNamespace(area_list=[])
     monkeypatch.setattr(sell_ctx.screen_loader, 'get_screen',
@@ -168,20 +168,20 @@ def test_guard_empty_pts_archive_drift_sentinel(sell_ctx, monkeypatch) -> None:
     op, controller = _make_op(sell_ctx, param)
     with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
         op.run()
-    assert '画面档=货币战争-备战' in str(exc_info.value)
+    assert '画面档缺 area:备战栏-*(货币战争-备战)' in str(exc_info.value)
     assert controller.recorded_drags == []
 
 
 def test_shop_domain_guard_unified(sell_ctx, monkeypatch) -> None:
-    """守卫双域统一锁测:商店域 env 下 slot 越界 → AssertionError
+    """参数不合法双域统一锁测:商店域 env 下 slot 越界 → 构造 op 时抛 ValueError
     (getattr 容缺退役锁测——迁移前该形态静默拖拽,迁移后必须炸),文案
     带商店画面档定位(域分派生效证据)。"""
     _attach_match(sell_ctx, monkeypatch)
     param = CwActionSellBenchParam(slot=10)
     env = _shop_env(sell_ctx, types.SimpleNamespace())
-    op, controller = _make_op(sell_ctx, param, env=env)
-    with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
-        op.run()
+    controller = sell_ctx.controller
+    with pytest.raises(ValueError) as exc_info:
+        CwActionSellBenchOp(sell_ctx, param, env=env)
     assert controller.recorded_drags == []
     assert '画面档=货币战争-备战-开商店' in str(exc_info.value)
 

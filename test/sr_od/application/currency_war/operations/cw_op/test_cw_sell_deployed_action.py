@@ -1,8 +1,8 @@
 """CwActionSellDeployedOp 参数面迁移执行体测试(harness 剧本 + 真建档派生)。
 
 锁的设计约定(卖上阵参数面迁移形态;被测单一源 = cw_sell_deployed_action):
-- 守卫断言(row 非法 / slot 0·负值·越界 / 后排槽 back_slot_count 域外)
-  = AssertionError 响亮暴露零拖拽(禁兜底坐标);前排槽 back_slot_count
+- 参数不合法(row 非法 / slot 0·负值·越界 / 后排槽 back_slot_count 域外)
+  = 构造 op 时抛 ValueError 带原因,零拖拽(禁兜底坐标);前排槽 back_slot_count
   域外不拦(域不涉则忽略,MoveUnit 同式锁测);
 - 拖点静态解析:实机形态拖拽双端 = row_area_centers 裸中心(角色拖动族
   权威派生式,期望值从同源 yml 现算非手抄)+ 区域-出售区单一源落点;
@@ -118,24 +118,24 @@ def _attach_match(sell_ctx, monkeypatch) -> None:
 
 
 def test_guard_assertions(sell_ctx, monkeypatch) -> None:
-    """守卫断言:row 非法 / slot 0·负值·越界(前排 >4 或后排 >back_slot_count)/
-    后排槽 back_slot_count 域外 → AssertionError 且零拖拽。"""
+    """参数不合法:row 非法 / slot 0·负值·越界(前排 >4 或后排 >back_slot_count)/
+    后排槽 back_slot_count 域外 → 构造 op 时抛 ValueError 带原因,零拖拽。"""
     _attach_match(sell_ctx, monkeypatch)
+    controller = sell_ctx.controller
     cases = [
-        CwActionSellDeployedParam(row='mid', slot=1),
-        CwActionSellDeployedParam(row='front', slot=0),
-        CwActionSellDeployedParam(row='front', slot=-1),
-        CwActionSellDeployedParam(row='front', slot=5),
-        CwActionSellDeployedParam(row='back', slot=0, back_slot_count=6),
-        CwActionSellDeployedParam(row='back', slot=7, back_slot_count=6),   # 6 格档上界外
-        CwActionSellDeployedParam(row='back', slot=1, back_slot_count=5),
-        CwActionSellDeployedParam(row='back', slot=8, back_slot_count=7),
-        CwActionSellDeployedParam(row='back', slot=99, back_slot_count=9),
+        (CwActionSellDeployedParam(row='mid', slot=1), '非法'),
+        (CwActionSellDeployedParam(row='front', slot=0), '越界'),
+        (CwActionSellDeployedParam(row='front', slot=-1), '越界'),
+        (CwActionSellDeployedParam(row='front', slot=5), '越界'),
+        (CwActionSellDeployedParam(row='back', slot=0, back_slot_count=6), '越界'),
+        (CwActionSellDeployedParam(row='back', slot=7, back_slot_count=6), '越界'),   # 6 格档上界外
+        (CwActionSellDeployedParam(row='back', slot=1, back_slot_count=5), '域外'),
+        (CwActionSellDeployedParam(row='back', slot=8, back_slot_count=7), '越界'),
+        (CwActionSellDeployedParam(row='back', slot=99, back_slot_count=9), '越界'),
     ]
-    for param in cases:
-        op, controller = _make_op(sell_ctx, param)
-        with pytest.raises(AssertionError), fast_sleep(op):
-            op.run()
+    for param, word in cases:
+        with pytest.raises(ValueError, match=word):
+            CwActionSellDeployedOp(sell_ctx, param)
         assert controller.recorded_drags == []
 
 

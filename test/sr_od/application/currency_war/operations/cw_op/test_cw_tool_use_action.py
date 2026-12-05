@@ -1,8 +1,8 @@
 """CwActionToolUseOp 坐标参数化执行体测试(harness 剧本 + 真建档派生)。
 
 锁的设计约定(工具原子参数面迁移形态;被测单一源 = cw_tool_use_action):
-- 守卫断言清单(target_kind 非法 / equip 缺目标坐标 / 源目标同格 / row
-  非法 / back_slot_count 域外 / slot 越界)= AssertionError 响亮暴露
+- 参数不合法清单(target_kind 非法 / equip 缺目标坐标 / 源目标同格 / row
+  非法 / back_slot_count 域外 / slot 越界)= 构造 op 时抛 ValueError 带原因,
   零拖拽(禁兜底坐标);
 - 拖点静态解析:equip 模式拖拽双端 = 显式坐标(tool_cx/tool_cy →
   tgt_cx/tgt_cy);char 模式终点 = screen_info 真档案 rect 中心 x +
@@ -117,25 +117,25 @@ def _attach_match(tool_ctx, monkeypatch) -> None:
 
 
 def test_guard_assertions(tool_ctx, monkeypatch) -> None:
-    """守卫断言清单:target_kind 非法 / equip 缺目标坐标 / 源目标同格 /
-    row 非法 / slot 越界 / back_slot_count 域外 → AssertionError 零拖拽。"""
+    """参数不合法清单:target_kind 非法 / equip 缺目标坐标 / 源目标同格 /
+    row 非法 / slot 越界 / back_slot_count 域外 → 构造 op 时抛 ValueError 带原因,零拖拽。"""
     _attach_match(tool_ctx, monkeypatch)
+    controller = tool_ctx.controller
     cases = [
-        CwActionFurnaceUseParam(target_kind='both', tool_cx=1, tool_cy=2,
-                                tgt_cx=3, tgt_cy=4),
-        CwActionFurnaceUseParam(target_kind='equip', tool_cx=1, tool_cy=2,
-                                tgt_cx=0, tgt_cy=0),
-        CwActionFurnaceUseParam(target_kind='equip', tool_cx=5, tool_cy=6,
-                                tgt_cx=5, tgt_cy=6),
-        CwActionWrenchUseParam(tool_cx=1, tool_cy=2, row='middle', slot=1),
-        CwActionWrenchUseParam(tool_cx=1, tool_cy=2, row='front', slot=9),
-        CwActionWrenchUseParam(tool_cx=1, tool_cy=2, row='back', slot=1,
-                               back_slot_count=5),
+        (CwActionFurnaceUseParam(target_kind='both', tool_cx=1, tool_cy=2,
+                                 tgt_cx=3, tgt_cy=4), '非法'),
+        (CwActionFurnaceUseParam(target_kind='equip', tool_cx=1, tool_cy=2,
+                                 tgt_cx=0, tgt_cy=0), '缺目标件坐标'),
+        (CwActionFurnaceUseParam(target_kind='equip', tool_cx=5, tool_cy=6,
+                                 tgt_cx=5, tgt_cy=6), '同格'),
+        (CwActionWrenchUseParam(tool_cx=1, tool_cy=2, row='middle', slot=1), '非法'),
+        (CwActionWrenchUseParam(tool_cx=1, tool_cy=2, row='front', slot=9), '越界'),
+        (CwActionWrenchUseParam(tool_cx=1, tool_cy=2, row='back', slot=1,
+                                back_slot_count=5), '域外'),
     ]
-    for param in cases:
-        op, controller = _make_op(tool_ctx, param)
-        with pytest.raises(AssertionError), fast_sleep(op):
-            op.run()
+    for param, word in cases:
+        with pytest.raises(ValueError, match=word):
+            CwActionToolUseOp(tool_ctx, param)
         assert controller.recorded_drags == []
 
 

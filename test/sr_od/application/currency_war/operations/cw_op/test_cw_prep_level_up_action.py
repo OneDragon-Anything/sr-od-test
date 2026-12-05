@@ -51,14 +51,20 @@ def _seed(gs, *, gold: int = 50) -> None:
     gs.observe(gs.xp, (0, 8), sig=_OBS)
 
 
-def _make(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
-          param: CwActionLevelUpParam) -> tuple[CwFixtureController, object,
-                                                CwActionLevelUpOp]:
+def _attach(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch
+            ) -> tuple[CwFixtureController, object]:
+    """挂假控制器与假局(控制器记录点击;假局给上报用)。"""
     ctrl = CwFixtureController(test_context)
     monkeypatch.setattr(test_context, 'controller', ctrl)
     match = types.SimpleNamespace(session=types.SimpleNamespace())
     monkeypatch.setattr(test_context, 'cw_match', match)
-    gs = game_state_of(match.session)
+    return ctrl, game_state_of(match.session)
+
+
+def _make(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+          param: CwActionLevelUpParam) -> tuple[CwFixtureController, object,
+                                                CwActionLevelUpOp]:
+    ctrl, gs = _attach(test_context, monkeypatch)
     return ctrl, gs, CwActionLevelUpOp(test_context, param)
 
 
@@ -130,13 +136,12 @@ def test_cost_passed_is_used_as_is(
 
 def test_invalid_clicks_or_cost_raise_before_clicking(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """击数小于 1、单价为负:参数不合法,报错且零点击、零上报。"""
-    for bad in ({'clicks': 0}, {'cost': -1}):
-        ctrl, gs, op = _make(test_context, monkeypatch,
-                             CwActionLevelUpParam.from_dict(bad))
+    """击数小于 1、单价为负:参数不合法,构造 op 时抛 ValueError 带原因,零点击、零上报。"""
+    for bad, word in (({'clicks': 0}, 'clicks'), ({'cost': -1}, 'cost')):
+        ctrl, gs = _attach(test_context, monkeypatch)
         _seed(gs)
-        with fast_sleep(op), pytest.raises(AssertionError):
-            op.run()
+        with pytest.raises(ValueError, match=word):
+            CwActionLevelUpOp(test_context, CwActionLevelUpParam.from_dict(bad))
         assert ctrl.recorded_clicks == []
         assert gs.gold.value == 50
         assert list(gs.receipts.value or []) == []

@@ -1,8 +1,8 @@
 """CwActionWearEquipOp 坐标参数化执行体测试(harness 剧本 + 真建档派生)。
 
 锁的设计约定(穿装参数面迁移形态;被测单一源 = cw_wear_equip_action):
-- 守卫断言三形(row 非法 / back_slot_count 域外 / slot 越界)= AssertionError
-  响亮暴露零拖拽(禁兜底坐标);
+- 参数不合法三形(row 非法 / back_slot_count 域外 / slot 越界)= 构造 op 时
+  抛 ValueError 带原因,零拖拽(禁兜底坐标);
 - 拖点静态解析:实机形态 drag 起点 = 显式 src_cx/src_cy,终点 =
   screen_info 真档案 rect 中心 x + y1+21(D-36 校准权威派生式,期望值
   从同源 yml 现算非手抄);后排 slot > 6 新行为 = 按档位 area 表解析
@@ -114,18 +114,19 @@ def _attach_match(wear_ctx, monkeypatch) -> None:
 
 
 def test_guard_assertions(wear_ctx, monkeypatch) -> None:
-    """守卫断言三形:row 非法 / back_slot_count 域外 / slot 越界。"""
+    """参数不合法三形:row 非法 / back_slot_count 域外 / slot 越界 → 构造 op 时抛
+    ValueError 带原因,零拖拽。"""
     _attach_match(wear_ctx, monkeypatch)
+    controller = wear_ctx.controller
     cases = [
-        CwActionWearEquipParam(src_cx=1, src_cy=2, row='middle', slot=1),
-        CwActionWearEquipParam(src_cx=1, src_cy=2, row='back', slot=1,
-                               back_slot_count=5),
-        CwActionWearEquipParam(src_cx=1, src_cy=2, row='front', slot=9),
+        (CwActionWearEquipParam(src_cx=1, src_cy=2, row='middle', slot=1), '非法'),
+        (CwActionWearEquipParam(src_cx=1, src_cy=2, row='back', slot=1,
+                                back_slot_count=5), '域外'),
+        (CwActionWearEquipParam(src_cx=1, src_cy=2, row='front', slot=9), '越界'),
     ]
-    for param in cases:
-        op, controller = _make_op(wear_ctx, param)
-        with pytest.raises(AssertionError), fast_sleep(op):
-            op.run()
+    for param, word in cases:
+        with pytest.raises(ValueError, match=word):
+            CwActionWearEquipOp(wear_ctx, param)
         assert controller.recorded_drags == []
 
 
