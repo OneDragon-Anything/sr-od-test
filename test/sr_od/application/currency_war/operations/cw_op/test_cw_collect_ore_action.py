@@ -72,13 +72,34 @@ def test_direct_call_from_dict_clicks_points_and_reports(
 
 def test_point_outside_reward_region_raises_and_clicks_nothing(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """有一个点不在画面档「区域-奖励」矩形内:报错、一个都不点、零回执。"""
+    """有一个点不在画面档「区域-奖励」矩形内:构造 op 时报 ValueError、一个都不点、零回执。"""
     param = CwActionCollectOreParam.from_dict(
         {'points': [[1300, 400], [100, 100]]})
-    ctrl, gs, op = _make(test_context, monkeypatch, param)
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    match = types.SimpleNamespace(session=types.SimpleNamespace())
+    monkeypatch.setattr(test_context, 'cw_match', match)
+    gs = game_state_of(match.session)
 
-    with fast_sleep(op), pytest.raises(AssertionError):
-        op.run()
+    with pytest.raises(ValueError, match='不在'):
+        CwActionCollectOreOp(test_context, param)
+
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+
+
+def test_empty_or_oversized_payload_rejected_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """载荷为空、或超过硬上限 12 个点:构造 op 时报 ValueError 并带原因,没有点击、没有回执
+    (出处:skills/sr-od-dev-currency-war/references/flow/action-op.md §1「校验落点契约」)。"""
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    monkeypatch.setattr(test_context, 'cw_match',
+                        types.SimpleNamespace(session=types.SimpleNamespace()))
+    gs = game_state_of(test_context.cw_match.session)
+    for points, word in (((), '载荷为空'), (((1300, 400),) * 13, '超硬上限')):
+        with pytest.raises(ValueError, match=word):
+            CwActionCollectOreOp(test_context, CwActionCollectOreParam(points=points))
 
     assert ctrl.recorded_clicks == []
     assert list(gs.receipts.value or []) == []
@@ -88,6 +109,9 @@ def test_sim_synthetic_points_skip_region_check(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """模拟局的晶矿坐标是状态副本合成的身份键(不在画面坐标系里):不查奖励区、
     零机械点击,上报照走。"""
+    # 开关要在构造 op 之前拨好,构造期检查在这一刻读它(真实模拟局里后端先装、后构造 op)。
+    monkeypatch.setattr('sr_od.application.currency_war.sim.cw_sim_ports.'
+                        'mechanical_io_allowed', lambda: False)
     param = CwActionCollectOreParam(points=((10, 10), (20, 10)))
     ctrl, gs, op = _make(test_context, monkeypatch, param)
     gs.observe(gs.spheres, OreSight(count=2, colors=('gold',),
@@ -95,8 +119,6 @@ def test_sim_synthetic_points_skip_region_check(
                                             ('gold', 20, 10, 10))), sig=_OBS)
     gs.observe(gs.bench, BenchView(slots=[BenchSlot(kind='empty')] * 9), sig=_OBS)
     gs.observe(gs.level, 3, sig=_OBS)
-    monkeypatch.setattr('sr_od.application.currency_war.sim.cw_sim_ports.'
-                        'mechanical_io_allowed', lambda: False)
 
     with fast_sleep(op):
         result = op.run()
