@@ -1,6 +1,7 @@
 """cw_obs_core 测试:is_prep_like_frame 停机钩子门的合成确认浮层段、画面名名单参数,
 + 采集停机钩子触发账,
-+ lcs_resolve_strict 读到的名字比归到的名单名长时的判法。
++ lcs_resolve_strict 读到的名字比归到的名单名长时的判法,
++ 未知格的过门(prep_frame_block_reason)与人数证据(false_candidates_by_count)。
 
 is_prep_like_frame 的画面名名单(``prep_names`` / ``shop_names``):缺省名单只收普通
 备战与开商店两个画面名,缺省调用的结果 = 停机钩子的行为面,逐类帧锁住不随加参
@@ -18,12 +19,15 @@ import numpy as np
 import pytest
 from test.conftest import SrTestContext
 
+from one_dragon.base.screen import screen_utils
 from sr_od.application.currency_war.kernel import cw_obs_core
 from sr_od.application.currency_war.kernel.cw_obs_core import (
     PREP_FAMILY_SCREENS,
+    false_candidates_by_count,
     is_prep_like_frame,
     lcs_resolve_strict,
     note_stop_hook_fired,
+    prep_frame_block_reason,
     stop_hook_fired_on,
 )
 from sr_od.application.currency_war.obs import cw_synthesis_overlay_obs as overlay_mod
@@ -198,6 +202,65 @@ def test_lcs_resolve_strict_refuses_reading_longer_than_a_name_with_a_longer_kin
 
     assert lcs_resolve_strict('特战资金口', family, threshold=0.75, ambiguity_margin=0.15) == ''
     assert lcs_resolve_strict('特战资金口', ['特战资金'], threshold=0.75, ambiguity_margin=0.15) == '特战资金'
+
+
+# ===== 未知格:过门与人数证据 =====
+
+#: (归档帧, 过门的结果)。浮层那一张两段式认出来的屏名是普通备战,结果只能来自浮层这一段。
+_BLOCK_REASON_FRAMES: list[tuple[tuple[str, str], str | None]] = [
+    (('货币战争-备战-角色详情', 'char_detail_equipped'), 'upper:货币战争-备战-角色详情'),
+    (('货币战争-备战', 'rail_badge_absent_r2'), 'synthesis_overlay'),
+    (('货币战争-备战', 'deployed_p1r9'), None),
+]
+_BLOCK_REASON_IDS: list[str] = ['上层画面在场', '合成确认浮层在场', '都不在']
+
+
+@pytest.mark.parametrize(('frame', 'expected'), _BLOCK_REASON_FRAMES,
+                         ids=_BLOCK_REASON_IDS)
+def test_prep_frame_block_reason(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        frame: tuple[str, str], expected: str | None) -> None:
+    """过门:有上层画面盖着 → 'upper:<画面名>';合成确认浮层在场 → 'synthesis_overlay';都不在 → None。
+
+    期望表现:被挡的帧上备战席和上阵两排不判未知、不写观察,门要认得出这两种帧;
+    干净的备战帧不挡。浮层识别按帧缓存,换成本用例自己的空缓存。"""
+    if not test_context.has_screen(*frame):
+        pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    image = test_context.load_screen(*frame)
+    monkeypatch.setattr(cw_obs_core, '_SYNTHESIS_OVERLAY_CACHE', OrderedDict())
+
+    assert prep_frame_block_reason(test_context, image) == expected
+
+
+def test_prep_frame_block_reason_raises_on_recognition_error(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """识别异常向上抛:门自己不吞异常,调用方按「不挡」处理并留告警。
+
+    期望表现:挡住写入会让备战席一直停在上一次的值上,比写错一帧更糟;所以门的
+    异常不能悄悄变成「挡住」。"""
+
+    def _recognition_error(*args: object, **kwargs: object) -> None:
+        raise RuntimeError('识别异常')
+
+    monkeypatch.setattr(screen_utils, 'get_match_screen_name', _recognition_error)
+
+    with pytest.raises(RuntimeError, match='识别异常'):
+        prep_frame_block_reason(test_context,
+                                np.zeros((2, 2, 3), dtype=np.uint8))
+
+
+@pytest.mark.parametrize(('recognized_size', 'candidate_count', 'paddle_x', 'expected'), [
+    (6, 1, 6, True),        # 相等:场上没有留给未知的位置
+    (5, 1, 6, False),       # 已认出规模小于画面数:分不清
+    (5, 1, None, False),    # 画面数没读到
+    (6, 0, 6, False),       # 没有候选格:没有可推翻的东西
+], ids=['相等', '已认出规模小于画面数', '画面数没读到', '没有候选格'])
+def test_false_candidates_by_count(
+        recognized_size: int, candidate_count: int,
+        paddle_x: int | None, expected: bool) -> None:
+    """人数证据:画面上的上阵规模等于已认出角色的规模合计 → 候选格全是被占用判断骗的(真);
+    已认出规模小于画面数(分不清,照写未知)或画面数没读到 → 假。"""
+    assert false_candidates_by_count(recognized_size, candidate_count, paddle_x) is expected
 
 
 # ===== 画面档区域取矩形 =====
