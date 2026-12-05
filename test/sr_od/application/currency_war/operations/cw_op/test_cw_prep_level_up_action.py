@@ -4,8 +4,8 @@
 零截图零查找):
 - 参数能从字典来;单价可不传——不传时取对局状态现算的单击价,上报写进
   对局状态的金币数按「单价 × 击数」直写;传了照传的记;
-- 点击落点 = 备战画面档「备战标识-购买经验」中心,连点授权击数;停光标后
-  补等 1 秒;
+- 点击落点 = 备战画面档「备战标识-购买经验」中心,连点授权击数,两击之间有一段
+  固定等待;停光标后补等 1 秒;
 - 上报与回执写进对局状态:恰一条回执,画面名 = 备战,回执 detail = op 的
   返回文案;
 - 参数不合法(击数小于 1、单价为负)报错且零点击;没有对局上下文先失败、
@@ -29,6 +29,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
 from sr_od.application.currency_war.kernel.cw_obs_core import SHOP_SCREEN_NAME
 from sr_od.application.currency_war.kernel.cw_vocab import CwActionLevelUpParam
 from sr_od.application.currency_war.operations.cw_op.cw_prep_level_up_action import (
+    _LEVEL_UP_CLICK_GAP_S,
     CwActionLevelUpOp,
 )
 from sr_od.application.currency_war.telemetry.schema import serialize_action
@@ -62,7 +63,7 @@ def _make(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
 
 def test_direct_call_from_dict_uses_state_price_and_clicks_button(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """不传执行环境、参数从字典来:连点授权击数,落点 = 画面档按钮中心;
+    """不传执行环境、参数从字典来:连点授权击数,落点 = 画面档按钮中心,两击之间有一段固定等待;
     金按「现算单价 × 击数」直写;恰一条回执(画面名 = 备战);停光标后补等 1 秒。"""
     param = CwActionLevelUpParam.from_dict({'clicks': 2})
     ctrl, gs, op = _make(test_context, monkeypatch, param)
@@ -76,6 +77,8 @@ def test_direct_call_from_dict_uses_state_price_and_clicks_button(
     center = _btn_center(test_context)
     assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [center, center]
     assert gs.gold.value == 50 - price * 2
+    gaps = [s for s in skipped[:-1] if s == _LEVEL_UP_CLICK_GAP_S]
+    assert len(gaps) == param.clicks - 1
     assert skipped[-1] == 1.0
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1
