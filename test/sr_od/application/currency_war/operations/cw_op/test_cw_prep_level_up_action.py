@@ -5,7 +5,7 @@
 - 参数能从字典来;单价可不传——不传时取对局状态现算的单击价,上报写进
   对局状态的金币数按「单价 × 击数」直写;传了照传的记;
 - 点击落点 = 备战画面档「备战标识-购买经验」中心,连点授权击数,两击之间有一段
-  固定等待;停光标后补等 1 秒;
+  固定等待,升级那一击之后的等待更长;停光标后补等 1 秒;
 - 上报与回执写进对局状态:恰一条回执,画面名 = 备战,回执 detail = op 的
   返回文案;
 - 参数不合法(击数小于 1、单价为负)报错且零点击;没有对局上下文先失败、
@@ -29,6 +29,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
 from sr_od.application.currency_war.kernel.cw_obs_core import SHOP_SCREEN_NAME
 from sr_od.application.currency_war.kernel.cw_vocab import CwActionLevelUpParam
 from sr_od.application.currency_war.operations.cw_op.cw_prep_level_up_action import (
+    _LEVEL_UP_ANIM_WAIT_S,
     _LEVEL_UP_CLICK_GAP_S,
     CwActionLevelUpOp,
 )
@@ -68,6 +69,8 @@ def test_direct_call_from_dict_uses_state_price_and_clicks_button(
     param = CwActionLevelUpParam.from_dict({'clicks': 2})
     ctrl, gs, op = _make(test_context, monkeypatch, param)
     _seed(gs)
+    gs.observe(gs.level, 5, sig=_OBS)     # 5 级经验 0/20:这两击都不升级
+    gs.observe(gs.xp, (0, 20), sig=_OBS)
     price = xp_click_cost(gs)
 
     with fast_sleep(op) as skipped:
@@ -77,15 +80,32 @@ def test_direct_call_from_dict_uses_state_price_and_clicks_button(
     center = _btn_center(test_context)
     assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [center, center]
     assert gs.gold.value == 50 - price * 2
-    gaps = [s for s in skipped[:-1] if s == _LEVEL_UP_CLICK_GAP_S]
-    assert len(gaps) == param.clicks - 1
-    assert skipped[-1] == 1.0
+    assert skipped == [_LEVEL_UP_CLICK_GAP_S, 1.0]
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1
     row = receipts[0]
     assert (row['op'], row['reason'], row['screen']) == (
         'CwActionLevelUpParam', '', '货币战争-备战')
     assert row['detail'] == result.status
+
+
+def test_batch_that_levels_up_waits_longer_after_the_leveling_click(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """一批 3 击里第 2 击会升级(5 级、经验 14/20,每击 4 点):升级那一击之后等升级动画,
+    其余两击之间等常规间隔(实机:升级后紧挨着的点击被吞)。"""
+    param = CwActionLevelUpParam.from_dict({'clicks': 3})
+    ctrl, gs, op = _make(test_context, monkeypatch, param)
+    _seed(gs)
+    gs.observe(gs.level, 5, sig=_OBS)
+    gs.observe(gs.xp, (14, 20), sig=_OBS)
+
+    with fast_sleep(op) as skipped:
+        result = op.run()
+
+    assert result.is_success
+    assert len(ctrl.recorded_clicks) == 3
+    assert skipped == [_LEVEL_UP_CLICK_GAP_S, _LEVEL_UP_ANIM_WAIT_S, 1.0]
+    assert gs.level.value == 6
 
 
 def test_cost_passed_is_used_as_is(
