@@ -27,12 +27,14 @@ from __future__ import annotations
 import json
 import types
 from collections import OrderedDict
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from test.conftest import SrTestContext
 
+from one_dragon.base.geometry.rectangle import Rect
 from sr_od.application.currency_war.kernel import (
     cw_game_state,
     cw_obs_core,
@@ -44,6 +46,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     game_state_of,
 )
 from sr_od.application.currency_war.obs import currency_war_cv as cv_mod
+from sr_od.application.currency_war.obs import cw_convert_marker as marker_mod
 from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
 from sr_od.application.currency_war.obs import cw_observe_full as full_mod
 from sr_od.application.currency_war.obs.cw_observation import (
@@ -73,6 +76,8 @@ _PREP_FRAME: tuple[str, str] = ('货币战争-备战', 'deployed_p1r9')
 _CLEAN_FRAME: tuple[str, str] = ('货币战争-备战', '后排7槽-佩佩')
 _SKIP_FRAME: tuple[str, str] = ('货币战争-备战-免战', '跳过态')
 _TEA_FRAME: tuple[str, str] = ('货币战争-备战-茶歇预告', '茶歇预告态')
+#: 本赛季的选择主角形态备战帧:出战钮是「选择主角」;白厄在后排第 4 格,可转化标记在。
+_SELECT_FRAME: tuple[str, str] = ('货币战争-备战-选择主角', 'convert_marker_on_back4')
 
 #: 测试里状态流水行的运行记录号(任意非空常量:行落盘以运行记录号在场为前提)。
 _RUN_ID = 'test_manual_match'
@@ -332,11 +337,20 @@ def test_clean_tea_notice_frame_written_once(
     _assert_usable(receipts[0])
 
 
-@pytest.mark.skip(reason='选择主角形态没有归档帧,识别类测试的输入图不许合成;'
-                         '实机验证取一张证帧入库(screens/货币战争-备战-选择主角/)以后'
-                         '补上这条用例')
-def test_clean_select_hero_frame_written_once() -> None:
-    """选择主角帧:选择主角画面的观察器写一次,回执可用(等证帧入库后补)。"""
+def test_clean_select_hero_frame_written_once(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """选择主角帧:选择主角画面的观察器同样调一次、写状态,回执可用。"""
+    image = _live_frame(manual_env, monkeypatch, _SELECT_FRAME)
+    calls = _count_observe_calls(monkeypatch)
+    receipts: list[dict] = []
+
+    _rows_written_by(
+        manual_env,
+        lambda: receipts.append(
+            pmod.BattlePrepSelectHeroObserver().observe(manual_env.ctx, image, None)))
+
+    assert len(calls) == 1
+    _assert_usable(receipts[0])
 
 
 # ===== 两条路径写入的字段集 =====
@@ -368,6 +382,103 @@ def test_observer_and_screen_op_write_same_fields(
     suffix = cw_game_state.MCP_ACTOR_SUFFIX
     assert _actors_of(observer_rows) == {actor + suffix
                                           for actor in _actors_of(screen_op_rows)}
+
+
+# ===== 白厄「可转化」标记 =====
+
+#: 白厄在上阵的前后排、标记不在的本赛季备战帧。
+_MARKER_OFF_FRAME: tuple[str, str] = ('货币战争-备战', 'convert_marker_off_phainon_deployed')
+
+
+def _marker_reading(seen: bool, plane: int | None = 2) -> full_mod.PrepFrameReading:
+    """一份「白厄在后排第 4 格、单帧看到 = ``seen``」的备战读数(其余读数同 ``_fake_reading``);
+    ``plane`` = 这一帧读到的位面(None = 没读到)。"""
+    reading = replace(_fake_reading(), convert_marker=marker_mod.ConvertMarkerReading(
+        row='back', slot=4, rect=Rect(967, 600, 1097, 739), score=0.0, seen=seen))
+    return replace(reading, read_receipt=replace(reading.read_receipt, plane=plane))
+
+
+def test_convert_marker_unseen_frame_is_reread_before_writing(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """单帧没看到标记:先重新截图复看,复看到一次就定「在」;连续复看没看到才定「不在」。
+    定下的值写进状态容器(证据标签 = 本节点的位面和轮次),给 agent 看的也是这个值。
+    本节点已经定过「不在」以后,再没看到的帧不复看;位面没读到的帧不算同一个节点,照样复看。"""
+    image = _live_frame(manual_env, monkeypatch, _CLEAN_FRAME)
+    _stub_frame_readers(monkeypatch)
+    monkeypatch.setattr(marker_mod, 'CONFIRM_INTERVAL_S', 0.0)
+    reread_results: list[bool] = []
+    shots: list[int] = []
+    monkeypatch.setattr(marker_mod, 'reread_seen',
+                        lambda frame, _reading: (shots.append(id(frame)), reread_results.pop(0))[1])
+    gs = game_state_of(manual_env.match.session)
+
+    def observe(reading: full_mod.PrepFrameReading, results: list[bool]) -> tuple[dict, set[str]]:
+        """这一帧的读数是 ``reading``,复看按 ``results`` 依次交回;返回 (回执, 写了的字段集)。"""
+        reread_results.extend(results)
+        monkeypatch.setattr(full_mod, 'read_prep_frame', lambda *_a, **_k: reading)
+        receipts: list[dict] = []
+        rows = _rows_written_by(manual_env, lambda: receipts.append(
+            pmod.BattlePrepObserver().observe(manual_env.ctx, image, None)))
+        return receipts[0], _fields_written(rows)
+
+    receipt, fields = observe(_marker_reading(False), [False, True])
+    assert gs.phainon_convert_ready.value is True and gs.phainon_convert_ready.evidence == 'convert#p2-r5'
+    assert 'phainon_convert_ready' in fields and receipt['extras']['phainon_convert_ready'] is True
+    assert len(shots) == 2, '每次复看重新截一帧'
+
+    receipt, _fields = observe(_marker_reading(False), [False, False, False])
+    assert gs.phainon_convert_ready.value is False and receipt['extras']['phainon_convert_ready'] is False
+    assert len(shots) == 5
+
+    receipt, _fields = observe(_marker_reading(False), [])
+    assert gs.phainon_convert_ready.value is False and receipt['extras']['phainon_convert_ready'] is False
+    assert len(shots) == 5, '本节点已经定过不在:不复看'
+
+    receipt, _fields = observe(_marker_reading(False, plane=None), [False, False, False])
+    assert gs.phainon_convert_ready.value is False and gs.phainon_convert_ready.evidence == 'convert#pNone-r5'
+    assert len(shots) == 8, '位面没读到:不算本节点确认过,照样复看'
+
+    observe(_marker_reading(False, plane=None), [False, False, False])
+    assert len(shots) == 11, '连续两帧都没读到位面:前一面定下的不作数'
+
+
+def test_no_marker_reading_writes_nothing(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """白厄不在上阵的前后排(没有标记读数):这个字段一步不写、保原来的值,也不重新截图;
+    给 agent 看的读数是空。"""
+    image = _live_frame(manual_env, monkeypatch, _CLEAN_FRAME)
+    _stub_frame_readers(monkeypatch)
+    shots: list[int] = []
+    monkeypatch.setattr(marker_mod, 'reread_seen', lambda frame, _reading: shots.append(1))
+    receipts: list[dict] = []
+
+    rows = _rows_written_by(manual_env, lambda: receipts.append(
+        pmod.BattlePrepObserver().observe(manual_env.ctx, image, None)))
+
+    assert 'phainon_convert_ready' not in _fields_written(rows)
+    assert game_state_of(manual_env.match.session).phainon_convert_ready.value is None
+    assert receipts[0]['extras']['phainon_convert_ready'] is None
+    assert shots == []
+
+
+@pytest.mark.parametrize(('frame', 'observer_type', 'expected'), [
+    (_SELECT_FRAME, pmod.BattlePrepSelectHeroObserver, True),
+    (_MARKER_OFF_FRAME, pmod.BattlePrepObserver, False),
+], ids=['marker-on', 'marker-off-phainon-deployed'])
+def test_convert_marker_read_on_archived_frame(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+        frame: tuple[str, str], observer_type: type, expected: bool) -> None:
+    """真识别链:白厄在上阵的前后排的归档帧上读到标记在不在;给 agent 看的读数和写进状态容器的值一致。"""
+    image = _live_frame(manual_env, monkeypatch, frame)
+    monkeypatch.setattr(marker_mod, 'CONFIRM_INTERVAL_S', 0.0)
+    receipts: list[dict] = []
+
+    rows = _rows_written_by(manual_env, lambda: receipts.append(
+        observer_type().observe(manual_env.ctx, image, None)))
+
+    assert receipts[0]['extras']['phainon_convert_ready'] is expected
+    assert game_state_of(manual_env.match.session).phainon_convert_ready.value is expected
+    assert 'phainon_convert_ready' in _fields_written(rows)
 
 
 # ===== 没有对局上下文 =====
