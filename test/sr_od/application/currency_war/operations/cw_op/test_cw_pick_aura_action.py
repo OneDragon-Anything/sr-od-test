@@ -2,9 +2,8 @@
 
 锁的设计约定:
 - 零读屏:截图与找钮打成抛异常桩以后 ``run()`` 照常跑完(点击坐标全部来自画面档);
-- 点卡前的检查:光环名单缺席 → 首轮返回失败、文案带原因;卡位 / 槽位越界 → 守卫断言。
-  两种都零点击零拖拽,不上报、不写回执;经 ``execute()`` 派发时引擎重试,重试的每一遍都在
-  点卡之前停下;
+- 参数不合法(卡位 / 排 / 槽位越界)→ 构造 op 时抛 ``ValueError``;光环名单缺席 → 首轮返回失败、
+  文案带原因。两种都零点击零拖拽,不上报、不写回执;
 - 防反选:对局状态里被选中的卡位等于目标卡位时不点卡,其余情况都点目标卡;
 - 三步机械落点:点卡 = 光环卡区中心;拖角色 = 画面档预览槽位中心 → 中央主角槽中心,
   带显式拖拽时序;确认 = 画面档「按钮-确认」中心的微距拖拽;
@@ -19,11 +18,6 @@ from types import SimpleNamespace
 import pytest
 from test.conftest import SrTestContext
 from test.harness.cw_fixture_controller import CwFixtureController
-from test.harness.fixture_controller import (
-    enter_running_state,
-    fast_sleep,
-    reset_running_state,
-)
 
 from sr_od.application.currency_war.kernel import cw_game_state
 from sr_od.application.currency_war.kernel.cw_action_report.pick_aura import (
@@ -56,7 +50,6 @@ from sr_od.operations.sr_operation import SrOperation
 
 _OBS = ChannelSig(family='obs', actor='test', mode='read')
 _OPTS = ('富翁的梦泡', '闪耀蓝星')
-_F_AURA: tuple[str, str] = (AURA_SELECT_SCREEN, 'default')
 
 
 def _setup(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
@@ -160,32 +153,22 @@ def test_missing_opts_fails_before_clicking(
     assert journal == []
 
 
-@pytest.mark.parametrize('param', [
-    CwActionPickAuraParam(aura_card_slot=3, row='front', slot=1),     # 卡位越界
-    CwActionPickAuraParam(aura_card_slot=1, row='front', slot=5),     # 前排槽位越界
-    CwActionPickAuraParam(aura_card_slot=1, row='back', slot=7),      # 6 格基线下后台槽 7 越界
-    CwActionPickAuraParam(aura_card_slot=1, row='bench', slot=1),     # 非法的排
-], ids=['卡位越界', '前排槽位越界', '后台槽位越界', '非法的排'])
+@pytest.mark.parametrize(('param', 'word'), [
+    (CwActionPickAuraParam(aura_card_slot=3, row='front', slot=1), '越界'),     # 卡位越界
+    (CwActionPickAuraParam(aura_card_slot=1, row='front', slot=5), '越界'),     # 前排槽位越界
+    (CwActionPickAuraParam(aura_card_slot=1, row='back', slot=7), '越界'),      # 6 格基线下后台槽 7 越界
+    (CwActionPickAuraParam(aura_card_slot=1, row='bench', slot=1), '只能是 front/back'),  # 非法的排
+    (CwActionPickAuraParam(aura_card_slot=1, row='front', slot=0), '必须 ≥ 1'),  # 目标槽位至少是 1
+], ids=['卡位越界', '前排槽位越界', '后台槽位越界', '非法的排', '槽位小于 1'])
 def test_invalid_param_asserts_before_clicking(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
-        param: CwActionPickAuraParam) -> None:
-    """参数不合法 → 守卫断言:直接调节点抛 AssertionError;经 execute() 派发时引擎重试,
-    重试的每一遍都在点卡之前停下(点击计数恒 0),不上报不写回执。"""
+        param: CwActionPickAuraParam, word: str) -> None:
+    """参数不合法 → 构造 op 时抛 ValueError 并带原因,op 没有执行:零点击零拖拽,不上报不写回执。"""
     gs, ctrl, journal = _setup(test_context, monkeypatch)
-    op = CwActionPickAura(test_context, param)
-    ctrl.set_phases([{'frame': _F_AURA}])
 
-    with pytest.raises(AssertionError):
-        op.run()
-    assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
+    with pytest.raises(ValueError, match=word):
+        CwActionPickAura(test_context, param)
 
-    enter_running_state(test_context)
-    try:
-        with fast_sleep(op):
-            outcome = op.execute()
-    finally:
-        reset_running_state(test_context, op)
-    assert not outcome.success
     assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
     assert gs.chosen_aura.value is None and not gs.receipts.value
     assert journal == []

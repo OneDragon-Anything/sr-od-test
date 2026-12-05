@@ -3,7 +3,7 @@
 锁的设计约定:
 - 零读屏:点击点 = 画面档「按钮-刷新」中心;截图与找钮打成抛异常桩以后 ``run()`` 照常跑完;
 - 点之前的检查:对局状态里没有刷新剩余次数(画面上没有刷新区,或者还没读过这一屏)→
-  首轮返回失败、文案带原因;读到了但 ≤ 0 → 守卫断言。两种都零点击、不写回执;
+  首轮返回失败、文案带原因;读到了但 ≤ 0 → 构造 op 时抛 ValueError。两种都零点击、不写回执;
 - 点击后上报零字段写(流水里除回执以外没有写入行;披露行 ``zero_write(refresh_chimera)``)、
   写恰一条回执(detail 带刷新前剩余次数);
 - 模拟局点击段跳过,上报与回执照旧;没有对局上下文在入口失败、零点击。
@@ -122,12 +122,11 @@ def test_refresh_left_unread_fails_with_reason_without_clicking(
 
 def test_refresh_left_exhausted_asserts_without_clicking(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """读到了刷新剩余次数但 ≤ 0(次数用完还调刷新):守卫断言,零点击零回执。"""
+    """读到了刷新剩余次数但 ≤ 0(次数用完还调刷新):构造 op 时抛 ValueError,零点击零回执。"""
     for left in (0, -1):
         ctrl, gs, _journal = _make(test_context, monkeypatch, refresh_left=left)
-        op = _op(test_context, CwActionRefreshChimeraParam())
-        with fast_sleep(op), pytest.raises(AssertionError):
-            op.run()
+        with pytest.raises(ValueError, match='刷新次数已用完'):
+            _op(test_context, CwActionRefreshChimeraParam())
         assert ctrl.recorded_clicks == []
         assert list(gs.receipts.value or []) == []
 
