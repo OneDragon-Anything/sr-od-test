@@ -131,3 +131,13 @@ test/sr_od/application/currency_war/obs/test_cw_observe_full.py::test_read_prep_
 test/sr_od/application/currency_war/obs/test_cw_observe_full.py::test_read_prep_frame_parallel_equals_serial[priv_box]
 
 test/sr_od/application/currency_war/kernel/test_cw_modal_first_screens.py::test_modal_first_snapshot_no_flip
+
+# 2026-12-05 角色识别放大重比登记:两个文件靠模板夹具的用例整组入慢桶——全库 SIFT 立绘模板
+# (109 个模板目录)冷加载 2.5~7 秒,算在快速集里排在最前的那条上,只登记首条会把冷加载挪给
+# 下一条;预热后单条 0.2~1.9 秒。同文件不用模板的尺寸门用例留在快速集。
+test/sr_od/application/currency_war/obs/test_currency_war_char_id.py::test_weak_bench_card_reads_after_upscale
+test/sr_od/application/currency_war/obs/test_currency_war_char_id.py::test_item_and_empty_bench_slots_stay_unknown
+test/sr_od/application/currency_war/obs/cw_identity_obs/test_identify_bench_row.py::test_slot_seen_as_item_skips_upscale[full-library]
+test/sr_od/application/currency_war/obs/cw_identity_obs/test_identify_bench_row.py::test_slot_seen_as_item_skips_upscale[funnel-full]
+test/sr_od/application/currency_war/obs/cw_identity_obs/test_identify_bench_row.py::test_slot_seen_as_item_skips_upscale[funnel-last]
+test/sr_od/application/currency_war/obs/cw_identity_obs/test_identify_bench_row.py::test_slot_seen_as_item_skips_upscale[funnel-seen]
