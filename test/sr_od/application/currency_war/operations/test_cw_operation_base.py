@@ -11,6 +11,9 @@
 认得出 = 该画面档的识别标志全中;别的画面一律 False,哪怕底下的备战界面还在。
 
 另锁模拟局那条路:装了后端时两个函数都答后端画面身份,不走实机识别链。
+
+另锁 ``CwOperation.run_action_op``:画面 op 派发动作 op 时它在构造那一步被拒(抛
+``ValueError``),助手以失败结束本次访问,状态文案 = 动作标识 + 「未成功:」+ 原因。
 """
 from __future__ import annotations
 
@@ -18,10 +21,17 @@ from types import SimpleNamespace
 
 import pytest
 from test.conftest import SrTestContext
+from test.harness.fixture_controller import fast_sleep
 from test.harness.sim_backend_runner import sim_backend_fixture
 
+from sr_od.application.currency_war.kernel.cw_vocab import (
+    Action,
+    CwActionPickChimeraParam,
+)
 from sr_od.application.currency_war.operations import cw_operation_base
 from sr_od.application.currency_war.operations.cw_operation_base import CwOperation
+from sr_od.context.sr_context import SrContext
+from sr_od.operations.sr_operation import SrOperation
 
 #: (归档帧画面目录, 帧) → 期望画面名(None = 不是备战画面)。
 _CASES: list[tuple[tuple[str, str], str | None]] = [
@@ -126,3 +136,24 @@ def test_at_screen_sim_backend_answers_identity(
         op = CwOperation(test_context)
         assert op.at_screen(None, '货币战争-备战-开商店') is True
         assert op.at_screen(None, '货币战争-备战') is False
+
+
+def test_run_action_op_rejected_at_construction_ends_visit(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """画面 op 派发动作 op 时它在构造那一步被拒(抛 ValueError):以失败结束本次访问,
+    状态文案 = 动作标识 + 「未成功:」+ 原因;动作 op 没有被构造出来,更没有执行
+    (出处:skills/sr-od-dev-currency-war/references/flow/screen-op.md §1「派发动作 op 后读结果」)。"""
+    def _reject(action: Action, ctx: SrContext,
+                env: object = None) -> SrOperation:
+        raise ValueError('param.slot 越界:slot=3 len=2')
+
+    monkeypatch.setattr(
+        'sr_od.application.currency_war.operations.cw_op.cw_action_registry.action_op_for',
+        _reject)
+    op = CwOperation(test_context)
+
+    with fast_sleep(op):
+        res = op.run_action_op(CwActionPickChimeraParam(slot=3), 'pick_chimera')
+
+    assert res is not None and res.is_fail
+    assert res.status == 'pick_chimera 未成功:param.slot 越界:slot=3 len=2'
