@@ -21,9 +21,14 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     DeployedView,
     GameState,
     Unit,
+    deployed_count_of,
     max_units_of,
+    team_size_of_units,
     team_size_over_cap_of,
     team_size_used_of,
+)
+from sr_od.application.currency_war.knowledge.cw_aura_facts import (
+    aura_team_size_cost,
 )
 from sr_od.application.currency_war.strategies.impl.mandate_v1 import mandate
 
@@ -82,6 +87,18 @@ def test_team_size_over_cap_follows_cap() -> None:
     """上限 6(升级后)→ 同板面 6/6 不超限。"""
     assert team_size_over_cap_of(_gs(deploy_cap=6)) is False
     assert team_size_used_of(_gs(deploy_cap=6)) == 6
+
+
+def test_team_size_of_units_same_size_as_read_port() -> None:
+    """规模算法 ``team_size_of_units`` 和读口同口径:光环代价 2、归属槽上有单位
+    → 规模比单位数多 1,两个函数结果一致。"""
+    gs = _gs()
+    view = gs.deployed.value
+    units = list(view.front_slots) + list(view.back_slots)
+    size = team_size_of_units(units, aura_team_size_cost(gs.chosen_aura.value),
+                              gs.aura_slot.value)
+    assert size == deployed_count_of(gs) + 1
+    assert size == team_size_used_of(gs)
 
 
 def test_frame_vacancy_by_size_sum() -> None:
