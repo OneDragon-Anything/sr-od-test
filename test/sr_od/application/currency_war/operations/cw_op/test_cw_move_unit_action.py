@@ -1,15 +1,15 @@
 """CwActionMoveUnitOp 坐标参数面迁移执行体测试(harness 剧本 + 真建档派生)。
 
 锁的设计约定(统一拖动参数面迁移形态;被测单一源 = cw_move_unit_action):
-- 守卫断言(domain 非法 / slot 越界三域含负下标 / back_slot_count 域外)
-  = AssertionError 响亮暴露零拖拽(禁兜底坐标);
+- 参数不合法(domain 非法 / slot 越界三域含负下标 / back_slot_count 域外)
+  = 构造 op 时抛 ValueError 带原因,零拖拽(禁兜底坐标);
 - 拖点静态解析:实机形态拖拽双端 = row_area_centers 裸中心(角色拖动族
   权威派生式,期望值从同源 yml 现算非手抄);后排扩格槽按 back_slot_count
   档位表解析(旧守卫表长只匹配基线 6 的潜在 bug 已消灭);
 - round detail 组装形态:记账拒单帧 detail 带「记账拒单:<reason>(拖拽已
   发生,账未落)」段,正常记账帧不带;
-- 站位闸门(force=False 且源 / 目标槽上的角色前后台站位与目标排不符)= 守卫
-  断言 AssertionError 零拖拽(参数契约:跨排拖动必须显式传 force=True);
+- 站位闸门(force=False 且源 / 目标槽上的角色前后台站位与目标排不符)= 构造
+  op 时抛 ValueError 零拖拽(参数契约:跨排拖动必须显式传 force=True);
 - sim 形态(port 关闭)机械零调用,自上报照走。
 
 没有对局上下文时本 op 在入口就失败——那条契约由注册表参数化测试统一锁
@@ -19,6 +19,7 @@
 import types
 
 import pytest
+from test.conftest import SrTestContext
 from test.harness.fixture_controller import FixtureController, fast_sleep
 
 from sr_od.application.currency_war.kernel.cw_game_state import (
@@ -121,35 +122,35 @@ def _attach_match(move_ctx, monkeypatch) -> None:
 
 
 def test_guard_assertions(move_ctx, monkeypatch) -> None:
-    """守卫断言:domain 非法 / slot 越界(三域 1 基含 0 与负下标)/ back_slot_count
-    域外 → AssertionError 且零拖拽。"""
+    """参数不合法:domain 非法 / slot 越界(三域 1 基含 0 与负下标)/ back_slot_count
+    域外 → 构造 op 时抛 ValueError 带原因,零拖拽。"""
     _attach_match(move_ctx, monkeypatch)
+    controller = move_ctx.controller
     cases = [
-        CwActionMoveUnitParam(src_domain='mid', src_slot=1,
-                              dst_domain='front', dst_slot=1),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
-                              dst_domain='stage', dst_slot=1),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=0,
-                              dst_domain='front', dst_slot=1),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=10,
-                              dst_domain='front', dst_slot=1),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=-1,
-                              dst_domain='front', dst_slot=1),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
-                              dst_domain='front', dst_slot=0),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
-                              dst_domain='front', dst_slot=5),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
-                              dst_domain='back', dst_slot=7,
-                              back_slot_count=6),
-        CwActionMoveUnitParam(src_domain='bench', src_slot=1,
-                              dst_domain='back', dst_slot=1,
-                              back_slot_count=5),
+        (CwActionMoveUnitParam(src_domain='mid', src_slot=1,
+                               dst_domain='front', dst_slot=1), '非法'),
+        (CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                               dst_domain='stage', dst_slot=1), '非法'),
+        (CwActionMoveUnitParam(src_domain='bench', src_slot=0,
+                               dst_domain='front', dst_slot=1), '越界'),
+        (CwActionMoveUnitParam(src_domain='bench', src_slot=10,
+                               dst_domain='front', dst_slot=1), '越界'),
+        (CwActionMoveUnitParam(src_domain='bench', src_slot=-1,
+                               dst_domain='front', dst_slot=1), '越界'),
+        (CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                               dst_domain='front', dst_slot=0), '越界'),
+        (CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                               dst_domain='front', dst_slot=5), '越界'),
+        (CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                               dst_domain='back', dst_slot=7,
+                               back_slot_count=6), '越界'),
+        (CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                               dst_domain='back', dst_slot=1,
+                               back_slot_count=5), '域外'),
     ]
-    for param in cases:
-        op, controller = _make_op(move_ctx, param)
-        with pytest.raises(AssertionError), fast_sleep(op):
-            op.run()
+    for param, word in cases:
+        with pytest.raises(ValueError, match=word):
+            CwActionMoveUnitOp(move_ctx, param)
         assert controller.recorded_drags == []
 
 
@@ -302,7 +303,7 @@ def test_sim_shape_mechanical_silent_report_walks(move_ctx, monkeypatch
 
 
 def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
-    """默认 force=False 时，仅前台角色拖到后台：守卫断言 AssertionError 且零拖拽；
+    """默认 force=False 时，仅前台角色拖到后台：构造 op 时抛 ValueError 且零拖拽；
     force=True 放行。"""
     from sr_od.application.currency_war.data.cw_chars import CHARACTERS
 
@@ -312,14 +313,13 @@ def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
         bench_slots=[BenchSlot(kind='unit', unit=_unit(front_only))]
         + [BenchSlot(kind='empty')] * 8)
 
-    # 默认拦截：守卫断言、零拖拽、状态不变
+    # 默认拦截：构造 op 时拒绝、零拖拽、状态不变
     param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
                                   dst_domain='back', dst_slot=1,
                                   back_slot_count=6)
-    op, controller = _make_op(move_ctx, param)
-    with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
-        op.run()
-    assert '站位不匹配' in str(exc_info.value)
+    controller = move_ctx.controller
+    with pytest.raises(ValueError, match='站位不匹配') as exc_info:
+        CwActionMoveUnitOp(move_ctx, param)
     assert front_only in str(exc_info.value)
     assert controller.recorded_drags == []
     assert gs.bench.value.slots[0].kind == 'unit'
@@ -336,6 +336,31 @@ def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
     assert len(controller2.recorded_drags) == 1
     assert gs.deployed.value.back_slots[0] is not None
     assert gs.deployed.value.back_slots[0].char_id == front_only
+
+
+def test_position_mismatch_bench_to_front_blocked(
+        move_ctx: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """只能站后排的角色从备战席拖到前排(不涉及后排格数):照样在构造 op 时被拒,
+    文案含「站位不匹配」和角色名;零拖拽,对局状态不变
+    (出处:skills/sr-od-dev-currency-war/references/flow/action-op.md §1「校验落点契约」)。"""
+    from sr_od.application.currency_war.data.cw_chars import CHARACTERS
+
+    back_only = next(c.name for c in CHARACTERS if c.position == 'back')
+    gs = _attach_match_gs(
+        move_ctx, monkeypatch,
+        bench_slots=[BenchSlot(kind='unit', unit=_unit(back_only))]
+        + [BenchSlot(kind='empty')] * 8)
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                                  dst_domain='front', dst_slot=2)
+    controller = move_ctx.controller
+
+    with pytest.raises(ValueError, match='站位不匹配') as exc_info:
+        CwActionMoveUnitOp(move_ctx, param)
+
+    assert back_only in str(exc_info.value)
+    assert controller.recorded_drags == []
+    assert gs.bench.value.slots[0].kind == 'unit'
+    assert gs.deployed.value.front_slots[1] is None
 
 
 def test_position_mismatch_on_swap_blocked(move_ctx, monkeypatch) -> None:
@@ -360,9 +385,9 @@ def test_position_mismatch_on_swap_blocked(move_ctx, monkeypatch) -> None:
     param = CwActionMoveUnitParam(src_domain='back', src_slot=1,
                                   dst_domain='front', dst_slot=1,
                                   back_slot_count=6)
-    op, controller = _make_op(move_ctx, param)
-    with pytest.raises(AssertionError) as exc_info, fast_sleep(op):
-        op.run()
+    controller = move_ctx.controller
+    with pytest.raises(ValueError, match='站位不匹配') as exc_info:
+        CwActionMoveUnitOp(move_ctx, param)
     assert front_only in str(exc_info.value)
     assert controller.recorded_drags == []
     assert gs.deployed.value.front_slots[0].char_id == front_only   # 断言零拖拽零记账
