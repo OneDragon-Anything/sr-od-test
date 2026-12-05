@@ -11,7 +11,10 @@
   ValueError),禁静默守卫把错账洗成静默;
 - 目标定位 = 纯槽位反查(row/slot → 槽现任单位;char_name 身份核对已
   退役),越界/空槽 = wear_target_unit_missing 拒单;
-- 穿着即合成链回归:合成输入改反查产物后行为不变。
+- 穿着即合成链回归:合成输入改反查产物后行为不变;
+- 目标格是未知格(有东西但认不出)时的记账守卫(规则出处 action-op.md「带强制
+  参数的拒绝」):没带 ``force_unknown`` = 拒单 ``target_unknown:`` 开头零写;
+  带了 = 照常,那件穿到未知条目名下。
 """
 
 import pytest
@@ -25,6 +28,8 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     DeployedView,
     GameState,
     Unit,
+    unit_is_unknown,
+    unknown_unit,
 )
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionWearEquipParam,
@@ -49,10 +54,12 @@ def _seed_gs(owned: list[str], xy: dict | None,
 
 
 def _wear_param(item_name: str = '量产型装甲',
-                char_name: str = '银狼') -> CwActionWearEquipParam:
+                char_name: str = '银狼', *,
+                force_unknown: bool = False) -> CwActionWearEquipParam:
     return CwActionWearEquipParam(src_cx=1740, src_cy=210, row='front',
                                   slot=1, item_name=item_name,
-                                  char_name=char_name)
+                                  char_name=char_name,
+                                  force_unknown=force_unknown)
 
 
 def test_resolve_hit_and_accounting() -> None:
@@ -155,3 +162,29 @@ def test_wear_synthesis_regression() -> None:
     assert outcome.applied is True
     assert gs.equips.value == []
     assert gs.deployed.value.front_slots[0].equips == [expected_merged]
+
+
+def test_unknown_target_rejects_unless_forced() -> None:
+    """目标格是未知格:没带 ``force_unknown`` → 拒单 ``target_unknown:`` 开头、零写;
+    带了 → 照常:未知条目名下多了这一件、装备栏少了这一件。"""
+
+    def _gs() -> GameState:
+        return _seed_gs(owned=['量产型装甲', '折叠小刀'],
+                        xy={'量产型装甲': [(1740, 210)]},
+                        front_units=[unknown_unit()])
+
+    gs = _gs()
+    outcome = report_action_wear_equip_param(
+        gs, _wear_param(char_name=''), _SIG)
+    assert outcome.applied is False
+    assert outcome.reason.startswith('target_unknown:')
+    assert gs.equips.value == ['量产型装甲', '折叠小刀']
+    assert gs.deployed.value.front_slots[0].equips == []
+
+    outcome = report_action_wear_equip_param(
+        gs, _wear_param(char_name='', force_unknown=True), _SIG)
+    assert outcome.applied is True
+    assert gs.equips.value == ['折叠小刀'], '装备栏少了这一件'
+    worn = gs.deployed.value.front_slots[0]
+    assert unit_is_unknown(worn) and worn.equips == ['量产型装甲'], \
+        '那一件穿到未知条目名下'

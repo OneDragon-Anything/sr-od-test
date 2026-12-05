@@ -13,7 +13,10 @@
 - tool_target_unit_missing 升格拒单(applied=False,与穿装批同形统一);
 - 精密扳手 consume=False 源反查豁免:不拒单,evidence 注记
   tool_xy_unresolved 形态(无消耗笔可拒,拒单 = 物理卸装无账);
-- 冶金炉采样与后果采证钩子回归:行为不变(仅键源换反查产物)。
+- 冶金炉采样与后果采证钩子回归:行为不变(仅键源换反查产物);
+- 目标格是未知格(有东西但认不出)时的记账守卫(规则出处 action-op.md「带强制参数的
+  拒绝」):没带 ``force_unknown`` = 拒单 ``target_unknown:`` 开头零写;带了 = 扳手照常,
+  投影仪复制角色算不出、整笔零写 ``applied=True``。
 
 冶金炉作用域白名单 ``tool_use.FURNACE_MUTATE_CATEGORIES`` 跟着注册表的类别名走(依据写在它的注释里),
 测试不打补丁;「名单外的类别 → fail-closed 零写」用骇客改件(名单外)锁定。
@@ -423,3 +426,54 @@ def test_furnace_char_out_of_scope_kept_unchanged() -> None:
     assert outcome.applied is True
     assert '冶金炉' not in gs.equips.value   # 工具端严格移除照走
     assert '数据拷贝仪' in gs.equips.value   # 名单外保留原样
+
+
+def test_unknown_target_guard_on_char_mode_tools() -> None:
+    """目标格是未知格(有东西但认不出;规则出处 action-op.md「带强制参数的拒绝」的记账守卫;
+    冶金炉拖角色、拆装扳手、员工投影仪三处各验一次):没带 ``force_unknown`` → 拒单
+    ``target_unknown:`` 开头、零写;带了 → 扳手照常(穿戴件回装备栏、条目名下清空);
+    投影仪复制角色要角色名、算不出:整笔零写、``applied=True``、原因写明。"""
+    unknown = Unit(char_id='', star=2, equips=['折叠小刀'])
+
+    def _gs(tool: str) -> GameState:
+        return _seed_gs(owned=[tool], xy={tool: [_TOOL_XY]},
+                        front_units=[unknown],
+                        bench_slots=[BenchSlot(kind='empty') for _ in range(9)])
+
+    def _wrench(tool_cx: int = _TOOL_XY[0], **kw) -> CwActionWrenchUseParam:
+        return CwActionWrenchUseParam(tool_cx=tool_cx, tool_cy=_TOOL_XY[1],
+                                      row='front', slot=1, **kw)
+
+    def _projector(**kw) -> CwActionStaffProjectorUseParam:
+        return CwActionStaffProjectorUseParam(
+            tool_cx=_TOOL_XY[0], tool_cy=_TOOL_XY[1], row='front', slot=1, **kw)
+
+    cases = [
+        ('冶金炉', _furnace_char(), report_action_furnace_use_param),
+        ('拆装扳手', _wrench(), report_action_wrench_use_param),
+        ('员工投影仪', _projector(), report_action_staff_projector_use_param),
+    ]
+    for tool, param, report in cases:
+        gs = _gs(tool)
+        outcome = report(gs, param, _SIG)
+        assert outcome.applied is False, tool
+        assert outcome.reason.startswith('target_unknown:'), tool
+        assert gs.equips.value == [tool], tool
+        assert gs.deployed.value.front_slots[0] == unknown, tool
+        assert all(s.kind == 'empty' for s in gs.bench.value.slots), tool
+
+    gs = _gs('拆装扳手')
+    outcome = report_action_wrench_use_param(
+        gs, _wrench(force_unknown=True), _SIG)
+    assert outcome.applied is True
+    assert gs.equips.value == ['折叠小刀'], '工具消耗、穿戴件回装备栏'
+    assert gs.deployed.value.front_slots[0].equips == []
+
+    gs = _gs('员工投影仪')
+    outcome = report_action_staff_projector_use_param(
+        gs, _projector(force_unknown=True), _SIG)
+    assert outcome.applied is True
+    assert 'forced_unknown:copy_skipped' in outcome.reason
+    assert gs.equips.value == ['员工投影仪'], '整笔零写:工具也不记消耗'
+    assert gs.deployed.value.front_slots[0] == unknown
+    assert all(s.kind == 'empty' for s in gs.bench.value.slots)

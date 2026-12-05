@@ -282,24 +282,27 @@ from sr_od.application.currency_war.kernel.cw_vocab import (  # noqa: E402
 
 def test_sell_bench_from_dict_full_and_minimal() -> None:
     """卖备战席 from_dict:全字段 dict 逐字段透传(含 convert_reason/
-    route_tag);最小 dict(必填 1 项 slot)落全缺省(income None/
-    expect/reason/convert_reason/route_tag 空);未知键忽略。"""
+    route_tag/force_unknown);最小 dict(必填 1 项 slot)落全缺省(income None/
+    expect/reason/convert_reason/route_tag 空,force_unknown False);未知键忽略。"""
     full = CwActionSellBenchParam.from_dict({
         'slot': 5, 'income': 3, 'reason': 'shop_swap',
         'expect': '银狼', 'convert_reason': 'funding_hold_liquidated',
-        'route_tag': 'shop_swap'})
+        'route_tag': 'shop_swap', 'force_unknown': True})
     assert full.slot == 5
     assert full.income == 3
     assert full.reason == 'shop_swap'
     assert full.expect == '银狼'
     assert full.convert_reason == 'funding_hold_liquidated'
     assert full.route_tag == 'shop_swap'
+    # 强制执行参数要在参数类里声明才取得到:agent 经 MCP 传 force_unknown=True 靠它生效
+    assert full.force_unknown is True
 
     minimal = CwActionSellBenchParam.from_dict({'slot': 1})
     assert minimal.slot == 1
     assert minimal.income is None
     assert minimal.expect == '' and minimal.reason == ''
     assert minimal.convert_reason == '' and minimal.route_tag == ''
+    assert minimal.force_unknown is False
 
     p = CwActionSellBenchParam.from_dict({
         'slot': 9, 'legacy_extra': 'x'})
@@ -310,13 +313,15 @@ def test_sell_bench_from_dict_full_and_minimal() -> None:
 def test_sell_bench_action_key_rules() -> None:
     """卖备战席幂等键:slot 不同产不同键;route_tag 不入键
     (metadata 既有;reason 入键 = 现状实态,失配归词表域批量契约批,
-    零变化不锁测)。"""
+    零变化不锁测);force_unknown 不入键(bot 路径的动作实例键不因它变)。"""
     base = {'slot': 3}
     k3 = action_key(CwActionSellBenchParam(**base))
     k6 = action_key(CwActionSellBenchParam(slot=6))
     assert k3 != k6
     k_tag = action_key(CwActionSellBenchParam(route_tag='x', **base))
     assert k_tag == k3
+    k_forced = action_key(CwActionSellBenchParam(force_unknown=True, **base))
+    assert k_forced == k3
 
 
 # ===== 开简易武装箱(slot 必填 None 废除形态;from_dict 经共享 action_param_from_dict)=====
