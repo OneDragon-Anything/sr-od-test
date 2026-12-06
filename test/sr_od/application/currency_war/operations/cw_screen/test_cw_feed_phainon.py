@@ -7,12 +7,16 @@
 - 参数不合法(来源域非法、白厄所在的排不是 front/back、定住时长不在 (0, 30] 内、后排格数域外、
   槽位越界或不是整数)→ 构造 op 时抛 ValueError 带原因,op 不执行、零拖拽
   (出处:skills/sr-od-dev-currency-war/references/flow/action-op.md §1「校验落点契约」);
-- 后排格数没传、对局状态里也没有读数 → 构造 op 不报,run 带原因失败、零拖拽。
+- 后排格数没传、对局状态里也没有读数 → 构造 op 不报,run 带原因失败、零拖拽;
+- 起点或终点是未知格(有东西但认不出)→ 构造 op 时抛 ValueError、零拖拽;强制参数直接写在构造参数里
+  (没有 ``param`` 这一层),带 ``force_unknown=True`` 照常执行,状态文案以「强制执行(目标是未知格);」
+  开头、后面是它原来的状态文案(本 op 不记账;出处:flow/action-op.md「带强制参数的拒绝」)。
 """
 from __future__ import annotations
 
 import re
 import time
+import types
 
 import numpy as np
 import pytest
@@ -26,6 +30,15 @@ from test.harness.fixture_controller import (
 
 from one_dragon.base.controller.drag_timing import DragTiming
 from one_dragon.base.controller.pc_controller_base import PcControllerBase
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    BenchSlot,
+    BenchView,
+    ChannelSig,
+    DeployedView,
+    Unit,
+    game_state_of,
+    unknown_unit,
+)
 from sr_od.application.currency_war.obs.cw_back_layout import _layout_prefixes
 from sr_od.application.currency_war.operations.cw_operation_base import CwOperation
 from sr_od.application.currency_war.operations.cw_screen.cw_feed_phainon import (
@@ -34,6 +47,9 @@ from sr_od.application.currency_war.operations.cw_screen.cw_feed_phainon import 
 from sr_od.application.currency_war.prep_actions import row_area_centers
 
 _BLANK = np.zeros((1080, 1920, 3), dtype=np.uint8)
+_OBS = ChannelSig(family='obs', actor='test')
+_E = BenchSlot(kind='empty')
+_U = BenchSlot(kind='unknown')
 
 
 class _RecordingController(FixtureController):
@@ -171,3 +187,53 @@ def test_guard_assertions_leave_zero_drag(feed_env, monkeypatch: pytest.MonkeyPa
                       back_slot_count=back_slot_count)
 
     assert controller.drags == []
+
+
+def _attach_match_gs(ctx: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+                     bench_slots: list, front_slots: list) -> None:
+    """挂假局并写进备战席、上阵两张视图(与观察链同写入口 gs.observe)。"""
+    match = types.SimpleNamespace(session=types.SimpleNamespace())
+    monkeypatch.setattr(ctx, 'cw_match', match)
+    gs = game_state_of(match.session)
+    gs.observe(gs.bench, BenchView(slots=bench_slots), sig=_OBS)
+    gs.observe(gs.deployed, DeployedView(front_slots=front_slots, back_slots=[None] * 6),
+               sig=_OBS)
+
+
+def test_unknown_slot_rejected_at_construction(feed_env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """起点或终点是未知格(有东西但认不出;起点、终点各验一次):构造 op 时抛 ValueError,文案含
+    「是未知格」和「force_unknown=True」,零拖拽(出处:flow/action-op.md「带强制参数的拒绝」)。"""
+    ctx, controller = feed_env
+
+    # 起点是未知格:被拖的角色认不出
+    _attach_match_gs(ctx, monkeypatch, [_U] + [_E] * 8,
+                     [Unit(char_id='白厄', star=1), None, None, None])
+    with pytest.raises(ValueError) as exc_info:
+        CwFeedPhainon(ctx, 'bench', 1, 'front', 1)
+    message = str(exc_info.value)
+    assert '备战席第 1 格是未知格' in message and 'force_unknown=True' in message
+
+    # 终点是未知格:那一格认不出是白厄
+    _attach_match_gs(ctx, monkeypatch,
+                     [BenchSlot(kind='unit', unit=Unit(char_id='刃', star=1))] + [_E] * 8,
+                     [None, unknown_unit(), None, None])
+    with pytest.raises(ValueError) as exc_info:
+        CwFeedPhainon(ctx, 'bench', 1, 'front', 2)
+    assert '前排第 2 格是未知格' in str(exc_info.value)
+    assert controller.drags == []
+
+
+def test_unknown_slot_forced_runs(feed_env, monkeypatch: pytest.MonkeyPatch) -> None:
+    """终点是未知格、带 force_unknown=True(强制参数直接写在构造参数里):构造 op 不抛错;跑完的状态
+    文案以「强制执行(目标是未知格);」开头、后面是它原来的状态文案(本 op 不记账,没有没记的账)。"""
+    ctx, controller = feed_env
+    _stub_screen(monkeypatch, '货币战争-备战')
+    _attach_match_gs(ctx, monkeypatch,
+                     [BenchSlot(kind='unit', unit=Unit(char_id='刃', star=1))] + [_E] * 8,
+                     [None, unknown_unit(), None, None])
+
+    result = _run(ctx, CwFeedPhainon(ctx, 'bench', 1, 'front', 2, force_unknown=True))
+
+    assert result.success, result.status
+    assert result.status.startswith('强制执行(目标是未知格);已把 bench-1 拖到白厄(front-2)身上')
+    assert len(controller.drags) == 1
