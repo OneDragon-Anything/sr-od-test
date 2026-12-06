@@ -5,7 +5,8 @@ details/action-ops.md §3.2 与 §3.5(候选点击位置建了档的两屏:动�
 取点;确认步 = 画面档确认钮中心固定坐标,不截图不找钮;模拟局点击段跳过、确认步按已
 发出簿记)。通用契约(没有对局上下文 / 名单缺席 / 槽位越界 / 零截图零查找与恰一条回执)
 在 ``test_action_registry`` 的选择族参数化用例里,本文件只锁本 op 特有的部分:字典参数
-经 ``coerce_params`` 构造后执行、点卡与确认两个落点、上报把所选卡写进对局状态、模拟局。
+经 ``coerce_params`` 构造后执行、点卡与确认两个落点、上报把所选卡写进对局状态、模拟局、
+名单没读到时槽位不是 1 或 2 照样被拒(本 op 特有)。
 """
 from __future__ import annotations
 
@@ -103,3 +104,22 @@ def test_sim_skips_clicks_but_still_reports_and_notes_receipt(
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1, receipts
     assert receipts[0]['op'] == 'CwActionPickEncounterParam'
+
+
+def test_out_of_range_slot_rejected_at_construction_without_roster(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """遭遇卡只有 1、2 两张:名单还没读进来(没先读屏)、槽位传 3 时照样在构造 op 时被拒,
+    抛 ValueError、文案含「越界」;零点击零回执
+    (出处:skills/sr-od-dev-currency-war/references/flow/action-op.md §1「校验落点契约」)。"""
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    session = SimpleNamespace()
+    monkeypatch.setattr(test_context, 'cw_match',
+                        SimpleNamespace(session=session), raising=False)
+    gs = game_state_of(session)
+
+    with pytest.raises(ValueError, match='越界'):
+        mod.CwActionPickEncounterOp(test_context, CwActionPickEncounterParam(slot=3))
+
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
