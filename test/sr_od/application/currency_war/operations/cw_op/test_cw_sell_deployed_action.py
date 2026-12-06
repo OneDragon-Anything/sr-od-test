@@ -10,7 +10,9 @@
   档,旧点表只匹配基线 6 的必拒形态已消灭);
 - round detail 组装形态:记账拒单帧 detail 带「记账拒单:<reason>(拖拽已
   发生,账未落)」段,正常记账帧不带;
-- sim 形态(port 关闭)机械零调用,自上报照走。
+- sim 形态(port 关闭)机械零调用,自上报照走;
+- 目标格是未知件(有东西但认不出)→ 构造 op 时抛 ValueError、零拖拽;带 ``force_unknown=True``
+  构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」)。
 
 回执形态与没有对局上下文时的入口失败由注册表参数化测试统一锁
 (operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
@@ -26,6 +28,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     DeployedView,
     Unit,
     game_state_of,
+    unknown_unit,
 )
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionSellDeployedParam,
@@ -300,3 +303,42 @@ def test_sim_shape_mechanical_silent_report_walks(sell_ctx, monkeypatch
     assert controller.recorded_drags == []
     assert controller.recorded_mouse_moves == []
     assert gs.deployed.value.front_slots[0] is None
+
+
+#: 目标格是未知件的两种形态:(排, 槽位, 前排列, 后排列);没给的那一排按全空槽种子。
+_UNKNOWN_SLOT_CASES = [
+    pytest.param('front', 2, [None, unknown_unit(), None, None], None, id='front'),
+    pytest.param('back', 3, None, [None, None, unknown_unit(), None, None, None], id='back'),
+]
+
+
+@pytest.mark.parametrize(('row', 'slot', 'front_slots', 'back_slots'), _UNKNOWN_SLOT_CASES)
+def test_unknown_slot_rejected_at_construction(sell_ctx, monkeypatch, row: str,
+                                               slot: int, front_slots, back_slots) -> None:
+    """目标格是未知件(有东西但认不出;前排、后排各一):构造 op 时抛 ValueError,文案含「是未知格」
+    和「force_unknown=True」,零拖拽(出处:flow/action-op.md「带强制参数的拒绝」)。"""
+    gs = _attach_match_gs(sell_ctx, monkeypatch, front_slots=front_slots,
+                          back_slots=back_slots)
+    gs.observe(gs.back_layout, 6, sig=_OBS)   # 后排格数就绪,构造期检查才走得到未知格那一项
+    controller = sell_ctx.controller
+
+    with pytest.raises(ValueError) as exc_info:
+        CwActionSellDeployedOp(sell_ctx, CwActionSellDeployedParam(row=row, slot=slot))
+
+    message = str(exc_info.value)
+    assert f'{"前排" if row == "front" else "后排"}第 {slot} 格是未知格' in message
+    assert 'force_unknown=True' in message
+    assert controller.recorded_drags == [] and controller.recorded_mouse_moves == []
+
+
+@pytest.mark.parametrize(('row', 'slot', 'front_slots', 'back_slots'), _UNKNOWN_SLOT_CASES)
+def test_unknown_slot_forced_constructs(sell_ctx, monkeypatch, row: str, slot: int,
+                                        front_slots, back_slots) -> None:
+    """同样的参数加 force_unknown=True:构造 op 不抛错,构造期不发拖拽。"""
+    _attach_match_gs(sell_ctx, monkeypatch, front_slots=front_slots, back_slots=back_slots)
+    controller = sell_ctx.controller
+
+    _make_op(sell_ctx, CwActionSellDeployedParam(row=row, slot=slot, back_slot_count=6,
+                                                 force_unknown=True))
+
+    assert controller.recorded_drags == [] and controller.recorded_mouse_moves == []

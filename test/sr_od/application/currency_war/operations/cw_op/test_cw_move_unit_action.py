@@ -10,7 +10,10 @@
   发生,账未落)」段,正常记账帧不带;
 - 站位闸门(force=False 且源 / 目标槽上的角色前后台站位与目标排不符)= 构造
   op 时抛 ValueError 零拖拽(参数契约:跨排拖动必须显式传 force=True);
-- sim 形态(port 关闭)机械零调用,自上报照走。
+- sim 形态(port 关闭)机械零调用,自上报照走;
+- 起点或终点是未知格(有东西但认不出;从场上拖到场上、终点是未知格的也算)→ 构造 op 时抛
+  ValueError、零拖拽;带 ``force_unknown=True`` 照常执行,状态文案以「强制执行(目标是未知格);」
+  开头(出处:flow/action-op.md「带强制参数的拒绝」)。
 
 没有对局上下文时本 op 在入口就失败——那条契约由注册表参数化测试统一锁
 (operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
@@ -31,6 +34,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     GameState,
     Unit,
     game_state_of,
+    unknown_unit,
 )
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionMoveUnitParam,
@@ -391,4 +395,56 @@ def test_position_mismatch_on_swap_blocked(move_ctx, monkeypatch) -> None:
     assert front_only in str(exc_info.value)
     assert controller.recorded_drags == []
     assert gs.deployed.value.front_slots[0].char_id == front_only   # 断言零拖拽零记账
+
+
+#: 起点或终点是未知格的三种形态:(起点, 终点, 备战席, 前排, 报错里指的那一格)。
+_UNKNOWN_SLOT_CASES = [
+    pytest.param(('bench', 1), ('front', 1),      # 从未知格拖走
+                 [BenchSlot(kind='unknown')] + [BenchSlot(kind='empty')] * 8, [None] * 4,
+                 '备战席第 1 格是未知格', id='unknown-source'),
+    pytest.param(('bench', 1), ('front', 2),      # 从备战席拖到未知格上
+                 [BenchSlot(kind='unit', unit=_unit('银狼'))]
+                 + [BenchSlot(kind='empty')] * 8, [None, unknown_unit(), None, None],
+                 '前排第 2 格是未知格', id='bench-to-unknown'),
+    pytest.param(('front', 1), ('front', 2),      # 场上拖到场上、终点是未知格
+                 [BenchSlot(kind='empty')] * 9,
+                 [_unit('刃'), unknown_unit(), None, None],
+                 '前排第 2 格是未知格', id='field-to-unknown'),
+]
+
+
+@pytest.mark.parametrize(('src', 'dst', 'bench_slots', 'front_slots', 'rejected'), _UNKNOWN_SLOT_CASES)
+def test_unknown_slot_rejected_at_construction(move_ctx, monkeypatch, src, dst,
+                                               bench_slots, front_slots, rejected: str) -> None:
+    """起点或终点是未知格(有东西但认不出;场上拖到场上、终点是未知格的也算):构造 op 时抛
+    ValueError,文案指明哪一排第几格、含「force_unknown=True」,零拖拽
+    (出处:flow/action-op.md「带强制参数的拒绝」)。"""
+    _attach_match_gs(move_ctx, monkeypatch, bench_slots=bench_slots, front_slots=front_slots)
+    controller = move_ctx.controller
+
+    with pytest.raises(ValueError) as exc_info:
+        CwActionMoveUnitOp(move_ctx, CwActionMoveUnitParam(
+            src_domain=src[0], src_slot=src[1], dst_domain=dst[0], dst_slot=dst[1]))
+
+    assert rejected in str(exc_info.value)
+    assert 'force_unknown=True' in str(exc_info.value)
+    assert controller.recorded_drags == [] and controller.recorded_mouse_moves == []
+
+
+@pytest.mark.parametrize(('src', 'dst', 'bench_slots', 'front_slots', 'rejected'), _UNKNOWN_SLOT_CASES)
+def test_unknown_slot_forced_runs(move_ctx, monkeypatch, src, dst,
+                                  bench_slots, front_slots, rejected: str) -> None:
+    """同样的参数加 force_unknown=True:构造 op 不抛错;假控制器上跑完一遍——拖拽照发,
+    状态文案以「强制执行(目标是未知格);」开头。"""
+    _attach_match_gs(move_ctx, monkeypatch, bench_slots=bench_slots, front_slots=front_slots)
+    op, controller = _make_op(move_ctx, CwActionMoveUnitParam(
+        src_domain=src[0], src_slot=src[1], dst_domain=dst[0], dst_slot=dst[1],
+        force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert (result.status or '').startswith('强制执行(目标是未知格);')
+    assert len(controller.recorded_drags) == 1
 

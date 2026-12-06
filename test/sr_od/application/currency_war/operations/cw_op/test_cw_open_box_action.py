@@ -19,7 +19,9 @@
 - 没有对局上下文(无局):入口失败零点击零上报零声明(不截图、不读、不点;
   状态文案指路先调开局原语);
 - sim 形态(port 关闭)机械零调用,自上报照走(登记与声明照写);
-  env=None 全链跑通。
+  env=None 全链跑通;
+- 目标格是未知格(有东西但认不出)→ 构造 op 时抛 ValueError、零点击;带 ``force_unknown=True``
+  构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」)。
 """
 
 import types
@@ -224,3 +226,30 @@ def test_sim_shape_mechanical_silent_report_walks(open_box_ctx,
     assert isinstance(result.data, WorldDecl)
     assert result.data.trigger == 'open_box'
     assert result.data.slots == (1,)
+
+
+_UNKNOWN_BENCH = [BenchSlot(kind='unknown')] + [BenchSlot()] * 8
+
+
+def test_unknown_slot_rejected_at_construction(open_box_ctx, monkeypatch) -> None:
+    """目标格是未知格(有东西但认不出):构造 op 时抛 ValueError,文案含「是未知格」和
+    「force_unknown=True」,零点击(出处:flow/action-op.md「带强制参数的拒绝」)。"""
+    _attach_match_gs(open_box_ctx, monkeypatch, _UNKNOWN_BENCH)
+    controller = open_box_ctx.controller
+
+    with pytest.raises(ValueError) as exc_info:
+        CwActionOpenBoxOp(open_box_ctx, CwActionOpenBoxParam(slot=1))
+
+    message = str(exc_info.value)
+    assert '备战席第 1 格是未知格' in message and 'force_unknown=True' in message
+    assert controller.recorded_events == [] and controller.recorded_clicks == []
+
+
+def test_unknown_slot_forced_constructs(open_box_ctx, monkeypatch) -> None:
+    """同样的参数加 force_unknown=True:构造 op 不抛错,构造期不点击。"""
+    _attach_match_gs(open_box_ctx, monkeypatch, _UNKNOWN_BENCH)
+
+    _make_op(open_box_ctx, CwActionOpenBoxParam(slot=1, force_unknown=True))
+
+    controller = open_box_ctx.controller
+    assert controller.recorded_events == [] and controller.recorded_clicks == []

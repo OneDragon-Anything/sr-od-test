@@ -9,7 +9,9 @@
   (旧守卫表长只匹配基线 6 的潜在 bug 已消灭);
 - round detail 组装形态:记账拒单帧 detail 带「记账拒单:<码>(拖拽已
   发生,账未落)」段,正常记账帧不带;
-- sim 形态(port 关闭)机械零调用,自上报照走。
+- sim 形态(port 关闭)机械零调用,自上报照走;
+- 目标格是未知件(有东西但认不出)→ 构造 op 时抛 ValueError、零拖拽;带 ``force_unknown=True``
+  构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」)。
 
 回执形态与没有对局上下文时的入口失败由注册表参数化测试统一锁
 (operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
@@ -26,6 +28,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     GameState,
     Unit,
     game_state_of,
+    unknown_unit,
 )
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionWearEquipParam,
@@ -263,4 +266,38 @@ def test_sim_shape_mechanical_silent_report_walks(wear_ctx, monkeypatch
     assert controller.recorded_drags == []
     assert controller.recorded_mouse_moves == []
     assert gs.equips.value == []   # 反查命中占位,记账照走
+
+
+def _attach_unknown_front_slot(wear_ctx, monkeypatch) -> None:
+    """挂假局,上阵视图里前排第 2 格是未知件(有东西但认不出)。"""
+    _attach_match(wear_ctx, monkeypatch)
+    gs = game_state_of(wear_ctx.cw_match.session)
+    gs.observe(gs.deployed, DeployedView(front_slots=[None, unknown_unit(), None, None],
+                                         back_slots=[None] * 6), sig=_OBS)
+
+
+def test_unknown_slot_rejected_at_construction(wear_ctx, monkeypatch) -> None:
+    """目标格是未知件(有东西但认不出):构造 op 时抛 ValueError,文案含「是未知格」和
+    「force_unknown=True」,零拖拽(出处:flow/action-op.md「带强制参数的拒绝」)。"""
+    _attach_unknown_front_slot(wear_ctx, monkeypatch)
+    controller = wear_ctx.controller
+
+    with pytest.raises(ValueError) as exc_info:
+        CwActionWearEquipOp(wear_ctx, CwActionWearEquipParam(
+            src_cx=1740, src_cy=210, row='front', slot=2))
+
+    message = str(exc_info.value)
+    assert '前排第 2 格是未知格' in message and 'force_unknown=True' in message
+    assert controller.recorded_drags == [] and controller.recorded_mouse_moves == []
+
+
+def test_unknown_slot_forced_constructs(wear_ctx, monkeypatch) -> None:
+    """同样的参数加 force_unknown=True:构造 op 不抛错,构造期不发拖拽。"""
+    _attach_unknown_front_slot(wear_ctx, monkeypatch)
+
+    _make_op(wear_ctx, CwActionWearEquipParam(src_cx=1740, src_cy=210, row='front', slot=2,
+                                              force_unknown=True))
+
+    controller = wear_ctx.controller
+    assert controller.recorded_drags == [] and controller.recorded_mouse_moves == []
 

@@ -14,6 +14,9 @@
 
 另锁 ``CwOperation.run_action_op``:画面 op 派发动作 op 时它在构造那一步被拒(抛
 ``ValueError``),助手以失败结束本次访问,状态文案 = 动作标识 + 「未成功:」+ 原因。
+
+另锁 ``reject_unknown_slot``:对局状态没就绪时它不报(取不到对局状态,或那一排还没读进
+对局状态),留给 ``run`` 入口按原样处理。
 """
 from __future__ import annotations
 
@@ -24,6 +27,10 @@ from test.conftest import SrTestContext
 from test.harness.fixture_controller import fast_sleep
 from test.harness.sim_backend_runner import sim_backend_fixture
 
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    GAME_STATE_SCHEMA_VERSION,
+    GameState,
+)
 from sr_od.application.currency_war.kernel.cw_vocab import (
     Action,
     CwActionPickChimeraParam,
@@ -157,3 +164,14 @@ def test_run_action_op_rejected_at_construction_ends_visit(
 
     assert res is not None and res.is_fail
     assert res.status == 'pick_chimera 未成功:param.slot 越界:slot=3 len=2'
+
+
+def test_reject_unknown_slot_silent_when_game_state_not_ready() -> None:
+    """``reject_unknown_slot``:对局状态没就绪时不报,留给 ``run`` 入口按原样处理——取不到对局状态
+    (没有对局上下文)、或那一排还没读进对局状态(值是空),三种域都不抛(三种域的拒绝和带强制
+    执行参数时不报,各动作 op 的用例已经各走过一遍,这里不重复;
+    出处:flow/action-op.md「带强制参数的拒绝」)。"""
+    for domain in ('bench', 'front', 'back'):
+        cw_operation_base.reject_unknown_slot(None, domain, 1)
+        cw_operation_base.reject_unknown_slot(
+            GameState(schema_version=GAME_STATE_SCHEMA_VERSION), domain, 1)

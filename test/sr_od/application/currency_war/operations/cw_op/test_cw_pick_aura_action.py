@@ -4,6 +4,8 @@
 - 零读屏:截图与找钮打成抛异常桩以后 ``run()`` 照常跑完(点击坐标全部来自画面档);
 - 参数不合法(卡位 / 排 / 槽位越界)→ 构造 op 时抛 ``ValueError``;光环名单缺席 → 首轮返回失败、
   文案带原因。两种都零点击零拖拽,不上报、不写回执;
+- 目标格是未知件(有东西但认不出)→ 构造 op 时抛 ``ValueError``、零点击零拖拽;带
+  ``force_unknown=True`` 构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」);
 - 防反选:对局状态里被选中的卡位等于目标卡位时不点卡,其余情况都点目标卡;
 - 三步机械落点:点卡 = 光环卡区中心;拖角色 = 画面档预览槽位中心 → 中央主角槽中心,
   带显式拖拽时序;确认 = 画面档「按钮-确认」中心的微距拖拽;
@@ -26,7 +28,9 @@ from sr_od.application.currency_war.kernel.cw_action_report.pick_aura import (
 )
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
+    DeployedView,
     game_state_of,
+    unknown_unit,
 )
 from sr_od.application.currency_war.kernel.cw_obs_core import area_center
 from sr_od.application.currency_war.kernel.cw_vocab import CwActionPickAuraParam
@@ -172,6 +176,41 @@ def test_invalid_param_asserts_before_clicking(
     assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
     assert gs.chosen_aura.value is None and not gs.receipts.value
     assert journal == []
+
+
+def _setup_unknown_front_slot(test_context: SrTestContext,
+                              monkeypatch: pytest.MonkeyPatch) -> tuple:
+    """挂对局容器,上阵视图里前排第 1 格是未知件(有东西但认不出);返回(状态容器, 控制器)。"""
+    gs, ctrl, _journal = _setup(test_context, monkeypatch)
+    gs.observe(gs.deployed, DeployedView(front_slots=[unknown_unit(), None, None, None],
+                                         back_slots=[None] * 6), sig=_OBS)
+    return gs, ctrl
+
+
+def test_unknown_slot_rejected_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """目标格是未知件(有东西但认不出):构造 op 时抛 ValueError,文案含「是未知格」和
+    「force_unknown=True」,零点击零拖拽(出处:flow/action-op.md「带强制参数的拒绝」)。"""
+    _gs, ctrl = _setup_unknown_front_slot(test_context, monkeypatch)
+
+    with pytest.raises(ValueError) as exc_info:
+        CwActionPickAura(test_context, CwActionPickAuraParam(
+            aura_card_slot=1, row='front', slot=1))
+
+    message = str(exc_info.value)
+    assert '前排第 1 格是未知格' in message and 'force_unknown=True' in message
+    assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
+
+
+def test_unknown_slot_forced_constructs(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同样的参数加 force_unknown=True:构造 op 不抛错,构造期不点击不拖拽。"""
+    _gs, ctrl = _setup_unknown_front_slot(test_context, monkeypatch)
+
+    CwActionPickAura(test_context, CwActionPickAuraParam(
+        aura_card_slot=1, row='front', slot=1, force_unknown=True))
+
+    assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
 
 
 def test_no_match_context_fails_before_clicking(

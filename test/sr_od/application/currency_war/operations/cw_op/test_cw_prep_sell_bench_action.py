@@ -12,7 +12,10 @@
   发生,账未落)」段,正常记账帧不带;
 - ledger:商店域 env 卖出帧 total_sell+1,备战域/env=None 无 ledger 零
   异常跳过;
-- sim 形态(port 关闭)机械零调用,自上报照走。
+- sim 形态(port 关闭)机械零调用,自上报照走;
+- 目标格是未知格(有东西但认不出)→ 构造 op 时抛 ValueError、零拖拽;带 ``force_unknown=True``
+  照常执行,状态文案以「强制执行(目标是未知格);」开头、后面接没记的账
+  (出处:flow/action-op.md「带强制参数的拒绝」)。
 
 回执形态(备战发 = detail 取 round status;店内发 = 无 detail、载荷带 action)与
 没有对局上下文时的入口失败由注册表参数化测试统一锁
@@ -325,3 +328,36 @@ def test_direct_call_in_open_shop_screen_writes_shop_form_receipt(
     assert list(gs.receipts.value or []) == [{
         'op': 'CwActionSellBenchParam', 'reason': '', 'screen': SHOP_SCREEN_NAME,
         'action': serialize_action(param)}]
+
+
+_UNKNOWN_BENCH = [BenchSlot(kind='unknown')] + [BenchSlot()] * 8
+
+
+def test_unknown_slot_rejected_at_construction(sell_ctx, monkeypatch) -> None:
+    """目标格是未知格(有东西但认不出):构造 op 时抛 ValueError,文案含「是未知格」和
+    「force_unknown=True」,零拖拽(出处:flow/action-op.md「带强制参数的拒绝」)。"""
+    _attach_match_gs(sell_ctx, monkeypatch, _UNKNOWN_BENCH)
+    controller = sell_ctx.controller
+
+    with pytest.raises(ValueError) as exc_info:
+        CwActionSellBenchOp(sell_ctx, CwActionSellBenchParam(slot=1))
+
+    message = str(exc_info.value)
+    assert '备战席第 1 格是未知格' in message and 'force_unknown=True' in message
+    assert controller.recorded_drags == [] and controller.recorded_mouse_moves == []
+
+
+def test_unknown_slot_forced_runs_and_reports_unaccounted(sell_ctx, monkeypatch) -> None:
+    """同样的参数加 force_unknown=True:构造 op 不抛错;假控制器上跑完一遍——拖拽照发、那一格
+    置空,状态文案以「强制执行(目标是未知格);」开头,后面接记账函数给的没记的账。"""
+    gs = _attach_match_gs(sell_ctx, monkeypatch, _UNKNOWN_BENCH)
+    op, controller = _make_op(sell_ctx, CwActionSellBenchParam(slot=1, force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert (result.status or '').startswith('强制执行(目标是未知格);')
+    assert '没记的账:forced_unknown:income_skipped(以下一次读屏为准)' in (result.status or '')
+    assert len(controller.recorded_drags) == 1
+    assert gs.bench.value.slots[0].kind == 'empty'
