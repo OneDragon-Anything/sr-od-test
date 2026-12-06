@@ -212,6 +212,10 @@ def test_read_gold_opt_real_frames(
 ) -> None:
     """真帧回归:样本贴到空白画布的原位置上,走真的找图标、真的文字识别,读数 = 看过图确认的数。
 
+    期望读不到的两张(入账闪动 66、详情面板遮挡 +1)还要在「找图标」一步就 None:它们的图标匹配分
+    都低于采信线 ``_GOLD_ICON_TM_THR``,靠这道门拦住;这条锁的就是门在拦——采信线被调低时它变红
+    (最终读数有文字门兜着,可能仍是 None,单靠读数断言盖不住调线这种改坏)。
+
     每个参数的出处见 :data:`_REAL_FRAMES`(来源帧 ``.debug/sr_od_mcp/screenshot/<frame>``、截图日期、画面上是什么)。
     样本文件不在就 skip。
     """
@@ -219,8 +223,11 @@ def test_read_gold_opt_real_frames(
     if not path.is_file():
         pytest.skip(f'样本缺失:{path}')
     patch = cv2_utils.read_image(str(path))
+    screen = _paste(patch)
 
-    got = read_gold_opt(test_context, _paste(patch))
+    got = read_gold_opt(test_context, screen)
 
+    if expected is None:
+        assert mod._find_gold_icon(test_context, screen) is None, f'{sample}:找图标不该认出金币图标'
     assert got == expected, (
         f'{sample}:来源帧 {frame}({frame_date}),画面上是:{what};期望 {expected},实际 {got}')
