@@ -10,7 +10,11 @@
   (两边是同一个函数);
 - 没有对局上下文:回执原因写「没有对局上下文」,给 agent 看的读数照样有;
 - 历史图(调用方传图片路径读的图):有对局上下文也不写,回执原因写明,读数照样有;
-- 采集停机钩子触发过的帧回执不可用(原因代码进 ``halt_reason``),读数已写入撤不回;
+- 认不出的格子如实记成未知格写进状态容器(占位、不算角色),回执照常可用;给 agent 看的读数里是
+  ``kind=unknown``,和状态里的格子对得上(规则出处 flow/guards.md「认不出的格子如实上报」);
+- 被门挡住的帧那一域不写、不沿用、不对账,状态里留上一次的值,给 agent 看的读数里对应的键是 None:
+  有上层画面盖着、合成确认浮层在场 → 备战席和上阵两排;金币说明浮层开着 → 只有备战席;门的读数抛异常 → 不挡;
+- 认不出的格子留证经汇点落盘:一格一张裁片加一张整帧,同一格隔一段时间才再留;
 - 开商店画面的观察器:结果省掉被面板挡住的键,多给商店牌、刷新概率、刷新钮免费次数三个键;
   三个变体画面多给一句 ``state_note``;
 - 模拟后端下不产生回执。
@@ -18,6 +22,7 @@
 真识别链的用例每张帧读一遍。它们锁的是编排(读几次、写哪些字段),不锁认装备读得对不对,
 所以整帧读数用的装备模板库换成缩小的子集(``narrow_cw_frame_libraries``);认装备在全库下读得对,
 由识别类测试锁。头像模板库保持全库:认不出的角色会让整帧回执变成不可用。
+判未知格那一段和写入口的用例把「认一遍」里的识别全打成桩(单条不到 1 秒),只留判未知格、拼视图、写状态走真的。
 这些用例按实时帧跑(观察器在实机上跑的也是实时帧,历史图不写状态):假控制器的画面设成用例
 自己的帧(读数里的双帧门重读时拿到的还是同一张),留证目录、停机调用、节点图标采集都收口到
 测试自己这边(见 ``manual_env``)。容器用 SimpleNamespace 仿造(观察器只读 session 一个字段),
@@ -33,21 +38,32 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pytest
 from test.conftest import SrTestContext, narrow_cw_frame_libraries
 
 from one_dragon.base.geometry.rectangle import Rect
+from one_dragon.utils import cv2_utils
 from sr_od.application.currency_war.kernel import (
     cw_game_state,
     cw_obs_core,
+    cw_reconcile,
     cw_state_journal,
 )
 from sr_od.application.currency_war.kernel.cw_game_state import (
+    BenchSlot,
     BenchView,
+    ChannelSig,
+    DeployedView,
     Unit,
+    bench_slot_is_unknown,
     game_state_of,
+    unit_is_unknown,
 )
-from sr_od.application.currency_war.obs import currency_war_cv as cv_mod
+from sr_od.application.currency_war.kernel.cw_prep_actions import (
+    PrepObservation,
+)
+from sr_od.application.currency_war.obs import cw_back_layout as back_layout
 from sr_od.application.currency_war.obs import cw_convert_marker as marker_mod
 from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
 from sr_od.application.currency_war.obs import cw_observe_full as full_mod
@@ -72,10 +88,13 @@ if TYPE_CHECKING:
 
     from cv2.typing import MatLike
 
+    from sr_od.application.currency_war.kernel.cw_game_state import GameState
+
 #: 归档帧(画面名, 子态)。
 _PREP_FRAME: tuple[str, str] = ('货币战争-备战', 'deployed_p1r9')
-#: 本赛季的干净备战帧:每个占着的备战席槽都认得出,采集停机钩子不在它上面触发。
+#: 本赛季的干净备战帧:每个占着的备战席槽都认得出,没有未知格。
 _CLEAN_FRAME: tuple[str, str] = ('货币战争-备战', '后排7槽-佩佩')
+#: 上赛季的免战帧:有认不出的槽位(占着却认不出),判成未知格。
 _SKIP_FRAME: tuple[str, str] = ('货币战争-备战-免战', '跳过态')
 _TEA_FRAME: tuple[str, str] = ('货币战争-备战-茶歇预告', '茶歇预告态')
 #: 本赛季的选择主角形态备战帧:出战钮是「选择主角」;白厄在后排第 4 格,可转化标记在。
@@ -94,17 +113,20 @@ def _small_frame_libraries(test_context: SrTestContext, monkeypatch: pytest.Monk
 @pytest.fixture
 def manual_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
                tmp_path: Path) -> Iterator[types.SimpleNamespace]:
-    """有对局上下文的环境:上下文挂一个对局容器,状态流水装到 tmp_path,停机钩子触发账、
-    节点图标采集防抖表、位面轮次缓存都换成本用例自己的(都是模块级状态,不留给别的
-    用例)。状态流水的缓冲阈值调到很大:落盘只可能来自本用例显式调的 flush。
+    """有对局上下文的环境:上下文挂一个对局容器,状态流水装到 tmp_path;模块级状态(停机钩子触发账、
+    节点图标采集防抖表、已确认是未知格的小表、位面轮次缓存)都换成本用例自己的,不留给别的用例。
+    状态流水的缓冲阈值调到很大:落盘只可能来自本用例显式调的 flush。
 
     这些用例按实时帧跑(观察器在实机上跑的也是实时帧;历史图不写状态,另有用例锁)。
-    实时路径上会碰到的三处收口:留证目录指 tmp_path;停机调用换成记录桩(真的运行
-    上下文是全部用例共用的,不能被改成停止状态);节点行里没认出的图标不采集(采集会往
-    项目目录写图)。假控制器的画面由用例设成本用例自己的帧(见 ``_live_frame``)。"""
+    实时路径上会碰到的几处收口:留证目录指 tmp_path;停机调用换成空桩(真的运行上下文是全部
+    用例共用的,不能被改成停止状态);节点行里没认出的图标不采集(采集会往项目目录写图);
+    未知格复核前的等待调成 0(真机上是等动画过去,测试里画面是假的)。假控制器的画面由用例设成
+    本用例自己的帧(见 ``_live_frame``)。"""
     match = types.SimpleNamespace(session=types.SimpleNamespace())
     monkeypatch.setattr(test_context, 'cw_match', match)
     monkeypatch.setattr(cw_obs_core, '_STOP_HOOK_LEDGER', OrderedDict())
+    monkeypatch.setattr(identity_mod, '_UNKNOWN_SLOT_CONFIRMED_BY_ID', {})
+    monkeypatch.setattr(identity_mod, 'UNKNOWN_SLOT_RECHECK_WAIT', 0.0)
     monkeypatch.setattr(pmod, '_NODE_ICON_SHOT_TS', {})
     reset_phase_round_cache()
     journal = tmp_path / 'state' / 'journal.jsonl'
@@ -113,10 +135,10 @@ def manual_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     import sr_od.application.currency_war.kernel.cw_observe as observe_mod
     monkeypatch.setattr(observe_mod, '_SHOT_DIR', tmp_path / 'shots')
     monkeypatch.setattr(pmod, '_capture_unrecognized_node_icons', lambda *a, **k: None)
-    stops: list[dict] = []
     monkeypatch.setattr(test_context, 'run_context', types.SimpleNamespace(
-        stop_running=lambda **kwargs: stops.append(kwargs)))
-    yield types.SimpleNamespace(ctx=test_context, match=match, journal=journal, stops=stops)
+        stop_running=lambda **kwargs: None))
+    yield types.SimpleNamespace(ctx=test_context, match=match, journal=journal,
+                                shots=tmp_path / 'shots')
     cw_state_journal.reset_state_telemetry()
 
 
@@ -176,15 +198,6 @@ def _fields_written(rows: list[dict]) -> set[str]:
 
 def _actors_of(rows: list[dict]) -> set[str]:
     return {row['sig']['actor'] for row in rows}
-
-
-def _make_every_bench_slot_unrecognized(monkeypatch: pytest.MonkeyPatch) -> None:
-    """让身份读链认不出任何槽位、每个槽位都判「占用」:备战席上每一槽都是「占着又
-    认不出」,召唤物停机钩子确认触发条件(记触发账)。物品槽识别照跑真识别——帧上的
-    角色不会被认成占槽物品。"""
-    monkeypatch.setattr(identity_mod, 'identify_slots_tiered',
-                        lambda *args, **kwargs: [])
-    monkeypatch.setattr(cv_mod, 'slot_occupied', lambda screen, x, y: True)
 
 
 def _fake_reading(shop_open: bool = False) -> full_mod.PrepFrameReading:
@@ -307,12 +320,12 @@ def test_clean_prep_frame_written_once(
 
 def test_clean_skip_frame_written_once(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
-    """免战帧:免战画面的观察器同样调一次、写状态。
+    """免战帧:免战画面的观察器同样调一次、写状态;帧上认不出的槽位写进状态的是未知格。
 
-    期望表现(画面观察器在备战家族画面上写状态):只给普通备战画面配观察器的话,这种
-    帧上状态就断了。这张归档帧是上赛季的画面,有认不出的槽位,采集停机钩子会在它上面
-    触发——触发时读数照样写、回执如实说不可用(带原因代码);所以这里锁的是「调一次、
-    写了、回执和钩子的账对得上」。"""
+    期望表现(画面观察器在备战家族画面上写状态;认不出的格子如实上报,flow/guards.md「认不出的格子如实上报」):
+    只给普通备战画面配观察器的话,这种帧上状态就断了。这张归档帧是上赛季的画面,备战席第 1、3 格和前排第 1 格
+    放的是同一张粉发角色卡,头像模板认不出(真值逐格看图核对过:三格都有卡)——占着却认不出的格子
+    记成未知格(占位、不算角色),给 agent 看的读数和状态里的格子对得上。"""
     image = _live_frame(manual_env, monkeypatch, _SKIP_FRAME)
     calls = _count_observe_calls(monkeypatch)
     receipts: list[dict] = []
@@ -324,9 +337,11 @@ def test_clean_skip_frame_written_once(
     assert len(calls) == 1
     assert {'bench', 'deployed'} <= _fields_written(rows)
     receipt = receipts[0]
-    expected_reason = (obase.UNKNOWN_ITEM_REASON if receipt['halt_reason'] is not None else None)
-    assert (receipt['written'], receipt['reason']) == (receipt['halt_reason'] is None, expected_reason)
+    assert (receipt['written'], receipt['reason']) == (True, None)
     assert set(full_mod.PREP_EXTRAS_DOC) <= set(receipt['extras'])
+    assert _assert_unknown_slots_agree(game_state_of(manual_env.match.session),
+                                       receipt['extras']) == {
+        'bench': {1, 3}, 'front': {1}, 'back': set()}
 
 
 def test_clean_tea_notice_frame_written_once(
@@ -642,47 +657,286 @@ def test_variant_observers_add_state_note(observer_type: type, screen_name: str)
     assert observer.extras_doc['state_note'] == full_mod.PREP_VARIANT_STATE_NOTES[screen_name]
 
 
-# ===== 采集停机钩子触发过的帧 =====
+# ===== 认不出的格子与过门:写入口、留证 =====
 
-def test_frame_with_stop_hook_fired_is_unusable(
+#: 全桩读链里占用判断说有人的格子,按域分组 ``{域: {槽号}}``(槽号 = 域内 1 基物理槽号)。
+_OCCUPIED: dict[str, set[int]] = {'bench': {1, 6}, 'front': {1, 2}, 'back': {3}}
+#: 其中认不出的格子 ``{域: 槽号}``:备战席第 1 格、前排第 1 格认得出,这三格认不出。
+_UNKNOWN: dict[str, int] = {'bench': 6, 'front': 2, 'back': 3}
+_UNKNOWN_SETS: dict[str, set[int]] = {d: {s} for d, s in _UNKNOWN.items()}
+#: 留证文件名里对这三个格子的叫法(按设计定死:``unknown_slot_<排名><槽号>__<内容哈希>.png``、
+#: ``unknown_slot_frame_<排名><槽号>.png``,建档的人按这个名字找文件),和取样色(三个域各一种)。
+_EVIDENCE_WHERE: dict[str, str] = {'bench': '备战席6', 'front': '前排2', 'back': '后排3'}
+_PAINT: dict[str, tuple[int, int, int]] = {
+    'bench': (200, 30, 40), 'front': (30, 200, 40), 'back': (30, 40, 200)}
+
+_SEEDED_BENCH = BenchView(slots=[BenchSlot(kind='unit', unit=Unit('卡芙卡', star=1))]
+                          + [BenchSlot(kind='empty')] * 8)
+_SEEDED_DEPLOYED = DeployedView(
+    front_slots=[Unit('停云', star=1), None, None, None],
+    back_slots=[Unit('火花', star=1)] + [None] * 5)
+
+
+def _slot_rects(ctx: SrTestContext) -> dict[str, dict[int, Rect]]:
+    """画面档里三个域的槽位矩形 ``{域: {槽号: 矩形}}``(后排按 7 格档)。"""
+    return {'bench': dict(identity_mod._ctx_slots(ctx, '备战栏', 9)),
+            'front': dict(identity_mod._ctx_slots(ctx, '前排', 4)),
+            'back': dict(back_layout.back_row_slot_rects_ctx(ctx, '后排7槽'))}
+
+
+def _stub_frame_recognition(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, *,
+        block: str | Exception | None = None, gold_overlay: bool = False,
+        paint: dict[str, tuple[int, int, int]] | None = None,
+) -> np.ndarray:
+    """把「认一遍」里的识别全换成桩,只留判未知格那一段、拼视图、写状态走真的;返回首帧(1080p)。
+    ``block`` = 过门交回的结果(None = 不挡;给异常 = 门的读数抛异常),``gold_overlay`` = 金币说明浮层开没开;
+    占用判断只在 ``_OCCUPIED`` 的格子中心说有人,认角色固定认出备战席第 1 格、前排第 1 格,后排 7 格档一个都认不出;
+    画面上阵规模取前后排占用格数(人数交叉核对不留分歧)。``paint`` = ``{域: 颜色}``,把该域那个认不出的格子涂上
+    这种颜色(验留证裁片用)。假控制器交回的第二帧与首帧同一张。"""
+    ctx = manual_env.ctx
+    rects = _slot_rects(ctx)
+
+    def _centre(rect: Rect) -> tuple[int, int]:
+        return (rect.x1 + rect.x2) // 2, (rect.y1 + rect.y2) // 2
+
+    occupied_at = {_centre(rects[d][s]) for d, slots in _OCCUPIED.items() for s in slots}
+
+    def _occupied(screen, x, y, *_a, **_k) -> bool:   # noqa: ANN001, ANN002
+        return (x, y) in occupied_at
+
+    def _gate(*_a, **_k) -> str | None:
+        if isinstance(block, Exception):
+            raise block
+        return block
+
+    back_slots = list(rects['back'].items())
+    monkeypatch.setattr(full_mod, 'read_prep_frame_light',
+                        lambda *_a, **_k: full_mod.PrepFrameLight())
+    monkeypatch.setattr(full_mod, 'start_gold_probe', lambda *_a: None)
+    monkeypatch.setattr(full_mod, 'read_phase_round', lambda *_a, **_k: (1, 1))
+    monkeypatch.setattr(full_mod, 'read_level', lambda *_a, **_k: 3)
+    monkeypatch.setattr(full_mod, 'resolve_back_slots', lambda *_a, **_k: {
+        'n': 7, 'prefix': '后排7槽', 'n_raw': 7, 'unknown': False, 'frozen': False})
+    monkeypatch.setattr(full_mod, 'front_summon_extra', lambda *_a, **_k: 0)
+    monkeypatch.setattr(full_mod, 'read_game_state', lambda *_a, **_k: GameStateReadReceipt(
+        deploy_count=sum(len(slots) for d, slots in _OCCUPIED.items() if d != 'bench')))
+    monkeypatch.setattr(full_mod, 'ensure_portrait_templates', lambda _ctx: {'t': object()})
+    monkeypatch.setattr(full_mod, 'ensure_equip_tm_templates', lambda _ctx: {'g': object()})
+    monkeypatch.setattr(full_mod, 'identify_bench_row',
+                        lambda *_a, **_k: [(1, Unit('爻光', star=1))])
+    monkeypatch.setattr(full_mod, 'identify_front_row',
+                        lambda *_a, **_k: [(1, Unit('绯英', star=2))])
+    monkeypatch.setattr(full_mod, 'identify_back_row', lambda *_a, **_k: ([], back_slots))
+    monkeypatch.setattr(full_mod, 'slot_occupied', _occupied)
+    monkeypatch.setattr(identity_mod, 'slot_occupied', _occupied)
+    monkeypatch.setattr(full_mod, 'prep_frame_block_reason', _gate)
+    monkeypatch.setattr(full_mod, 'gold_info_overlay_open', lambda *_a: gold_overlay)
+    # 其余读数都给「没有」:不认穿戴装备、晶矿、武装箱、占槽物品、节点行、各处横幅和图标,不认白厄标记
+    monkeypatch.setattr(full_mod, 'read_row_equipped', lambda *_a, **_k: {})
+    monkeypatch.setattr(full_mod, 'read_ore_sights', lambda *_a: [])
+    monkeypatch.setattr(full_mod, 'read_armory_boxes', lambda *_a: [])
+    monkeypatch.setattr(full_mod, '_bench_item_kind_by_slot', lambda *_a: {})
+    for name in ('after_deployed_row_read', 'read_node_sequence', 'read_owned_equips_cells',
+                 'read_rail_shop', 'read_moon_game', 'read_elation_banner',
+                 'read_chimera_banner_cv', 'read_chimera_energy_text', 'read_convert_marker',
+                 'read_front_aura_slot'):
+        monkeypatch.setattr(full_mod, name, lambda *_a, **_k: None)
+    monkeypatch.setattr(full_mod, 'write_equipped_logs', lambda _logs: None)
+    monkeypatch.setattr(full_mod, 'is_merge_effect_window', lambda _s: False)
+    monkeypatch.setattr(full_mod, '_read_synthesis_overlay', lambda *_a: (None, None, None))
+    monkeypatch.setattr(full_mod, '_read_overflow_card', lambda *_a: '')
+    monkeypatch.setattr(pmod, 'find_area', lambda *_a, **_k: False)
+    frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    for domain, color in (paint or {}).items():
+        r = rects[domain][_UNKNOWN[domain]]
+        frame[r.y1:r.y2, r.x1:r.x2] = color
+    monkeypatch.setattr(ctx.controller, 'mock_screenshot', frame.copy())
+    return frame
+
+
+def _seed_bench_and_deployed(session: object) -> GameState:
+    """给状态容器的备战席和上阵位各写一份已知值(观察态),返回状态容器。"""
+    gs = game_state_of(session)
+    sig = ChannelSig(family='obs', actor='test')
+    gs.observe(gs.bench, _SEEDED_BENCH, sig=sig)
+    gs.observe(gs.deployed, _SEEDED_DEPLOYED, sig=sig)
+    return gs
+
+
+def _record_reconcile_inputs(monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
+    """给跟踪对账包一层记录(真函数照跑),返回每次调用收到的 (备战席视图, 上阵视图)。"""
+    seen: list[tuple] = []
+    real = cw_reconcile.reconcile_tracking
+
+    def recording(session, bench, deployed, *args, **kwargs):   # noqa: ANN001, ANN002
+        seen.append((bench, deployed))
+        return real(session, bench, deployed, *args, **kwargs)
+
+    monkeypatch.setattr(cw_reconcile, 'reconcile_tracking', recording)
+    return seen
+
+
+def _observe(manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+             image: object) -> tuple[dict, PrepObservation, list[dict]]:
+    """普通备战画面的观察器读一帧;返回 (回执, 观察载体, 这一帧状态流水新增的行)。"""
+    seen: list[PrepObservation] = []
+    real = pmod.observe_prep_screen
+
+    def counting(*args, **kwargs):   # noqa: ANN001, ANN002
+        obs, ores = real(*args, **kwargs)
+        seen.append(obs)
+        return obs, ores
+
+    monkeypatch.setattr(pmod, 'observe_prep_screen', counting)
+    receipts: list[dict] = []
+    rows = _rows_written_by(manual_env, lambda: receipts.append(
+        pmod.BattlePrepObserver().observe(manual_env.ctx, image, None)))
+    return receipts[0], seen[0], rows
+
+
+def _unknown_slots_of_state(gs: GameState) -> dict[str, set[int]]:
+    """状态容器三个域里的未知格子号 ``{域: {槽号}}``(槽号 = 域内 1 基物理槽号)。"""
+    deployed = gs.deployed.value
+    return {'bench': {i for i, s in enumerate(gs.bench.value.slots, 1)
+                      if bench_slot_is_unknown(s)},
+            **{row: {i for i, u in enumerate(getattr(deployed, f'{row}_slots'), 1)
+                    if unit_is_unknown(u)}
+               for row in ('front', 'back')}}
+
+
+def _unknown_slots_of_extras(extras: dict, row: str) -> set[int]:
+    """给 agent 看的读数里 ``<排>_line`` 上 kind=unknown 的格子号。"""
+    return {s['slot'] for s in extras[f'{row}_line'] if s['kind'] == 'unknown'}
+
+
+def _assert_unknown_slots_agree(gs: GameState, extras: dict) -> dict[str, set[int]]:
+    """状态里的未知格和给 agent 看的读数里 kind=unknown 的格子是同一批(两面同集);返回状态里的 ``{域: {槽号}}``。"""
+    unknown = _unknown_slots_of_state(gs)
+    shown = {'bench': {i for i, s in enumerate(extras['bench']['slots'], 1)
+                       if s['kind'] == 'unknown'},
+             **{row: _unknown_slots_of_extras(extras, row) for row in ('front', 'back')}}
+    assert unknown == shown
+    return unknown
+
+
+@pytest.mark.parametrize('block', ['upper:货币战争-备战-角色详情', 'synthesis_overlay'],
+                         ids=['上层画面在场', '合成确认浮层在场'])
+def test_blocked_frame_leaves_bench_and_deployed_untouched(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+        block: str) -> None:
+    """被门挡住(有上层画面盖着、合成确认浮层在场):备战席和上阵两排这一帧都不写——状态里没变、
+    字段来源没被改成「沿用」、状态流水里这两个字段没有写入行、对账函数收到的两个视图参数都是空值、
+    给 agent 看的读数里 bench、front_line、back_line、board 是 None。
+
+    期望表现(认不出的格子如实上报,flow/guards.md「不判也不写的帧」):被盖住的格子判不了,照常写会把
+    被盖住的格子当成空格;沿用会把字段的来源改成「沿用」,刚做完的动作的对账就被跳过了,对账不停下还会
+    留假的「对账纠漂」。所以对账和读数一起停,状态原样不动。"""
+    frame = _stub_frame_recognition(manual_env, monkeypatch, block=block)
+    gs = _seed_bench_and_deployed(manual_env.match.session)
+    reconciled = _record_reconcile_inputs(monkeypatch)
+
+    receipt, obs, rows = _observe(manual_env, monkeypatch, frame)
+
+    assert reconciled == [(None, None)], '对账函数收到的两个视图参数都是空值'
+    assert gs.bench.source == 'observation' and gs.deployed.source == 'observation'
+    assert gs.bench.value == _SEEDED_BENCH and gs.deployed.value == _SEEDED_DEPLOYED
+    assert {'bench', 'deployed'}.isdisjoint(row['field'] for row in rows)
+    assert obs.slots_written == {'bench': False, 'front': False, 'back': False}
+    assert {k: receipt['extras'][k]
+            for k in ('bench', 'front_line', 'back_line', 'board')} == {
+        'bench': None, 'front_line': None, 'back_line': None, 'board': None}
+
+
+def test_gold_info_overlay_blocks_only_bench(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
-    """召唤物停机钩子在这一帧触发过:观察照做(读数撤不回),回执不可用并带原因代码;
-    给 agent 看的读数照样交回。
+    """金币说明浮层开着(只盖住备战席右端):只有备战席不写、不沿用、对账传空值、读数给 None;
+    前后排照常读、照常写,认不出的格子写的是上场未知格,读数里是 kind=unknown。
 
-    钩子在观察器路径上真触发:它收到的帧就是观察器收到的那个对象,记的账观察器查得到。"""
-    image = _live_frame(manual_env, monkeypatch, _PREP_FRAME)
-    calls = _count_observe_calls(monkeypatch)
-    _make_every_bench_slot_unrecognized(monkeypatch)
+    期望表现(认不出的格子如实上报,flow/guards.md「不判也不写的帧」):金币说明浮层盖不到上阵两排。"""
+    frame = _stub_frame_recognition(manual_env, monkeypatch, gold_overlay=True)
+    gs = _seed_bench_and_deployed(manual_env.match.session)
+    reconciled = _record_reconcile_inputs(monkeypatch)
 
-    receipt = pmod.BattlePrepObserver().observe(manual_env.ctx, image, None)
+    receipt, obs, _rows = _observe(manual_env, monkeypatch, frame)
 
-    assert len(calls) == 1, '钩子触发不拦观察,读数照常写入'
-    assert (receipt['written'], receipt['reason'], receipt['halt_reason']) == (
-        False, obase.UNKNOWN_ITEM_REASON, 'summon_unknown')
-    assert set(receipt['extras']) <= set(full_mod.PREP_EXTRAS_DOC)
-    assert manual_env.stops == [{'reason': 'hook:summon_unknown', 'save_screenshot': True}], \
-        '前提:普通备战帧上钩子确实走到了停机'
+    assert reconciled[0][0] is None
+    assert gs.bench.source == 'observation' and gs.bench.value == _SEEDED_BENCH
+    assert gs.deployed.source == 'observation'
+    assert obs.slots_written == {'bench': False, 'front': True, 'back': True}
+    unknown = _unknown_slots_of_state(gs)
+    assert unknown == {'bench': set(), **{d: _UNKNOWN_SETS[d] for d in ('front', 'back')}}
+    assert all(_unknown_slots_of_extras(receipt['extras'], d) == _UNKNOWN_SETS[d]
+               for d in ('front', 'back'))
+    assert receipt['extras']['bench'] is None and receipt['extras']['board'] is not None
 
 
-def test_stop_hook_on_skip_frame_unusable_and_stable_across_reads(
+def test_gate_read_error_does_not_block_writes(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
-    """免战帧上有认不出的槽位:钩子过不了自己的帧态门(不停机),回执同样不可用;同一张
-    帧连读两次,两次回执一样。
+    """门的读数抛异常:这一帧不挡,照判照写——备战席和上阵照常写进状态,认不出的格子写的是未知格,
+    给 agent 看的读数和状态里的格子对得上。
 
-    期望表现(按帧记的停机钩子触发账):记账先于钩子内部的各道门,过不了门的帧上账
-    也有这一帧——否则认不出的槽位被丢掉了,回执却报成可用。「第二次留证按内容去重、
-    钩子不再停」那半边由 obs/test_identity_obs.py 的钩子用例锁。"""
-    image = _live_frame(manual_env, monkeypatch, _SKIP_FRAME)
-    _make_every_bench_slot_unrecognized(monkeypatch)
-    observer = pmod.BattlePrepSkipObserver()
+    期望表现(认不出的格子如实上报,flow/guards.md「不判也不写的帧」):门的异常要是挡住写入,
+    备战席会一直停在上一次的值上,比写错一帧更糟。"""
+    frame = _stub_frame_recognition(manual_env, monkeypatch, block=RuntimeError('识别异常'))
 
-    first = observer.observe(manual_env.ctx, image, None)
-    second = observer.observe(manual_env.ctx, image, None)
+    receipt, obs, rows = _observe(manual_env, monkeypatch, frame)
 
-    assert manual_env.stops == [], '免战帧不在钩子帧态门的名单里:不停机'
-    assert (first['written'], first['reason'], first['halt_reason']) == (
-        False, obase.UNKNOWN_ITEM_REASON, 'summon_unknown')
-    assert second == first
+    assert {'bench', 'deployed'} <= _fields_written(rows)
+    assert obs.slots_written == {'bench': True, 'front': True, 'back': True}
+    assert _assert_unknown_slots_agree(game_state_of(manual_env.match.session),
+                                       receipt['extras']) == _UNKNOWN_SETS
+
+
+def test_unknown_slot_evidence_saved_once_per_interval(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """留证:认不出的格子(备战席第 6 格、前排第 2 格、后排第 3 格)每格留一张裁片和一张整帧,落在留证目录;
+    裁片就是画面档里那一格的矩形,每边不加余量。同一格马上再读一次不新增文件。
+
+    期望表现(认不出的格子如实上报,flow/guards.md「留证与建档」):同一格两次留证之间至少隔
+    ``UNKNOWN_SLOT_EVIDENCE_INTERVAL`` 秒,间隔由读链算——不然一张整局认不出的卡,每读一屏就多存一套。"""
+    frame = _stub_frame_recognition(manual_env, monkeypatch, paint=_PAINT)
+    session = manual_env.match.session
+
+    def read() -> full_mod.PrepFrameReading:
+        return pmod.observe_prep_screen(manual_env.ctx, frame, heavy=True, session=session,
+                                        find_area=lambda *_a: False)[0].reading
+
+    first = read()
+    names = sorted(p.name for p in manual_env.shots.iterdir())
+    second = read()
+
+    assert first.unknown_evidence == (('bench', 6), ('front', 2), ('back', 3))
+    assert second.unknown_evidence == (), '同一格的留证间隔没到,这一帧不留'
+    assert sorted(p.name for p in manual_env.shots.iterdir()) == names, '同一格马上再读不新增'
+    assert [n for n in names if n.startswith('unknown_slot_frame_')] == sorted(
+        f'unknown_slot_frame_{where}.png' for where in _EVIDENCE_WHERE.values())
+    assert len(names) == 2 * len(_EVIDENCE_WHERE)
+    rects = _slot_rects(manual_env.ctx)
+    for domain, where in _EVIDENCE_WHERE.items():
+        r = rects[domain][_UNKNOWN[domain]]
+        crop = cv2_utils.read_image(str(manual_env.shots / next(
+            n for n in names if n.startswith(f'unknown_slot_{where}__'))))
+        assert crop is not None and crop.shape == (r.height, r.width, 3), \
+            f'{where}: 裁片 = 画面档里这一格的矩形'
+        assert (crop == np.array(_PAINT[domain], dtype=np.uint8)).all(), \
+            f'{where}: 裁片里只有这一格的画面'
+
+
+def test_zero_occupancy_read_carries_bench(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """备战席读成零占用(视图是空的,不是「9 格全空」):走沿用——值保上一次的,字段来源改成「沿用」,
+    这一帧不算写进了备战席;上阵照常写。"""
+    _stub_frame_readers(monkeypatch)
+    monkeypatch.setattr(full_mod, 'read_prep_frame',
+                        lambda *_a, **_k: replace(_fake_reading(), bench_view=None))
+    gs = _seed_bench_and_deployed(manual_env.match.session)
+
+    _receipt, obs, _rows = _observe(manual_env, monkeypatch,
+                                    np.zeros((1080, 1920, 3), dtype=np.uint8))
+
+    assert gs.bench.source == 'carried' and gs.bench.value == _SEEDED_BENCH
+    assert obs.slots_written == {'bench': False, 'front': True, 'back': True}
 
 
 # ===== 模拟后端 =====
