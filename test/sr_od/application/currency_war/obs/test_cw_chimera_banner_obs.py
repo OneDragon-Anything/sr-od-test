@@ -65,9 +65,6 @@ _FRAME_DIR = '货币战争-备战'
 #: (画面身份归档:id_mark 真阳性门要求帧落它自己的画面目录),按名字跨目录取。
 _FRAME_DIRS_ALL: tuple[str, ...] = (_FRAME_DIR, '货币战争-备战-开商店', '货币战争-备战-选择主角')
 
-#: 不在场帧族里要跳过的帧:横幅在场,只是没用「奇兽花园横幅-」前缀命名(按原时间戳存档的样本)。
-_PRESENT_UNDER_OTHER_NAMES: frozenset[str] = frozenset({'screenshot_20261129_201334_560993'})
-
 #: 端到端帧 = 归档帧族里横幅在场的 6 帧 + 商店开帧(整键省略断言用)。
 PRESENT_FRAMES: dict[str, dict] = {
     # 帧名 -> 期望要点(整份字典的断言在 test_e2e_present_frames)
@@ -260,8 +257,7 @@ class TestE2EOnArchivedFrames:
         """不在场帧族(同目录全部非横幅帧,按 *.webp 取)全 present=False。"""
         d = _screens_dir() / _FRAME_DIR
         names = sorted(p.stem for p in d.glob('*.webp')
-                       if not p.stem.startswith('奇兽花园横幅')
-                       and p.stem not in _PRESENT_UNDER_OTHER_NAMES)
+                       if not p.stem.startswith('奇兽花园横幅'))
         assert len(names) >= 49, f'不在场对照帧数不足: {len(names)}'
         assert 'bench_star_tome_slot6_selected' in names   # 板色假阳性源必须在族内
         for name in names:
