@@ -6,7 +6,9 @@
   台账行、不调失配告警钩子,状态写的是带未知格的观察值;填上以后另有一格不同 → 照真失配走,
   钩子被调;
 - 推算值里带未知格:和观察对不上只落 ``logic_with_unknown_mismatch`` 台账行,不调钩子——
-  未知格旁边认出的角色换了人也一样(带未知格的字段这一次不做真失配比对)。
+  未知格旁边认出的角色换了人也一样(带未知格的字段这一次不做真失配比对);
+- 观察值的未知格落在推算值的格数之外(后排扩档那一帧):推算值够不着这一格,同样只落
+  ``unknown_slot_masked`` 台账行、不调钩子,旁边格子认出的角色换了人也一样。
 失配告警钩子换成收集列表;缺陷行从进程级缓冲里取,用前用后清场。
 """
 
@@ -163,3 +165,26 @@ def test_unknown_in_logic_absorbs_other_differences_too(
     assert [r['kind'] for r in consume_defect_sink()] == [
         'logic_with_unknown_mismatch']
     assert andon == []
+
+
+@pytest.mark.parametrize('front', [
+    [_u('刃'), None, None, None],
+    [_u('灵砂'), None, None, None],
+], ids=['other-slots-same', 'another-slot-differs'])
+def test_unknown_slot_beyond_logic_row_length_is_absorbed(
+        andon: list[dict], front: list) -> None:
+    """推算值的后排是 6 格,观察值扩到 8 格、第 7 格是未知件(后排扩档那一帧):
+    推算值够不着这一格,整个按吸收处理——失配告警钩子没被调,台账有 ``unknown_slot_masked`` 行,
+    状态写的是 8 格的观察值;观察值里另有一格认出的角色不同,照样吸收。"""
+    observed = DeployedView(front_slots=front,
+                            back_slots=[_u('姬子')] + [None] * 5
+                            + [unknown_unit(), None])
+    gs = _gs_with_logic(GameState(schema_version=GAME_STATE_SCHEMA_VERSION),
+                        'deployed', _dep([_u('刃')], [_u('姬子')]))
+
+    gs.observe(gs.deployed, observed, sig=_SIG_OBS)
+
+    assert [r['kind'] for r in consume_defect_sink()] == ['unknown_slot_masked']
+    assert andon == [], '推算值够不着的格子没有推算意见可对,不算真失配'
+    assert gs.deployed.value == observed
+    assert gs.deployed.source == 'observation'

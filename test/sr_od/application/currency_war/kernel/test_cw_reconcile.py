@@ -344,7 +344,8 @@ def test_one_frame_conservative_unknown(
         conflict_log: list[tuple[tuple, dict]]) -> None:
     """一帧保守未知(``reconcile_tracking``;规则出处 game-state.md §6):现值 [刃, 姬子, 灵砂]、
     读数 [未知, 空, 空] → 写 [未知, 未知, 未知],三行「身份读不出」;再给一帧同样的读数 →
-    写 [未知, 空, 空]。"""
+    写 [未知, 空, 空]。认出的是物品不算「认出」:读数 [未知, 武装箱, 空] 对现值 [刃, 空, 灵砂]
+    照样触发,第三格这一帧写未知。"""
     session = _Sess()
     gs = game_state_of(session)
     gs.observe(gs.bench, BenchView(slots=[_u('刃'), _u('姬子'), _u('灵砂')]
@@ -363,6 +364,17 @@ def test_one_frame_conservative_unknown(
     _, b2, _ = cw_reconcile.reconcile_tracking(
         session, read, DeployedView(), screen=None, source='director')
     assert [s.kind for s in b2.slots[:3]] == ['unknown', 'empty', 'empty']
+
+    _, b3, _ = cw_reconcile.reconcile_tracking(
+        session, BenchView(slots=[_u('刃'), _E, _u('灵砂')] + [_E] * 6, capacity=9),
+        DeployedView(), screen=None, source='director')
+    gs.observe(gs.bench, b3, sig=_SIG_OBS)
+    _, b4, _ = cw_reconcile.reconcile_tracking(
+        session, BenchView(slots=[_UNK, BenchSlot(kind='supply_box', item='简易武装箱'), _E]
+                           + [_E] * 6, capacity=9),
+        DeployedView(), screen=None, source='director')
+    assert [s.kind for s in b4.slots[:3]] == ['unknown', 'supply_box', 'unknown'], \
+        '新读认出的是物品、一个角色都没认出时照样触发'
 
 
 def test_unknown_entry_equips_continue_by_slot() -> None:
