@@ -1,26 +1,30 @@
 """备战读金币 ``read_gold_opt`` 测试:先找金币图标,再只读图标右边的数字。
 
-锁的设计约定(契约正文 = ``cw_observation.read_gold_opt`` / ``_find_gold_icon`` / ``_load_gold_icon_template``
+锁的设计约定(契约正文 = ``cw_observation.read_gold_opt`` / ``_find_gold_icon`` / ``_gold_icon_template``
 的说明;正本 = ``docs/develop/sr_od/application/currency_war/screens/prep.md`` 观察面「金币读数」一条):
 
 - 图标没找到就是读不到(None),不换裁法补读、不退回整框读,文字识别一次都不调;
 - 识别出的文字整串是数字、且在 ``GOLD_MIN..GOLD_MAX`` 之间才采(「+2」这种带杂字的 → None);
 - 多个识别框按横坐标从左到右拼,不照识别结果给出的列表顺序拼(104 不能拼成 410);
-- 搜索框、模板(文件不在 / 图读不出来 / 图没有透明通道)、数字块任一样取不到 → None,不报错,文字识别一次都不调;
-  模板做不出来的结果也缓存,连读两次只做一次模板;
+- 搜索框、模板、数字块任一样取不到 → None,不报错,文字识别一次都不调。模板由框架的模板加载器读入
+  (目录名、模板名 = ``_GOLD_ICON_TMPL_DIR`` / ``_GOLD_ICON_TMPL_ID``);目录不在、原图或掩码读不出来、两者尺寸不一致,都算取不到,记一条警告;
+- 数字裁片的左边界 = 硬币本体右缘往右 2 个像素;本体右缘从 ``mask.png`` 读(最右边一列不是 0 的地方,加上掩码向内收的量);
 - 真帧回归六张:金币 1(旧读法把细的「1」丢掉,现场那次事故)、96(旧读法把图标认成 7)、三位数 104、
   金币入账闪动时的 66(旧读法读成 6)、商店展开态深色底的 8、角色详情面板开着时的「+1」(旧读法读成 1)。
 """
 from __future__ import annotations
 
+import logging
 import types
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 from test.conftest import SrTestContext
 
 from one_dragon.base.geometry.rectangle import Rect
+from one_dragon.base.screen.template_loader import TemplateLoader
 from one_dragon.utils import cv2_utils
 from sr_od.application.currency_war.kernel.cw_obs_core import SCREEN_NAME
 from sr_od.application.currency_war.obs import cw_observation as mod
@@ -37,14 +41,28 @@ _RECTS: dict[str, Rect] = {
 _SAMPLE_RECT: tuple[int, int, int, int] = (1553, 884, 1690, 956)
 
 
-def _ocr_ctx(results: list[tuple[str, int]] | None) -> types.SimpleNamespace:
-    """假 ctx:``results`` 给了,文字识别就返回这些 (文字, 横坐标);没给,文字识别一被调用就报错。"""
+def _ctx(results: list[tuple[str, int]] | None, loader: types.SimpleNamespace) -> types.SimpleNamespace:
+    """假 ctx:``loader`` 当模板加载器;``results`` 给了,文字识别就返回这些 (文字, 横坐标);没给,文字识别一被调用就报错。"""
     def get_ocr_result_list(image=None, **kwargs):
         if results is None:
             raise AssertionError('这一步不该调文字识别')
         return [types.SimpleNamespace(data=data, x=x) for data, x in results]
 
-    return types.SimpleNamespace(ocr_service=types.SimpleNamespace(get_ocr_result_list=get_ocr_result_list))
+    return types.SimpleNamespace(ocr_service=types.SimpleNamespace(get_ocr_result_list=get_ocr_result_list),
+                                 template_loader=loader)
+
+
+def _no_loader() -> types.SimpleNamespace:
+    """假的模板加载器:一被调用就报错。"""
+    def get_template(sub_dir, template_id):
+        raise AssertionError('这一步不该取模板')
+
+    return types.SimpleNamespace(get_template=get_template)
+
+
+def _loader_returning(template: types.SimpleNamespace | None) -> types.SimpleNamespace:
+    """假的模板加载器:不管要什么模板,都返回 ``template``。"""
+    return types.SimpleNamespace(get_template=lambda sub_dir, template_id: template)
 
 
 def _area_rect_dropping(drop: str | None):
@@ -67,14 +85,14 @@ def test_read_gold_opt_icon_not_found_skips_ocr(monkeypatch: pytest.MonkeyPatch)
     """图标没找到 → None,文字识别一次都不调(不换裁法补读、不退回整框读)。"""
     monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen: None)
     monkeypatch.setattr(mod, '_area_rect', _area_rect_dropping(None))
-    assert read_gold_opt(_ocr_ctx(None), _BLANK) is None
+    assert read_gold_opt(_ctx(None, _no_loader()), _BLANK) is None
 
 
 def test_read_gold_opt_rejects_text_with_non_digit(monkeypatch: pytest.MonkeyPatch) -> None:
     """识别出「+2」这种带杂字的文字 → None:整串是数字才采。"""
     monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen: (0.96, 57))
     monkeypatch.setattr(mod, '_area_rect', _area_rect_dropping(None))
-    assert read_gold_opt(_ocr_ctx([('+2', 0)]), _BLANK) is None
+    assert read_gold_opt(_ctx([('+2', 0)], _no_loader()), _BLANK) is None
 
 
 def test_read_gold_opt_joins_boxes_left_to_right(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -82,53 +100,86 @@ def test_read_gold_opt_joins_boxes_left_to_right(monkeypatch: pytest.MonkeyPatch
     照列表顺序拼是 410(超出 0 到 400,读不到);按横坐标排过才是 104。"""
     monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen: (0.96, 57))
     monkeypatch.setattr(mod, '_area_rect', _area_rect_dropping(None))
-    assert read_gold_opt(_ocr_ctx([('4', 30), ('10', 0)]), _BLANK) == 104
+    assert read_gold_opt(_ctx([('4', 30), ('10', 0)], _no_loader()), _BLANK) == 104
 
 
-@pytest.fixture
-def fresh_tmpl_cache(monkeypatch: pytest.MonkeyPatch) -> None:
-    """模板加载缓存换成空字典(测试结束还原):换了模板文件的位置就重新加载,别的测试留下的条目不干扰。"""
-    monkeypatch.setattr(mod, '_GOLD_ICON_TMPL_CACHE', {})
+#: 一张和入库模板同尺寸的假原图、一块和它同尺寸的假掩码(给「模板文件坏了」的几种情形拼用)。
+_RAW: np.ndarray = np.zeros((64, 64, 3), dtype=np.uint8)
+_MASK: np.ndarray = np.zeros((64, 64), dtype=np.uint8)
 
 
-@pytest.mark.parametrize(('drop', 'template_breaks', 'icon_right_edge', 'template_is_built'), [
-    pytest.param(mod.A_GOLD_ICON, None, None, False, id='no-search-box'),
-    pytest.param(None, 'missing', None, True, id='template-file-missing'),
-    pytest.param(None, 'not_image', None, True, id='template-not-image'),
-    pytest.param(None, 'no_alpha', None, True, id='template-no-alpha'),
-    pytest.param(mod.A_GOLD, None, 57, False, id='no-gold-rect'),
+@pytest.mark.parametrize(('drop', 'loader', 'icon_right_edge'), [
+    pytest.param(mod.A_GOLD_ICON, _no_loader(), None, id='no-search-box'),
+    pytest.param(None, TemplateLoader(), None, id='template-dir-missing'),
+    pytest.param(None, _loader_returning(types.SimpleNamespace(raw=None, mask=_MASK)), None,
+                 id='template-raw-missing'),
+    pytest.param(None, _loader_returning(types.SimpleNamespace(raw=_RAW, mask=None)), None,
+                 id='template-mask-missing'),
+    pytest.param(mod.A_GOLD, _no_loader(), 57, id='no-gold-rect'),
 ])
 def test_read_gold_opt_missing_parts_return_none(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fresh_tmpl_cache: None,
-    drop: str | None, template_breaks: str | None, icon_right_edge: int | None,
-    template_is_built: bool,
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    drop: str | None, loader: types.SimpleNamespace | TemplateLoader, icon_right_edge: int | None,
 ) -> None:
     """搜索框、模板、数字块任一样取不到 → None,不报错,文字识别一次都不调。
 
-    ``drop`` = 取不到的那个区域;``template_breaks`` = 模板怎么坏(文件不在 / 内容不是图 / 图没有透明通道),
-    这三种走加载函数里真实的分支,只换掉「模板文件在哪」这个函数;``icon_right_edge`` 给了 = 找图标换成假函数
-    (数字块取不到那一种要图标找得到)。做不出来的模板也缓存:连读两次只做一次模板(警告只报一次)。
+    ``drop`` = 取不到的那个区域。模板取不到分三种:框架真的加载器找不到目录(``template-dir-missing``,
+    把模板名换成一个不存在的);假的加载器交回的模板原图读不出来、掩码读不出来。这三种各记一条警告;
+    另外两种(搜索框、数字块取不到)还没走到取模板那一步,不记这条警告。
+    搜索框取不到和数字块取不到这两种,加载器不该被调用(给的是一调用就报错的假加载器);
+    数字块取不到那一种要图标找得到,所以找图标换成了假函数(``icon_right_edge`` 给了就是)。
     """
-    if template_breaks is not None:
-        path = tmp_path / f'{template_breaks}.png'
-        if template_breaks == 'not_image':
-            path.write_bytes(b'this file is not an image')
-        elif template_breaks == 'no_alpha':
-            cv2_utils.save_image(np.zeros((8, 8, 3), dtype=np.uint8), str(path))
-        monkeypatch.setattr(mod, '_gold_icon_tmpl_path', lambda: str(path))
+    if drop is None and isinstance(loader, TemplateLoader):
+        monkeypatch.setattr(mod, '_GOLD_ICON_TMPL_ID', 'no_such_template')
     if icon_right_edge is not None:
         monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen: (0.96, icon_right_edge))
     monkeypatch.setattr(mod, '_area_rect', _area_rect_dropping(drop))
-    builds: list[str] = []
-    real_build = mod._build_gold_icon_template
-    monkeypatch.setattr(mod, '_build_gold_icon_template',
-                        lambda path: (builds.append(path), real_build(path))[1])
-    ctx = _ocr_ctx(None)
+    ctx = _ctx(None, loader)
 
-    assert read_gold_opt(ctx, _BLANK) is None
-    assert read_gold_opt(ctx, _BLANK) is None
-    if template_is_built:
-        assert len(builds) == 1, '做不出来的模板要缓存:连读两次只做一次模板'
+    with caplog.at_level(logging.WARNING, logger='OneDragon'):
+        assert read_gold_opt(ctx, _BLANK) is None
+    template_missing = drop is None and icon_right_edge is None
+    assert len([r for r in caplog.records
+                if r.levelno >= logging.WARNING and '金币图标模板读不到' in r.getMessage()]) == (1 if template_missing else 0)
+
+
+def _sample_104(test_image_dir: Path) -> np.ndarray | None:
+    """金币 104 的样本裁片,贴到空白 1080p 画布的原位置上;样本文件不在 → None。"""
+    path = test_image_dir / 'fixtures' / 'gold_read_104_shop_closed.webp'
+    return _paste(cv2_utils.read_image(str(path))) if path.is_file() else None
+
+
+def test_find_gold_icon_digit_left_is_body_right_plus_gap(
+    test_context: SrTestContext, test_image_dir: Path,
+) -> None:
+    """数字裁片的左边界 = 硬币本体右缘往右 2 个像素,本体右缘从入库的 mask.png 读(经框架的加载器)。
+    用金币 104 那张样本(三位数的首位紧贴图标):整张画布的左缘落在第 1563 列;掩码最右边一列不是 0 的是画布第 58 列,
+    加上向内收的 2 列,本体右缘在第 61 列;按 58/64 缩放到画面上是 55 像素,再加 2 → 裁片从第 1563 + 57 = 1620 列开始。"""
+    screen = _sample_104(test_image_dir)
+    if screen is None:
+        pytest.skip('样本缺失:gold_read_104_shop_closed.webp')
+
+    hit = mod._find_gold_icon(test_context, screen)
+
+    assert hit is not None, '图标没找到'
+    assert hit[1] == 1620, f'数字裁片的左边界:期望 1620,实际 {hit[1]}'
+
+
+def test_find_gold_icon_rejects_mask_of_another_size(
+    test_context: SrTestContext, test_image_dir: Path,
+) -> None:
+    """掩码和原图尺寸不一致的模板算「读不到」,不拿错位的掩码去匹配。
+    假的加载器交回入库的原图 + 缩成 32×32 的入库掩码;画面上有金币 104 的图标,找图标也得是 None。"""
+    screen = _sample_104(test_image_dir)
+    if screen is None:
+        pytest.skip('样本缺失:gold_read_104_shop_closed.webp')
+    template = test_context.template_loader.get_template(mod._GOLD_ICON_TMPL_DIR, mod._GOLD_ICON_TMPL_ID)
+    bad = types.SimpleNamespace(
+        raw=template.raw,
+        mask=cv2.resize(template.mask, (32, 32), interpolation=cv2.INTER_NEAREST))
+    ctx = types.SimpleNamespace(screen_loader=test_context.screen_loader, template_loader=_loader_returning(bad))
+
+    assert mod._find_gold_icon(ctx, screen) is None
 
 
 #: 真帧样本的出处。来源帧 = 项目 MCP 服务端自己存的历史截图(``.debug/sr_od_mcp/screenshot/``,货币战争备战画面,
