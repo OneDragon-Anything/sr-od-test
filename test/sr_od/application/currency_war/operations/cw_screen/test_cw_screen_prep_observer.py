@@ -15,7 +15,9 @@
   三个变体画面多给一句 ``state_note``;
 - 模拟后端下不产生回执。
 
-真识别链的用例(三张归档帧各读一次、两条路径字段集、停机钩子)一条要跑 2–5 秒,登记在慢速集。
+真识别链的用例每张帧读一遍。它们锁的是编排(读几次、写哪些字段),不锁认装备读得对不对,
+所以整帧读数用的装备模板库换成缩小的子集(``narrow_cw_frame_libraries``);认装备在全库下读得对,
+由识别类测试锁。头像模板库保持全库:认不出的角色会让整帧回执变成不可用。
 这些用例按实时帧跑(观察器在实机上跑的也是实时帧,历史图不写状态):假控制器的画面设成用例
 自己的帧(读数里的双帧门重读时拿到的还是同一张),留证目录、停机调用、节点图标采集都收口到
 测试自己这边(见 ``manual_env``)。容器用 SimpleNamespace 仿造(观察器只读 session 一个字段),
@@ -32,7 +34,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from test.conftest import SrTestContext
+from test.conftest import SrTestContext, narrow_cw_frame_libraries
 
 from one_dragon.base.geometry.rectangle import Rect
 from sr_od.application.currency_war.kernel import (
@@ -81,6 +83,12 @@ _SELECT_FRAME: tuple[str, str] = ('货币战争-备战-选择主角', 'convert_m
 
 #: 测试里状态流水行的运行记录号(任意非空常量:行落盘以运行记录号在场为前提)。
 _RUN_ID = 'test_manual_match'
+
+
+@pytest.fixture(autouse=True)
+def _small_frame_libraries(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """整帧读数用的装备模板库换成缩小的子集(本文件锁编排,不锁认装备的读数)。"""
+    narrow_cw_frame_libraries(test_context, monkeypatch)
 
 
 @pytest.fixture

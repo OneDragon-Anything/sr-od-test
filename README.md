@@ -2,17 +2,19 @@
 
 StarRail-OneDragon 主仓的**独立测试仓**（主仓 gitignore，单独提交），覆盖框架与业务的单元测试和 fixture 驱动的 op 流程测试。
 
-**本文件是测试纪律的单一源**，判据在此展开成可执行细则；主仓 `AGENTS.md`「10.测试规范」是这里的常驻摘要（只保留第一原则与高频违错）。
+**本文件是测试纪律的单一源**，判据在此展开成可执行细则；主仓 `AGENTS.md`「11.测试规范」是这里的常驻摘要（只保留第一原则与高频违错）。
 
 ## 快速开始
 
 从**主仓根目录**运行（测试内的 `sys.path` 定位依赖仓根相对关系）：
 
 ```shell
-uv run pytest sr-od-test/ -m "not slow"    # 标准全量（串行，排除慢桶，~1 分钟）
-uv run pytest sr-od-test/                  # 含慢桶（慢桶不可丢，定期跑；~3 分钟）
+uv run pytest sr-od-test/ -m "not slow"    # 快速集（串行，排除慢桶）
+uv run pytest sr-od-test/                  # 全量（含慢桶）：文字识别结果缓存热的时候约 2 分半
 uv run pytest sr-od-test/test/sr_od/backend/test_mcp_app.py   # 单文件示例
 ```
+
+**全量时长预算**：全量（含慢桶）在缓存热的时候要在 3 分钟内跑完，平时跑全量也不会抢处理器（线程数封顶，见下「游戏友好默认」）。新测试进仓前看一眼它把全量拖长了多少，拖过线先按「单条成本」便宜化。第一次跑、或者清了结果缓存（`--cache-clear`）时每张存档画面都要重新做一次整图文字识别，全量要 6 分钟上下。
 
 **sim 整局批跑**（冒烟批 + 预注册判据批）默认 8 个代表 seed、会话级只跑一次（sim/conftest.py 共享夹具）；修复批后的 20 连号全量普查不进常跑——临时把该文件 `BATCH_SEEDS` 换成 `FULL_SWEEP_SEEDS` 跑一轮，用完还原。
 
@@ -31,7 +33,7 @@ sr-od-test/
 ├── slow_marks.txt                      # 慢桶名单（逐行一条 nodeid 后缀）
 ├── templates/                          # 识别模板 fixture（镜像主仓 assets/template 相对路径，与生产同源字节；测试直载校验模板/检测行为用）
 ├── test/
-│   ├── conftest.py                     # 全部公共设施：夹具与隔离守卫 + 慢桶标记、收集期守卫（见下）
+│   ├── conftest.py                     # 全部公共设施：夹具与隔离守卫 + 慢桶标记、收集期守卫、游戏友好默认与提速层（见下）
 │   ├── harness/fixture_controller.py   # op 流程测试 harness（见下）
 │   ├── one_dragon/                     # 框架层测试
 │   └── sr_od/                          # 业务测试（backend / operations / application …）
@@ -49,11 +51,15 @@ sr-od-test/
 - 收集期守卫：检测模块级 `logging.disable` 泄漏（会静默饿死其他测试的日志断言，整轮报错）；预检 OCR 模型文件在位（模型目录不入 git，被误清理时给出恢复指引，而不是让几百条测试炸在深处）。
 - `test_context`：全测试共用的同一个 `SrTestContext`。改它的属性必须用 `monkeypatch.setattr`（自动还原）；裸赋值会污染后续别的测试文件——「单跑能过、全量必挂」的假随机失败多来自这。另有守卫自动警告并还原裸赋值与运行残留，但守卫是防线不是许可。
 - 外连阻断：测试进程的外部连接被统一拦截，不发真实网络请求；新增触网链路无需各自 mock。
-- 落盘重定向：`debug_utils.save_debug_image` 一律重定向到 `tmp_path`，测试不写真实 `.debug/`。
+- 调试图不落盘：`debug_utils.save_debug_image` 在测试里只回文件名、不写盘；要留下某张图排查时，在测试里自己用 `cv2_utils.save_image` 写到 `tmp_path`。
 - OCR 结果缓存：同一张图（内容哈希键控）只推理一次，结果跨测试文件复用，另有磁盘层（pytest cache 目录）跨会话复用；`pytest --cache-clear` 一键清。
-- 游戏友好默认：①pytest 进程（含 xdist worker）整体降到 BELOW_NORMAL 优先级——机器空闲时零成本，同机有游戏/实机局时调度器自动让路（基准对比用 `SR_TEST_NORMAL_PRIORITY=1` 退出）；②测试 ctx 构造后立即摘除 pynput 全局输入钩子——生产 `OneDragonContext` 会装，而钩子线程被测试进程的 GIL 忙段饿住时，全系统鼠标/键盘冻结而游戏画面正常（2026-10-24 实机事故；回归锁 `test/test_sr_test_context_no_input_hooks.py`）。
+- 游戏友好默认：①pytest 进程（含 xdist worker）整体降到 BELOW_NORMAL 优先级——机器空闲时零成本，同机有游戏/实机局时调度器自动让路（基准对比用 `SR_TEST_NORMAL_PRIORITY=1` 退出）；②测试 ctx 构造后立即摘除 pynput 全局输入钩子——生产 `OneDragonContext` 会装，而钩子线程被测试进程的 GIL 忙段饿住时，全系统鼠标/键盘冻结而游戏画面正常（2026-10-24 实机事故；回归锁 `test/test_sr_test_context_no_input_hooks.py`）；③线程数封顶——图像库（OpenCV）、numpy 底层计算库、推理会话的线程数封到 `SR_TEST_MAX_THREADS` 个（默认 4），全量峰值约 5 个逻辑核（基准对比用 `SR_TEST_NO_THREAD_CAP=1` 退出）。
+- 只读内容只算一次（测试侧的提速层，不改生产代码）：测试仓下的样本图解码后缓存（返回副本）；`assets/template` 的目录名和文件名开跑前扫一遍记下来，之后这棵目录里的「在不在」查记录、模板清单只扫一次；货币战争几个识别类纯函数（头像特征检测与全库评分、装备图标分类与穿戴装备读链、节点图标峰值、合成按钮候选）按入参内容缓存结果——模块里自己定义的函数或全大写常量被测试替换时绕过缓存，替换内部函数造故障的测试照常真跑；`load_avatar_templates` 同一个目录只加载一次。
+- 本机回环服务：测试里起的 `socketserver` 服务停服轮询间隔改成 0.02 秒（默认 0.5 秒，每条测试停服都要干等）。
 - 日志隔离：测试进程默认不写日志文件（避免与并行进程的日志轮转竞态）。要看框架日志排查时，设 `SR_TEST_LOG_FILE=1` 走旧路径，并临时把 conftest 里的日志级别改回 INFO。
-- 其他隔离：窗口互斥锁目录、停机 flag 通道等重定向到临时位置，测试间互不残留。
+- 其他隔离：窗口互斥锁目录、停机 flag 通道等重定向到临时位置（用到才建），测试间互不残留。
+- 代表帧抽样：全仓存档帧逐张跑的识别类测试默认只跑代表帧，改了识别标志、模板或画面档后要全扫时设环境变量——识别标志 `SR_TEST_ID_MARK_FULL=1`（每个画面目录一张 + 例外清单点名的帧），模态优先 `SR_TEST_CW_MODAL_FULL=1`。
+- `narrow_tpl_store(模板库类, 留下的卡面名, 留下的角标名, 诱饵数=3)`：光锥、遗器模板库的缩窄视图，识别照常跑真实的模板匹配和特征匹配，只是比对对象从全库缩到十几件；全库区分度由专门的整库用例锁（如占用者角标 `test_*_owner_match.py`）。
 
 **`test/harness/fixture_controller.py`**（op / app 流程测试 harness）：
 
@@ -149,6 +155,7 @@ src/foo/bar.py  ->  sr-od-test/test/foo/test_bar.py
 
 - 单条目标 <0.5s，容忍 <1s；实测 ≥2s 先想办法便宜化（减样本 / 共享计算 / 换轻 fixture），实在不行才入慢桶并给理由。
 - **运行成本要与断言强度匹配**：跑完整局 / 完整流程只为断言一次接线、一个返回类型，属于倒挂——红的时候定位不了，等于用最贵的运行买最弱的断言。判别问句：**把驱动砍到最小，这条断言还成立吗？红的时候我知道先查哪吗？**
+- **真帧识别测试先想便宜化**：比对对象能缩就缩（`narrow_tpl_store` 只留帧上那几件加诱饵；断言不依赖具体名字的流程测试用几件诱饵就够），帧能少就少（同一种事实每个画面留一张代表帧）。读数取决于「期望里没写出名字的模板」的样本（报读不清、进阶和特权共用一张图这类）保留全库。全库区分度只由少数专门的整库用例锁，别每条真帧测试都铺全库。
 - 准入自检四问：**①它红的时候我知道该更新什么吗？②什么真实错误会杀了它？③这条事实是否已有别的测试辖住？④它值多少毫秒？**
 
 ## 提交
@@ -158,6 +165,6 @@ src/foo/bar.py  ->  sr-od-test/test/foo/test_bar.py
 
 ## 运行机制备忘
 
-- OCR 推理设备跟随本地 `config/model.yml` 的 `ocr_use_gpu`：本机开 DirectML 更快；无 GPU 的环境自动回退纯 CPU。注意开 GPU 时与同机其他 DML 进程（实机局 / MCP server）互相争用。CPU EP 不作测试默认：冷跑全量实测 ~10 核均值，同机游戏时体验更差。
+- OCR 推理设备跟随本地 `config/model.yml` 的 `ocr_use_gpu`：本机开 DirectML 更快；无 GPU 的环境自动回退纯 CPU。注意开 GPU 时与同机其他 DML 进程（实机局 / MCP server）互相争用：结果缓存冷的那一遍每张存档画面都要做整图文字识别，显卡会被占几分钟。CPU EP 不作测试默认。
 - 排查某个测试要看完整框架日志：设 `SR_TEST_LOG_FILE=1`（见「测试基础设施」）。
 - `--durations` 里**第一条测试的 setup 约 2s 是全会话一次性启动成本**（session 级 `test_context`：构造 ctx + 注册全部应用工厂 ~0.6s + OCR 初始化 ~1.0s），只是恰好记在收集顺序第一条的测试头上——不是该测试自身的问题，勿据此排查。

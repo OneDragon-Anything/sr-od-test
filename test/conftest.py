@@ -378,6 +378,26 @@ def narrow_tpl_store(
     return view
 
 
+def narrow_cw_frame_libraries(ctx: SrContext, monkeypatch: pytest.MonkeyPatch, equips: int = 24) -> None:
+    """货币战争整帧读数用的装备模板库换成缩小的子集(按名字排序取前若干件)。
+
+    给「锁编排、不锁认装备读数」的整帧流程测试用:读装备要对全库逐件比对,缩到二十几件后快好几倍。
+    认装备在全库下读得对,由识别类测试锁。头像模板库不动:认不出的角色会让整帧回执变成不可用。
+    """
+    from sr_od.application.currency_war.obs import cw_equipment
+
+    def first_n(library: dict | None, count: int) -> dict | None:
+        if library is None:
+            return None
+        keep = set(sorted(library)[:count])
+        return {name: item for name, item in library.items() if name in keep}
+
+    monkeypatch.setattr(ctx, 'cw_equip_tm_grays',
+                        first_n(cw_equipment.ensure_equip_tm_templates(ctx), equips), raising=False)
+    monkeypatch.setattr(ctx, 'cw_equip_sift_templates',
+                        first_n(cw_equipment.ensure_equip_sift_templates(ctx), equips), raising=False)
+
+
 # --------------------------------------------------------------------------- #
 # 纯函数结果缓存(测试侧性能层,不动生产代码)
 # --------------------------------------------------------------------------- #
