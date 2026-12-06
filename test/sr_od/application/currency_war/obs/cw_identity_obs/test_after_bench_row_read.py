@@ -184,3 +184,22 @@ def test_slots_beyond_active_capacity_are_not_candidates(
 
     assert view is not None and len(view.slots) == 6
     assert _unknown_slots_of(view) == frozenset({1, 2, 3})
+
+
+@_needs_templates
+def test_history_frame_capacity_is_default_not_match_state(
+        test_context: SrTestContext, frame: np.ndarray, bench_hits: list,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """历史图不取对局状态里的容量:挂上对局、把活跃容量桩成 6,实时帧视图 6 格;
+    同一张图当历史图读,视图是默认容量 9 格(契约 = ``active_bench_capacity`` docstring:
+    历史图不是正在跑的那一局,不看对局状态)。"""
+    monkeypatch.setattr(test_context, 'cw_match', types.SimpleNamespace(session=object()))
+    monkeypatch.setattr(identity_mod, 'active_capacity_limit', lambda gs: 6)
+
+    live_view = identity_mod.after_bench_row_read(test_context, frame, bench_hits)
+    assert live_view is not None and len(live_view.slots) == 6, '实时帧:容量取对局状态(桩成 6)'
+
+    with offline_frame():
+        history_view = identity_mod.after_bench_row_read(test_context, frame, bench_hits)
+    assert history_view is not None and len(history_view.slots) == 9, \
+        '历史图:不看对局状态,给默认容量'

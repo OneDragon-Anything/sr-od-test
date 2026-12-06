@@ -1,8 +1,9 @@
-"""把一帧读数拼成给 agent 看的结果 ``prep_extras_of``:金币读数 ``gold``。
+"""把一帧读数拼成给 agent 看的结果 ``prep_extras_of``:金币读数 ``gold``、标量键的可读位、``bench`` 的键集。
 
-锁的设计约定(契约正文 = ``cw_observe_full.PREP_EXTRAS_DOC`` 的 ``gold`` 一条;规范出处 flow/screen-op.md
-「观察事实双面同集」里的「MCP 侧零推算」):读得到,给这一帧读到的整数;这一帧没读到,给 None。不补 0,也不给
-上一次读到的值——0 是合法的金币数,补了 0,agent 分不出「没钱」和「没读到」。
+锁的设计约定(契约正文 = ``cw_observe_full.PREP_EXTRAS_DOC``;规范出处 flow/screen-op.md
+「观察事实双面同集」里的「MCP 侧零推算」与「给 agent 的读数不补默认值」):标量读得到,给这一帧读到的值;
+这一帧没读到,给 None,不拿默认值、上一次的值、估出来的值、别处的值顶。金币不补 0——0 是合法的金币数,
+补了 0,agent 分不出「没钱」和「没读到」。
 
 出过的事故:备战画面上金币是 1,金币图标没找到、这一帧没读到,给 agent 的 ``gold`` 却是 0,agent 以为自己没钱。
 对局状态那一侧不受影响(没读到就沿用上一次的值),这里只管给 agent 的那一份。
@@ -11,6 +12,11 @@ from __future__ import annotations
 
 import pytest
 
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    BenchSlot,
+    BenchView,
+    Unit,
+)
 from sr_od.application.currency_war.obs import cw_observe_full as mod
 from sr_od.application.currency_war.obs.cw_observation import GameStateReadReceipt
 
@@ -29,3 +35,45 @@ def test_prep_extras_of_gold_follows_readable_flag(
     for full_read in (True, False):
         got = mod.prep_extras_of(reading, full_read=full_read)['gold']
         assert got == expected, f'full_read={full_read}: 期望 {expected},实际 {got}'
+
+
+def test_prep_extras_of_scalars_follow_readable_flags() -> None:
+    """位面和轮次、连胜数、等级按键看回执的可读位(契约 = PREP_EXTRAS_DOC 的 phase/streak/level 条):
+    回执缺省(phase_readable 假、streak_on_screen 空)→ 都是 None;给了位 → 读到的值;
+    level_readable 假 → level 是 None;开商店画面(full_read 假)没有 streak 这个键。"""
+    unreadable = mod.PrepFrameReading(
+        light=mod.PrepFrameLight(),
+        read_receipt=GameStateReadReceipt(plane=2, round_num=5, level=7, level_readable=False))
+    data = mod.prep_extras_of(unreadable, full_read=True)
+    assert data['phase'] is None and data['streak'] is None and data['level'] is None
+
+    readable_receipt = GameStateReadReceipt(plane=2, round_num=5, phase_readable=True,
+                                            streak_on_screen=4, level=7)
+    got = mod.prep_extras_of(
+        mod.PrepFrameReading(light=mod.PrepFrameLight(), read_receipt=readable_receipt),
+        full_read=True)
+    assert got['phase'] == (2, 5) and got['streak'] == 4 and got['level'] == 7
+
+    shop_open = mod.prep_extras_of(
+        mod.PrepFrameReading(light=mod.PrepFrameLight(shop_open=True),
+                             read_receipt=readable_receipt),
+        full_read=False)
+    assert 'streak' not in shop_open
+
+
+def test_prep_extras_of_bench_has_no_capacity() -> None:
+    """给 agent 的 ``bench`` 里只有 ``slots`` 一个键,没有 ``capacity``(容量不在备战画面的识别范围里);
+    格子照给。要知道备战席有几格,数 ``bench.slots`` 的长度。"""
+    bv = BenchView(slots=[BenchSlot(kind='unit', unit=Unit('爻光', star=1)),
+                          BenchSlot(kind='supply_box', item='特权武装箱')]
+                   + [BenchSlot(kind='empty')] * 7, capacity=9)
+    reading = mod.PrepFrameReading(light=mod.PrepFrameLight(),
+                                   read_receipt=GameStateReadReceipt(), bench_view=bv)
+    data = mod.prep_extras_of(reading, full_read=True)
+    assert set(data['bench']) == {'slots'}, f'bench 只该有 slots,实际 {set(data["bench"])}'
+    assert len(data['bench']['slots']) == 9
+    assert data['bench']['slots'][0] == {'slot': 1, 'kind': 'unit',
+                                         'unit': {'char_id': '爻光', 'star': 1, 'equips': [], 'uid': None},
+                                         'item': None}
+    assert data['bench']['slots'][1] == {'slot': 2, 'kind': 'supply_box', 'unit': None,
+                                         'item': '特权武装箱'}

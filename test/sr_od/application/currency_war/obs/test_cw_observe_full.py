@@ -54,7 +54,8 @@ if TYPE_CHECKING:
 
 def _receipt(**kwargs) -> GameStateReadReceipt:
     base = {'gold': 73, 'gold_readable': True, 'hp': 96, 'hp_readable': True, 'level': 7,
-                'plane': 2, 'round_num': 5, 'node_type': 'encounter', 'streak': 4,
+                'plane': 2, 'round_num': 5, 'phase_readable': True, 'streak_on_screen': 4,
+                'node_type': 'encounter', 'streak': 4,
                 'deploy_count': 8, 'deploy_cap': 8, 'xp_progress': (0, 52), 'levelup_cost': 4}
     base.update(kwargs)
     return GameStateReadReceipt(**base)
@@ -596,7 +597,7 @@ def test_unreadable_synthesis_overlay_gives_nothing(
 
 def test_extras_keys_match_doc_and_follow_shop_state() -> None:
     """备战画面（商店关着）的键集 = 字段说明；开商店画面省掉被面板挡住的键；左侧面板两个状态都给；
-    标量取自数字类读数的回执（读不到的连胜连败给 0，血量读不到给 None）。"""
+    标量按键看回执的可读位：位面和轮次、连胜数这一帧没读到给 None（开商店画面没有连胜数这个键），血量读不到给 None。"""
     full = mod.prep_extras_of(_reading(), full_read=True)
     assert set(full) == set(mod.PREP_EXTRAS_DOC)
     assert full['front_line'] == [
@@ -645,13 +646,15 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
 
     shop = mod.prep_extras_of(_reading(), full_read=False)
     assert set(shop) == set(mod.PREP_EXTRAS_DOC) - mod._SHOP_OPEN_OMIT_KEYS
+    assert 'streak' not in shop, '开商店画面(开店阶段不读连胜数)没有 streak 这个键'
     assert shop['rail_shop'] == full['rail_shop'] and shop['moon_game'] == full['moon_game']
     assert shop['elation_banner'] == full['elation_banner']
 
-    unreadable = mod.prep_extras_of(_reading(read_receipt=_receipt(streak=0, hp=None, hp_readable=False,
+    unreadable = mod.prep_extras_of(_reading(read_receipt=_receipt(streak=0, streak_on_screen=None,
+                                                                   hp=None, hp_readable=False,
                                                                    deploy_count=9)),
                                     full_read=True)
-    assert unreadable['streak'] == 0 and unreadable['hp'] is None
+    assert unreadable['streak'] is None and unreadable['hp'] is None
     assert unreadable['team_size_over_cap'] is True
 
 
