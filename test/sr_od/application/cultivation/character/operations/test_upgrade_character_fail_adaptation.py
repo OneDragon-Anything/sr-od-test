@@ -94,7 +94,8 @@ class TestFailBranchBehavior:
         _patch_click(monkeypatch, op, clicked)
         _patch_resume(monkeypatch, success=True, status='已回挑战画面')
 
-        result = op.back_to_ascend()
+        with fast_sleep(op):
+            result = op.back_to_ascend()
 
         assert result.is_success
         assert result.status == '失败重发'
@@ -112,7 +113,8 @@ class TestFailBranchBehavior:
         _patch_click(monkeypatch, op, clicked)
         _patch_resume(monkeypatch, success=True, status='已回挑战画面')
 
-        result = op.back_to_ascend()
+        with fast_sleep(op):
+            result = op.back_to_ascend()
 
         assert result.is_success
         assert result.status == 'BACK_TO_WORLD'
@@ -130,7 +132,8 @@ class TestFailBranchBehavior:
         _patch_click(monkeypatch, op, clicked)
         _patch_resume(monkeypatch, success=False, status='失败画面未能离开')
 
-        result = op.back_to_ascend()
+        with fast_sleep(op):
+            result = op.back_to_ascend()
 
         assert not result.is_success
         assert result.status == '失败画面未能离开'
@@ -145,7 +148,8 @@ class TestFailBranchBehavior:
         clicked: list[tuple[str, str]] = []
         _patch_click(monkeypatch, op, clicked)
 
-        result = op.back_to_ascend()
+        with fast_sleep(op):
+            result = op.back_to_ascend()
 
         assert clicked == [('战斗画面', '按钮-退出关卡')], '结算分支行为不变'
         assert result.result.name == 'RETRY', '结算退出后重入分类(既有行为)'
@@ -162,7 +166,7 @@ class TestFailBranchBehavior:
         clicked: list[tuple[str, str]] = []
         _patch_click(monkeypatch, op, clicked)
 
-        with fast_sleep():
+        with fast_sleep(op):
             result = op.back_to_ascend()
 
         assert result.result.name == 'WAIT'

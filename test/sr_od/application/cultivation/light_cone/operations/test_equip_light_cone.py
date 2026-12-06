@@ -29,7 +29,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from test.conftest import SrTestContext
+from test.conftest import SrTestContext, narrow_tpl_store
 from test.harness.fixture_controller import (
     enter_running_state,
     fast_sleep,
@@ -54,25 +54,27 @@ from sr_od.application.cultivation.light_cone.operations.equip_light_cone import
 
 _FIXTURE_DIR = Path(__file__).parent / 'equip_light_cone'
 _LIST_AREA: Rect = Rect(95, 130, 1420, 960)
+# 真帧上被断言的光锥和占用者(头像模板按英文 id 命名);模板库缩到这几件加诱饵,识别照常跑。
+_FRAME_CONES: set[str] = {'行于流逝的岸', '晚安与睡颜'}
+_FRAME_OWNERS: set[str] = {'acheron'}
 
 
 def _recognizer_ctx(test_context: SrTestContext) -> SimpleNamespace:
     """recognize 直测的 mock ctx(列表区 + 真实例 OCR / 叠影模板库;
-    tpl store 自建实例注入,识别器模板视图读 ctx.light_cone_tpl_store)。"""
+    tpl store 用缩窄视图注入,识别器模板视图读 ctx.light_cone_tpl_store)。"""
     loader = TemplateLoader()
     return SimpleNamespace(
         screen_loader=SimpleNamespace(
             get_area=lambda screen_name, area_name: SimpleNamespace(rect=_LIST_AREA)),
         template_loader=loader,
-        light_cone_tpl_store=LightConeTplStore(loader),
+        light_cone_tpl_store=narrow_tpl_store(LightConeTplStore, _FRAME_CONES, _FRAME_OWNERS),
         ocr_service=test_context.ocr_service)
 
 
 def test_locate_on_fixtures(test_context: SrTestContext) -> None:
-    """实机 fixture 全量识别:目标件 行于流逝的岸 分别在首行首列/次列,
-    masked TM 判出名且 cell 落位正确(列中心吸附固定列先验)。"""
-    for fname, want_cell in [('replace_target_row0_col0.webp', (97, 197, 236, 352)),
-                             ('replace_target_row0_col1.webp', (236, 197, 375, 352))]:
+    """实机 fixture 定位:目标件 行于流逝的岸 在次列,masked TM 判出名且 cell 落位正确
+    (列中心吸附固定列先验)。首列那张帧的整卡读数由 test_cone_recognizer 锁,这里不重复。"""
+    for fname, want_cell in [('replace_target_row0_col1.webp', (236, 197, 375, 352))]:
         img = cv2_utils.read_image(str(_FIXTURE_DIR / fname))
         assert img is not None
         out = LightConeReplaceRecognizer().recognize(

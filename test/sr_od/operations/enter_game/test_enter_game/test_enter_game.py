@@ -19,7 +19,7 @@ from sr_od.operations.enter_game.enter_game import (
     UNKNOWN_FALLBACK_ROUNDS,
     EnterGame,
 )
-from test.harness.fixture_controller import FixtureController
+from test.harness.fixture_controller import FixtureController, fast_sleep
 
 
 def test_agree(test_context, test_image_dir: Path) -> None:
@@ -129,7 +129,8 @@ def test_version_promo_right_top_fallback(
     op._login_clicked = True  # 闸①:登录页已通过(测试构造场景直设内部计数,常规工作面)
     op._unknown_rounds = UNKNOWN_FALLBACK_ROUNDS - 1  # 闸②:本轮结束后达到门槛
     op.last_screenshot = cv2_utils.read_image(str(test_image_dir / 'version_promo.webp'))
-    result = op.check_screen()
+    with fast_sleep(op):
+        result = op.check_screen()
 
     assert not result.is_success, '未知画面应返回重试结果'
     assert ctrl.click_hit_area('菜单', '右上角返回'), (
@@ -152,7 +153,8 @@ def test_fallback_skipped_before_login_clicked(
     op = EnterGame(test_context)
     op._unknown_rounds = UNKNOWN_FALLBACK_ROUNDS  # 计数给足,只差登录闸
     op.last_screenshot = cv2_utils.read_image(str(test_image_dir / 'version_promo.webp'))
-    op.check_screen()
+    with fast_sleep(op):
+        op.check_screen()
 
     assert len(ctrl.recorded_clicks) == 0, f'登录未过闸不得点右上角:{ctrl.recorded_clicks}'
 
@@ -173,7 +175,8 @@ def test_fallback_skipped_on_login_page(
     op._login_clicked = True
     op._unknown_rounds = UNKNOWN_FALLBACK_ROUNDS - 1
     op.last_screenshot = cv2_utils.read_image(str(test_image_dir / 'old_login.png'))
-    op.check_screen()
+    with fast_sleep(op):
+        op.check_screen()
 
     assert len(ctrl.recorded_clicks) == 0, f'登录页上不得点右上角:{ctrl.recorded_clicks}'
 
@@ -245,7 +248,8 @@ def test_battle_pause_panel_exit_branch(
 
     op = EnterGame(test_context)
     op.last_screenshot = test_context.load_screen('战斗-暂停面板', '末日幻影形态')
-    result = op.check_screen()
+    with fast_sleep(op):
+        result = op.check_screen()
 
     assert not result.is_success, '命中分支应 round_retry 逐帧重识别'
     assert result.status == '战斗暂停面板', f'分支状态漂移:{result.status}'
@@ -274,7 +278,8 @@ def test_battle_exit_confirm_dialog_branch(
 
     op = EnterGame(test_context)
     op.last_screenshot = test_context.load_screen('逐光捡金-战斗退出确认弹窗', '末日幻影形态')
-    result = op.check_screen()
+    with fast_sleep(op):
+        result = op.check_screen()
 
     assert not result.is_success, '命中分支应 round_retry 逐帧重识别'
     assert result.status == '战斗退出确认弹窗', f'分支状态漂移:{result.status}'
@@ -307,7 +312,8 @@ def test_battle_settle_page_exit_branch(
     op = EnterGame(test_context)
     op.last_screenshot = test_context.load_screen(
         '末日幻影-节点结算', '节点结算-退出按钮')
-    result = op.check_screen()
+    with fast_sleep(op):
+        result = op.check_screen()
 
     assert not result.is_success, '命中分支应 round_retry 逐帧重识别'
     assert result.status == '战斗退出结算页', f'分支状态漂移:{result.status}'
@@ -340,7 +346,8 @@ def test_battle_settle_page_without_exit_word_no_action(
 
     op = EnterGame(test_context)
     op.last_screenshot = test_context.load_screen('末日幻影-节点结算', '最终结算')
-    result = op.check_screen()
+    with fast_sleep(op):
+        result = op.check_screen()
 
     assert len(ctrl.recorded_clicks) == 0, (
         f'无「退出」词形态不得有动作(防误点重新挑战):{ctrl.recorded_clicks}'
@@ -382,7 +389,8 @@ def test_confirm_dialog_takes_priority_over_pause_panel(
 
     op = EnterGame(test_context)
     op.last_screenshot = np.zeros((1080, 1920, 3), dtype=np.uint8)
-    result = op.check_screen()
+    with fast_sleep(op):
+        result = op.check_screen()
 
     assert not result.is_success, '命中分支应 round_retry 逐帧重识别'
     assert result.status == '战斗退出确认弹窗', f'应路由到确认弹窗分支:{result.status}'
@@ -405,7 +413,8 @@ def test_normal_frames_not_caught_by_battle_exit_branches(
     # 大世界帧:原路由 SUCCESS,零点击
     op = EnterGame(test_context)
     op.last_screenshot = test_context.load_screen('大世界', '普通')
-    result = op.check_screen()
+    with fast_sleep(op):
+        result = op.check_screen()
     assert result.is_success and result.status == '大世界', (
         f'大世界帧应直接成功:{result.status}'
     )

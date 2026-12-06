@@ -1198,7 +1198,8 @@ class TestDispatchNewScreens:
         shell, ctrl = self._make(test_context, monkeypatch,
                                  dispatched, journals, tags)
         for screen_name, _journal, _tag, _cls in self._EXPECT:
-            shell._dispatch_identity_screen(screen_name, ctrl.current_frame)
+            with fast_sleep(shell):
+                shell._dispatch_identity_screen(screen_name, ctrl.current_frame)
 
         assert [d[0] for d in dispatched] == [e[3] for e in self._EXPECT], \
             (f'派发 op 类应与接线对一致,实际 {dispatched!r}')
@@ -1234,7 +1235,8 @@ class TestDispatchNewScreens:
         tags: list = []
         shell, ctrl = self._make(test_context, monkeypatch,
                                  dispatched, journals, tags)
-        shell._dispatch_identity_screen(screen_name, ctrl.current_frame)
+        with fast_sleep(shell):
+            shell._dispatch_identity_screen(screen_name, ctrl.current_frame)
 
         assert screen_name in CwLoop.CW_DISPATCH_SCREENS, (
             f'{screen_name} 不在分发清单里,对局循环的阶段一识别认不出它;'

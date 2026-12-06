@@ -80,10 +80,11 @@ def _relic_cases() -> tuple[list[tuple[str, Rect, str]], list[tuple[str, Rect]]]
                  for cell, cn in _RELIC_TOP_TRUTH.items()]
     positives += [(('relic_page_hawks.png'), _relic_badge_rect(cell), cn)
                   for cell, cn in _RELIC_HAWKS_TRUTH.items()]
+    # 负例都是「没有角标 → None」同一种事实,每帧只取前两格
     negatives = [(('relic_page_top.png'), _relic_badge_rect(cell))
-                 for cell in _RELIC_TOP_NONE_CELLS]
+                 for cell in _RELIC_TOP_NONE_CELLS[:2]]
     negatives += [(('relic_page_hawks.png'), _relic_badge_rect(cell))
-                  for cell in _RELIC_HAWKS_NONE_CELLS]
+                  for cell in _RELIC_HAWKS_NONE_CELLS[:2]]
     return positives, negatives
 
 

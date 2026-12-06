@@ -9,6 +9,8 @@
 跨站防线——即页面回传 payload 后服务端应表现的行为。
 """
 
+import socket
+import socketserver
 from collections.abc import Iterator
 from urllib.parse import urlsplit
 
@@ -19,7 +21,7 @@ from one_dragon.mys.aigis_verifier import AigisVerifier
 from one_dragon.mys.mys_client import AigisChallenge
 
 #: 短超时护栏（秒）：wait_ticket 等待类断言用，远小于默认 300
-_SHORT_WAIT_SECONDS: float = 0.3
+_SHORT_WAIT_SECONDS: float = 0.05
 
 _GT4_DATA: dict = {
     'gt': 'captcha-id-fixture',
@@ -50,6 +52,17 @@ def _challenge(session_id: str, data: dict) -> AigisChallenge:
 def browser_calls() -> list[str]:
     """open_browser 注入的记录器（断言不弹真实浏览器）。"""
     return []
+
+
+@pytest.fixture(autouse=True)
+def _fast_server_poll(monkeypatch: pytest.MonkeyPatch) -> None:
+    """服务循环默认每 0.5 秒才查一次停机标志,close 每次都要等到下一次查询;测试里改成 0.02 秒。"""
+    original = socketserver.BaseServer.serve_forever
+
+    def _serve_forever(self: socketserver.BaseServer, poll_interval: float = 0.02) -> None:
+        original(self, poll_interval)
+
+    monkeypatch.setattr(socketserver.BaseServer, 'serve_forever', _serve_forever)
 
 
 @pytest.fixture
@@ -110,8 +123,10 @@ def test_close_releases_port_and_instance_unusable(verifier: AigisVerifier) -> N
     verifier.close()
     verifier.close()  # 幂等
 
-    with pytest.raises(requests.ConnectionError):
-        requests.get(url, timeout=2)
+    # Windows 对已关闭端口的连接会重试两秒才报错,给连接设短超时(超时同样算连不上)
+    target = urlsplit(url)
+    with pytest.raises(OSError):
+        socket.create_connection((target.hostname, target.port), timeout=0.3)
     with pytest.raises(RuntimeError):
         verifier.start(_challenge('session-2', _GT4_DATA))
 

@@ -129,7 +129,8 @@ def _run_real_frame_check_screen(
 
     enter_running_state(test_context)
     try:
-        result = op.check_screen()
+        with fast_sleep(op):
+            result = op.check_screen()
     finally:
         reset_running_state(test_context, op)
     return result, finds, find_clicks, bare_clicks, controller_clicks
@@ -342,7 +343,8 @@ def _drive_round(
     slot['img'] = test_context.load_screen(screen, state)
     op.last_screenshot = slot['img']
     before = {k: len(v) for k, v in rec.items()}
-    result = op.check_screen()
+    with fast_sleep(op):
+        result = op.check_screen()
     return result, before
 
 

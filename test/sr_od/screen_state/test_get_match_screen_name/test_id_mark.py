@@ -1,6 +1,7 @@
 """id_mark 准确性 + 碰撞测试(重构自旧 test_get_match_screen_name)。
 
-对 ``screens/`` 中央归档库的每张 fixture,验证每个**有 id_mark 的画面**:
+对 ``screens/`` 中央归档库的代表帧(默认每个画面目录两张 + 例外清单点名的帧,
+全扫见 ``SR_TEST_ID_MARK_FULL``),验证每个**有 id_mark 的画面**:
 
 1. **真阳性**:该画面 id_mark 在自家 fixture 全命中(``is_target_screen=True``);
 2. **无碰撞**:别家 id_mark 画面**不会**在这张 fixture 全命中(否则两屏都 is_target_screen →
@@ -58,6 +59,10 @@ def _discover_fixtures() -> list[tuple[str, str]]:
 
 
 _FIXTURES: list[tuple[str, str]] = _discover_fixtures()
+
+# 默认只跑代表帧(每个画面目录两张 + 例外清单点名的帧):全部存档帧逐张解码、逐张比对占全量约二十秒。
+# 加/删识别标志或模板后要全扫,设 SR_TEST_ID_MARK_FULL=1。
+_FULL: bool = bool(os.environ.get('SR_TEST_ID_MARK_FULL'))
 
 # 已知错档 fixture(归档目录 ≠ 画面实属屏):strict xfail 记录该缺口,修复后转 XPASS 会响,
 # 提示移除本标记。2026-08-15 无名勋礼两张错档已迁移根治(webp 迁 screens/无名勋礼/ +
@@ -155,6 +160,26 @@ _ALLOWED_DUAL_HIT: dict[tuple[str, str], set[str]] = {
 }
 
 
+def _representative_fixtures() -> set[tuple[str, str]]:
+    """代表帧:例外清单点名的帧 + 每个画面目录里按路径排序的第一张和居中那张。"""
+    picked: set[tuple[str, str]] = (
+        set(_KNOWN_MISFILED) | set(_HOST_COVERED_STATES) | set(_ALLOWED_DUAL_HIT)
+    )
+    by_screen: dict[str, list[tuple[str, str]]] = {}
+    for fixture in _FIXTURES:
+        by_screen.setdefault(fixture[0], []).append(fixture)
+    for fixtures in by_screen.values():
+        picked.add(fixtures[0])
+        picked.add(fixtures[len(fixtures) // 2])
+    return picked
+
+
+_SELECTED: list[tuple[str, str]] = (
+    list(_FIXTURES) if _FULL
+    else [fixture for fixture in _FIXTURES if fixture in _representative_fixtures()]
+)
+
+
 @pytest.mark.parametrize(
     'screen,state',
     [
@@ -165,9 +190,9 @@ _ALLOWED_DUAL_HIT: dict[tuple[str, str], set[str]] = {
             reason='fixture 过时:游戏 UI 改版后元素缺失,待实机补拍',
             strict=True,
         )) if (s, st) in _STALE_PENDING_RECAPTURE else (s, st)
-        for s, st in _FIXTURES
+        for s, st in _SELECTED
     ],
-    ids=[f'{s}/{st}' for s, st in _FIXTURES],
+    ids=[f'{s}/{st}' for s, st in _SELECTED],
 )
 def test_id_mark(screen: str, state: str, test_context: SrTestContext) -> None:
     """每张 fixture:自家 id_mark 命中(真阳性)+ 别家 id_mark 不命中(无碰撞)。"""

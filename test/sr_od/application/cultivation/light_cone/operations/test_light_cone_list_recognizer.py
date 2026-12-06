@@ -21,7 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import cv2
-from test.conftest import SrTestContext
+from test.conftest import SrTestContext, narrow_tpl_store
 
 from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.screen.template_loader import TemplateLoader
@@ -34,12 +34,15 @@ from sr_od.application.cultivation.light_cone.light_cone_tpl_store import (
 )
 
 _FIXTURE_DIR = Path(__file__).parent / 'equip_light_cone'
+# 真帧上被断言的光锥和占用者(头像模板按英文 id 命名);模板库缩到这几件加诱饵,识别照常跑。
+_FRAME_CONES: set[str] = {'行于流逝的岸', '晚安与睡颜'}
+_FRAME_OWNERS: set[str] = {'acheron'}
 
 
 def _fake_ctx(test_context: SrTestContext, list_rect: Rect) -> SimpleNamespace:
     """mock ctx:screen_loader 按名返回列表区 rect;ocr 用真实例;
     template_loader / tpl store 用真实例(叠影 rank 识别读分档模板)。
-    store 自建实例注入(不与共享 test_context 共享,契约类测试零共享)。"""
+    store 用缩窄视图注入(不与共享 test_context 共享,契约类测试零共享)。"""
     areas = {
         '区域-光锥列表': list_rect,
     }
@@ -53,7 +56,7 @@ def _fake_ctx(test_context: SrTestContext, list_rect: Rect) -> SimpleNamespace:
     return SimpleNamespace(
         screen_loader=SimpleNamespace(get_area=get_area),
         template_loader=loader,
-        light_cone_tpl_store=LightConeTplStore(loader),
+        light_cone_tpl_store=narrow_tpl_store(LightConeTplStore, _FRAME_CONES, _FRAME_OWNERS),
         ocr_service=test_context.ocr_service)
 
 

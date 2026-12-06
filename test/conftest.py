@@ -18,6 +18,7 @@
   包成 ``(time, img)`` 元组,匹配 ``ControllerBase`` 签名)。
 """
 
+import copy
 import hashlib
 import inspect
 import logging
@@ -25,10 +26,13 @@ import os
 import time
 import warnings
 from collections import OrderedDict
-from collections.abc import Iterator
-from functools import cached_property
+from collections.abc import Callable, Iterator
+from functools import cached_property, wraps
 from pathlib import Path
+from types import FunctionType, ModuleType
 
+import cv2
+import numpy as np
 import pytest
 from cv2.typing import MatLike
 
@@ -113,6 +117,257 @@ if not os.environ.get('SR_TEST_NORMAL_PRIORITY'):
             psutil.Process().nice(10)  # 非 Windows:BELOW_NORMAL 常量不存在
     except Exception:
         pass  # 受限环境降不了优先级,不阻塞测试
+
+
+# --------------------------------------------------------------------------- #
+# 线程数封顶 + 样本图解码缓存(conftest 导入期生效,早于任何测试/ctx 初始化)
+# --------------------------------------------------------------------------- #
+# 图像库、推理库、numpy 底层计算库默认按逻辑处理器数开线程,测试一跑就是全核突发,
+# 同机玩游戏会卡。封顶后算图最多用 SR_TEST_MAX_THREADS 个线程。
+# 逃生口:基准对比时设 SR_TEST_NO_THREAD_CAP=1。
+_MAX_THREADS: int = int(os.environ.get('SR_TEST_MAX_THREADS', '4'))
+if not os.environ.get('SR_TEST_NO_THREAD_CAP') and _MAX_THREADS > 0:
+    try:
+        import cv2
+
+        cv2.setNumThreads(_MAX_THREADS)
+    except Exception:
+        pass
+    try:
+        import threadpoolctl
+
+        threadpoolctl.threadpool_limits(limits=_MAX_THREADS)
+    except Exception:
+        pass
+    try:
+        from onnxocr import inference_engine
+
+        _orig_session_options = inference_engine._default_session_options  # noqa: SLF001
+
+        def _capped_session_options():  # noqa: ANN202
+            opts = _orig_session_options()
+            opts.intra_op_num_threads = _MAX_THREADS
+            opts.inter_op_num_threads = 1
+            return opts
+
+        inference_engine._default_session_options = _capped_session_options  # noqa: SLF001
+    except Exception:
+        pass
+
+# 存档样本图反复从磁盘解码占全量约一成时间。样本目录只读,按「路径 + 修改时间 + 大小」
+# 缓存解码结果;返回副本,调用方原地改写不会污染缓存。
+_TEST_REPO_DIR: str = os.path.normcase(str(Path(__file__).resolve().parent.parent.parent)) + os.sep
+_fixture_image_cache: OrderedDict[tuple[str, int, int], MatLike] = OrderedDict()
+_FIXTURE_IMAGE_CACHE_MAX: int = 160
+_orig_read_image = cv2_utils.read_image
+
+
+def _image_digest(image: MatLike) -> str:
+    """图片内容摘要,每次现算(调用方可能原地改过图,不能按对象记住)。
+    大图先按 4×4 格取平均再算:整帧逐字节算一次要十几毫秒;取平均后任何一处改动都会带进结果。"""
+    body = image
+    if image.size > 65536 and image.ndim >= 2 and min(image.shape[:2]) >= 8:
+        h, w = image.shape[:2]
+        try:
+            body = cv2.resize(image, (w // 4, h // 4), interpolation=cv2.INTER_AREA)
+        except cv2.error:
+            body = image
+    return hashlib.sha256(
+        f'{image.shape}|{image.dtype.str}|'.encode() + np.ascontiguousarray(body).tobytes()
+    ).hexdigest()
+
+
+def _read_fixture_image_cached(file_path: str) -> MatLike | None:
+    """样本目录下的图只解码一次;目录外的读取原样透传。"""
+    if not os.path.normcase(os.path.abspath(file_path)).startswith(_TEST_REPO_DIR):
+        return _orig_read_image(file_path)
+    try:
+        stat = os.stat(file_path)
+        key = (file_path, stat.st_mtime_ns, stat.st_size)
+        cached = _fixture_image_cache.get(key)
+        if cached is None:
+            cached = _orig_read_image(file_path)
+            if cached is None:
+                return None
+            _fixture_image_cache[key] = cached
+            while len(_fixture_image_cache) > _FIXTURE_IMAGE_CACHE_MAX:
+                _fixture_image_cache.popitem(last=False)
+        _fixture_image_cache.move_to_end(key)
+        return cached.copy()
+    except OSError:
+        return _orig_read_image(file_path)
+
+
+cv2_utils.read_image = _read_fixture_image_cached  # type: ignore[assignment]
+
+_tpl_store_pool: dict[object, object] = {}
+
+
+def narrow_tpl_store(
+    store_cls: type, keep_names: set[str], keep_icons: set[str], decoys: int = 3,
+) -> object:
+    """模板库的缩窄视图:卡面模板和角标模板只留点名的几件,再各补若干件诱饵。
+
+    识别器照常跑真实的模板匹配和特征匹配,只是比对对象从全库缩到十几件。
+    真帧冒烟用(锁「在真实画面上读得对」);全库区分度由 owner_match 的整库用例锁。
+    """
+    key = (store_cls, frozenset(keep_names), frozenset(keep_icons))
+    if key in _tpl_store_pool:
+        return _tpl_store_pool[key]
+    from one_dragon.base.screen.template_loader import TemplateLoader
+
+    full = _tpl_store_pool.setdefault(store_cls, store_cls(TemplateLoader()))
+    names = set(full.tm_prep_tpls)
+    assert keep_names <= names, f'模板库里没有这些名字: {keep_names - names}'
+    kept = keep_names | set(sorted(names - keep_names)[:decoys])
+    icons = set(full.icon_tpls)
+    assert keep_icons <= icons, f'角标库里没有这些角色: {keep_icons - icons}'
+    kept_icons = keep_icons | set(sorted(icons - keep_icons)[:decoys])
+    view = copy.copy(full)
+    view.__dict__['tm_prep_tpls'] = {k: v for k, v in full.tm_prep_tpls.items() if k in kept}
+    view.__dict__['icon_tpls'] = {k: v for k, v in full.icon_tpls.items() if k in kept_icons}
+    for derived in ('icon_feats', 'icon_hists'):
+        view.__dict__.pop(derived, None)
+    _tpl_store_pool[key] = view
+    return view
+
+
+# --------------------------------------------------------------------------- #
+# 纯函数结果缓存(测试侧性能层,不动生产代码)
+# --------------------------------------------------------------------------- #
+# 货币战争的真帧测试反复对同一批帧做头像特征匹配、装备模板匹配:输入相同、输出相同。
+# 下面几个纯函数按入参内容缓存结果。模块里有函数被测试替换时绕过缓存
+# (替换内部函数来造故障的测试必须真跑)。
+_tuple_key_cache: OrderedDict[int, tuple[tuple, tuple]] = OrderedDict()
+_pristine_by_module: dict[int, dict[str, object]] = {}
+
+
+def _content_key(value: object) -> tuple:
+    """缓存键用的取值指纹:数组按内容摘要,元组按对象只算一次,字典和列表每次现算(可能被原地改过)。"""
+    if isinstance(value, np.ndarray):
+        return ('array', value.shape, _image_digest(value))
+    if isinstance(value, tuple):
+        cached = _tuple_key_cache.get(id(value))
+        if cached is None or cached[0] is not value:
+            cached = (value, ('seq',) + tuple(_content_key(item) for item in value))
+            _tuple_key_cache[id(value)] = cached
+            while len(_tuple_key_cache) > 4096:
+                _tuple_key_cache.popitem(last=False)
+        return cached[1]
+    if isinstance(value, dict):
+        return ('dict', frozenset((k, _content_key(v)) for k, v in value.items()))
+    if isinstance(value, list):
+        if len(value) > 4096:
+            return ('id', id(value), len(value))
+        return ('seq',) + tuple(_content_key(item) for item in value)
+    if hasattr(value, 'pt') and hasattr(value, 'size'):
+        return ('keypoint', value.pt, value.size, value.angle, value.octave, value.response)
+    return ('value', repr(value)[:120])
+
+
+def _copy_result(result: object) -> object:
+    if isinstance(result, list):
+        return list(result)
+    if isinstance(result, dict):
+        return {k: (list(v) if isinstance(v, list) else v) for k, v in result.items()}
+    return result
+
+
+def _module_untouched(module: ModuleType) -> bool:
+    snapshot = _pristine_by_module[id(module)]
+    current = vars(module)
+    return all(current.get(k) is v for k, v in snapshot.items())
+
+
+def _remember_module_functions(module: ModuleType) -> None:
+    # 只盯本模块自己定义的函数:从别的模块导入的记日志、截图这类函数常被测试整批打桩,不算改了识别逻辑。
+    _pristine_by_module[id(module)] = {
+        k: v for k, v in vars(module).items()
+        if isinstance(v, FunctionType) and v.__module__ == module.__name__
+    }
+
+
+def _memoize_pure(
+    module: ModuleType, names: tuple[str, ...],
+    bypass: dict[str, Callable[..., bool]] | None = None,
+) -> None:
+    """把 ``module`` 里点名的纯函数换成按入参内容缓存的版本;``bypass`` 里的名字命中时不走缓存。"""
+    bypass = bypass or {}
+    caches: dict[str, dict[tuple, object]] = {name: {} for name in names}
+    for name in names:
+        original = getattr(module, name)
+
+        @wraps(original)
+        def wrapper(*args, _original=original, _name=name, **kwargs):  # noqa: ANN001, ANN202
+            key = None
+            if _module_untouched(module) and not (
+                _name in bypass and bypass[_name](*args, **kwargs)
+            ):
+                key = (tuple(_content_key(a) for a in args),
+                       tuple(sorted((k, _content_key(v)) for k, v in kwargs.items())))
+                if key in caches[_name]:
+                    return _copy_result(caches[_name][key])
+            result = _original(*args, **kwargs)
+            if key is not None:
+                caches[_name][key] = _copy_result(result)
+            return _copy_result(result)
+
+        setattr(module, name, wrapper)
+    _remember_module_functions(module)
+
+
+def _memoize_equipped_read(module: ModuleType) -> None:
+    """``read_equipped_below`` 按入参内容缓存;``deferred_logs`` 传了就把当时攒下的日志记录补进去。"""
+    original = module.read_equipped_below
+    cache: dict[tuple, tuple[dict, list]] = {}
+
+    @wraps(original)
+    def wrapper(*args, **kwargs):  # noqa: ANN001, ANN202
+        logs = kwargs.get('deferred_logs', args[6] if len(args) > 6 else None)
+        key = None
+        if _module_untouched(module):
+            key = (tuple(_content_key(a) for a in args[:6]),
+                   tuple(sorted((k, _content_key(v)) for k, v in kwargs.items() if k != 'deferred_logs')),
+                   logs is not None)
+            if key in cache:
+                result, appended = cache[key]
+                if logs is not None:
+                    logs.extend(appended)
+                return _copy_result(result)
+        mark = len(logs) if logs is not None else 0
+        result = original(*args, **kwargs)
+        if key is not None:
+            cache[key] = (_copy_result(result), list(logs[mark:]) if logs is not None else [])
+        return result
+
+    module.read_equipped_below = wrapper
+    _remember_module_functions(module)
+
+
+def _install_pure_memos() -> None:
+    from sr_od.application.currency_war.obs import (
+        currency_war_char_id,
+        cw_equipment,
+        cw_node_icon_matcher,
+        cw_synthesis_overlay_obs,
+    )
+
+    def _upscale_asked(*args, **kwargs) -> bool:  # noqa: ANN001, ANN002
+        allow = args[5] if len(args) > 5 else kwargs.get('allow_upscale')
+        return callable(allow)
+
+    _memoize_pure(
+        currency_war_char_id,
+        ('identify_character', 'identify_hypotheses', 'load_avatar_templates'),
+        bypass={'identify_character': _upscale_asked},
+    )
+    _memoize_pure(cw_equipment, ('_classify_cell',))
+    _memoize_equipped_read(cw_equipment)
+    _memoize_pure(cw_node_icon_matcher, ('collect_icon_peaks',))
+    _memoize_pure(cw_synthesis_overlay_obs, ('find_button_candidates',))
+
+
+_install_pure_memos()
 
 
 class MockController(ControllerBase):
@@ -288,20 +543,8 @@ def _install_ocr_content_memo(ocr_service, cache_dir: Path | None) -> None:
     orig_get = ocr_service.get_ocr_result_list
     memo: dict[tuple, list[OcrMatchResult]] = {}
     model_fp = _ocr_model_fingerprint(ocr_service.ocr_matcher)  # noqa: SLF001
-    #同对象 → 内容哈希的身份缓存(持引用防 GC 后 id 复用;bounded 防涨)。
-    _digest_by_obj: OrderedDict[int, tuple[MatLike, str]] = OrderedDict()
-    _DIGEST_CACHE_MAX = 8
 
-    def _content_digest(image: MatLike) -> str:
-        cached = _digest_by_obj.get(id(image))
-        if cached is not None and cached[0] is image:
-            _digest_by_obj.move_to_end(id(image))
-            return cached[1]
-        digest = hashlib.sha256(image.tobytes()).hexdigest()
-        _digest_by_obj[id(image)] = (image, digest)
-        while len(_digest_by_obj) > _DIGEST_CACHE_MAX:
-            _digest_by_obj.popitem(last=False)
-        return digest
+    _content_digest = _image_digest
 
     def _disk_path(key: tuple) -> Path | None:
         if cache_dir is None:
@@ -446,10 +689,15 @@ def _install_ocr_content_memo(ocr_service, cache_dir: Path | None) -> None:
     matcher.ocr = _memo_ocr  # type: ignore[method-assign]
 
 
+_SESSION_CTX: SrTestContext | None = None
+
+
 @pytest.fixture(scope='session')
 def test_context(request: pytest.FixtureRequest) -> SrTestContext:
     """创建 session 级模拟 ctx(复用,避免每个 test 重新 init)。"""
+    global _SESSION_CTX
     ctx = SrTestContext()
+    _SESSION_CTX = ctx
 
     ctx.env_config.is_debug = True
     ctx.current_instance_idx = 99  # 使用特定的实例 id
@@ -595,8 +843,15 @@ def _block_external_network() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def _guard_shared_ctx(test_context: SrTestContext) -> Iterator[None]:
-    """session 级 ctx 属性替换守卫(见上方注释;autouse 全测试生效)。"""
+def _guard_shared_ctx() -> Iterator[None]:
+    """session 级 ctx 属性替换守卫(见上方注释;autouse 全测试生效)。
+
+    不依赖 ``test_context`` 夹具:没用上 ctx 的测试(纯逻辑)不会触发 ctx 创建。
+    """
+    test_context = _SESSION_CTX
+    if test_context is None:
+        yield
+        return
     before: dict[str, object | None] = {
         name: getattr(test_context, name, None)
         if hasattr(test_context, name) else None
@@ -650,28 +905,47 @@ def _guard_shared_ctx(test_context: SrTestContext) -> Iterator[None]:
 # ``.debug/images/``。先例:fixture 流程测试里 op 节点抛 AttributeError 被框架
 # 吞成 round_retry 重试,每次异常落一张 2.4MB 图(单跑一条测试即写 3 张,
 # 反复跑累积 30+ 张),测试还照样绿 —— 盘脏了且无人察觉。
-# 隔离:``save_debug_image`` 重定向到 pytest tmp_path,真实 .debug/ 零写入;
-# 文件保留在 tmp(诊断时仍可看),文件名返回值语义不变。
+# 隔离:``save_debug_image`` 在测试里不落盘,只回文件名,真实 .debug/ 零写入
+# (编码 1080p 调试图占全量约 4% 时间,没有测试断言这些文件)。
 
 
 @pytest.fixture(autouse=True)
-def _isolate_debug_images(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """把 ``debug_utils.save_debug_image`` 的写入重定向到 tmp_path(见上方注释)。"""
+def _isolate_debug_images(monkeypatch: pytest.MonkeyPatch) -> None:
+    """让 ``debug_utils.save_debug_image`` 在测试里不落盘,只回文件名(见上方注释)。"""
     from one_dragon.utils import debug_utils
 
-    debug_dir = tmp_path / 'debug_images'
-    debug_dir.mkdir(exist_ok=True)
-
-    def _save_to_tmp(image, file_name=None, prefix: str = '', copy_screenshot: bool = False) -> str:  # noqa: ANN001, ANN202
+    def _save_nothing(image, file_name=None, prefix: str = '', copy_screenshot: bool = False) -> str:  # noqa: ANN001, ANN202
         # 与原实现同名生成规则;copy_screenshot(剪贴板)在测试中跳过
         if file_name is None:
             file_name = f'{prefix}_{round(time.time() * 1000)}'
-        cv2_utils.save_image(image, str(debug_dir / f'{file_name}.png'))
         return file_name
 
-    monkeypatch.setattr(debug_utils, 'save_debug_image', _save_to_tmp)
+    monkeypatch.setattr(debug_utils, 'save_debug_image', _save_nothing)
+
+
+# --------------------------------------------------------------------------- #
+# 惰性临时目录(autouse 隔离夹具共用)
+# --------------------------------------------------------------------------- #
+# 每条测试都用 pytest 的 ``tmp_path`` 要建一次目录(全量三千多条合计十几秒)。
+# 这里只算出本条测试专属的路径,不建目录;生产代码写文件前会自己建。
+
+
+@pytest.fixture(scope='session')
+def _lazy_tmp_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """全会话共用的临时根目录。"""
+    return tmp_path_factory.mktemp('lazy')
+
+
+@pytest.fixture
+def _lazy_tmp_dir(_lazy_tmp_root: Path, request: pytest.FixtureRequest) -> Path:
+    """本条测试专属的临时目录路径。
+
+    测试自己(或它的夹具)用到 ``tmp_path`` 的,沿用 ``tmp_path``:有的测试会去那里读落盘结果。
+    其余只算路径不建目录。
+    """
+    if 'tmp_path' in request.fixturenames:
+        return request.getfixturevalue('tmp_path')
+    return _lazy_tmp_root / hashlib.sha1(request.node.nodeid.encode('utf-8')).hexdigest()[:20]
 
 
 # --------------------------------------------------------------------------- #
@@ -689,16 +963,17 @@ def _isolate_debug_images(
 
 @pytest.fixture(autouse=True)
 def _isolate_window_run_mutex(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, test_context: SrTestContext
+    monkeypatch: pytest.MonkeyPatch, _lazy_tmp_dir: Path
 ) -> Iterator[None]:
-    """把跨进程窗口运行锁目录重定向到 tmp_path,并回收测试遗留的窗口锁(见上注释)。"""
+    """把跨进程窗口运行锁目录重定向到本测试的临时路径,并回收测试遗留的窗口锁(见上注释)。"""
     from one_dragon.base.operation import window_run_mutex
 
     monkeypatch.setattr(
-        window_run_mutex, 'default_lock_dir', lambda: tmp_path / 'run_mutex'
+        window_run_mutex, 'default_lock_dir', lambda: _lazy_tmp_dir / 'run_mutex'
     )
     yield
-    rc = getattr(test_context, 'run_context', None)
+    test_context = _SESSION_CTX
+    rc = getattr(test_context, 'run_context', None) if test_context is not None else None
     mutex = getattr(rc, '_window_mutex', None) if rc is not None else None
     if mutex is not None and mutex.is_holding:
         mutex.release()
@@ -728,14 +1003,14 @@ def _isolate_window_run_mutex(
 
 @pytest.fixture(autouse=True)
 def _isolate_state_journal(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, _lazy_tmp_dir: Path
 ) -> Iterator[None]:
-    """把 state 流水生产缺省根重定向到 tmp_path 并复位装配残留(见上注释)。"""
+    """把 state 流水生产缺省根重定向到本测试的临时路径并复位装配残留(见上注释)。"""
     from sr_od.application.currency_war.kernel import cw_state_journal
 
     monkeypatch.setattr(
         cw_state_journal, 'default_journal_path',
-        lambda: tmp_path / 'state' / 'journal.jsonl',
+        lambda: _lazy_tmp_dir / 'state' / 'journal.jsonl',
     )
     yield
     cw_state_journal.reset_state_telemetry()
@@ -761,6 +1036,42 @@ def _reset_cw_decision_tag() -> Iterator[None]:
         reset_decision_tag,
     )
     reset_decision_tag()
+
+
+def _op_helper_modules_with_bare_sleep() -> list[ModuleType]:
+    """被 op 调用、但不在 op 类继承链上的模块:里面的裸 ``time.sleep`` 在测试里要桩掉。"""
+    import pkgutil
+    from importlib import import_module
+
+    from sr_od.application.currency_war import prep_actions
+    from sr_od.application.currency_war.obs import cw_observation
+    from sr_od.application.currency_war.operations import cw_op
+
+    modules = [prep_actions, cw_observation]
+    for info in pkgutil.iter_modules(cw_op.__path__):
+        modules.append(import_module(f'{cw_op.__name__}.{info.name}'))
+    return modules
+
+
+@pytest.fixture(autouse=True, scope='session')
+def _no_real_sleep_in_op_helpers() -> Iterator[None]:
+    """这些模块里的等待是真机动画等待,测试只断言调用,不真睡。
+
+    ``fast_sleep`` 只桩 op 类继承链上的模块,被 op 调用的普通模块和动作类盖不到。
+    """
+    from test.harness.fixture_controller import _NoSleepTimeProxy
+
+    patched = [
+        (module, module.time) for module in _op_helper_modules_with_bare_sleep()
+        if getattr(module, 'time', None) is time
+    ]
+    for module, original in patched:
+        module.time = _NoSleepTimeProxy(original, [])
+    try:
+        yield
+    finally:
+        for module, original in patched:
+            module.time = original
 
 
 # --------------------------------------------------------------------------- #

@@ -18,7 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from test.conftest import SrTestContext
+from test.conftest import SrTestContext, narrow_tpl_store
 from test.harness.fixture_controller import (
     FixtureController,
     WatchdogOperationMixin,
@@ -42,6 +42,9 @@ from sr_od.application.cultivation.relic.relic_tpl_store import RelicTplStore
 
 _FIXTURE_DIR = Path(__file__).parent / 'equip_relic'
 _LIST_AREA: Rect = Rect(33, 195, 536, 960)
+# 真帧上被断言的遗器件和占用者(头像模板按英文 id 命名);模板库缩到这几件加诱饵,识别照常跑。
+_FRAME_PIECES: set[str] = {'先驱的绝热围壳'}
+_FRAME_OWNERS: set[str] = {'acheron'}
 
 
 class _NoWindowEquipRelic(EquipRelicOp):
@@ -105,7 +108,7 @@ def test_locate_on_fixture(test_context: SrTestContext) -> None:
     loader = TemplateLoader()
     mock = SimpleNamespace(screen_loader=SimpleNamespace(get_area=get_area),
                            template_loader=loader,
-                           relic_tpl_store=RelicTplStore(loader),
+                           relic_tpl_store=narrow_tpl_store(RelicTplStore, _FRAME_PIECES, _FRAME_OWNERS),
                            ocr_service=test_context.ocr_service)
     out = RelicReplaceRecognizer().recognize_for_pos(mock, img, 1)
     assert out is not None

@@ -232,13 +232,15 @@ class TestWaitAndTimeoutNodes:
                                           test_context: SrTestContext,
                                           monkeypatch: pytest.MonkeyPatch) -> None:
         op = self._make_wait_op(test_context, monkeypatch, '挑战成功')
-        result = op.wait_battle_result()
+        with fast_sleep(op):
+            result = op.wait_battle_result()
         assert result.is_success
         assert result.status == '挑战成功'
         assert op.battle_success_times == 1
 
         self._patch_battle_state(monkeypatch, '战斗失败')
-        result = op.wait_battle_result()
+        with fast_sleep(op):
+            result = op.wait_battle_result()
         assert result.status == '战斗失败'
         assert op.battle_fail_times == 1
 

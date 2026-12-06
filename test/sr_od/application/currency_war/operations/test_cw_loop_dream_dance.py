@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 from test.conftest import SrTestContext
-from test.harness.fixture_controller import FixtureController
+from test.harness.fixture_controller import FixtureController, fast_sleep
 
 from sr_od.application.currency_war.kernel.cw_dispatch_tables import (
     CW_DISPATCH_SCREENS,
@@ -70,7 +70,8 @@ def test_identity_dispatch_contract(test_context: SrTestContext,
     shell.last_screenshot = None
 
     assert _SCREEN in CW_DISPATCH_SCREENS
-    shell._dispatch_identity_screen(_SCREEN, ctrl.current_frame)
+    with fast_sleep(shell):
+        shell._dispatch_identity_screen(_SCREEN, ctrl.current_frame)
 
     assert dispatched == ['CwScreenDreamInterweaveSelect'], dispatched
     assert journals == [('梦境交织共舞', 'ok')], journals

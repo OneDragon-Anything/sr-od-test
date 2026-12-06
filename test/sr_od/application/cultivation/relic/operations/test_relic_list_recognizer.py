@@ -19,7 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from test.conftest import SrTestContext
+from test.conftest import SrTestContext, narrow_tpl_store
 
 from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.screen.template_loader import TemplateLoader
@@ -32,11 +32,14 @@ from sr_od.application.cultivation.relic.relic_list_recognizer import (
 from sr_od.application.cultivation.relic.relic_tpl_store import RelicTplStore
 
 _FIXTURE_DIR = Path(__file__).parent / 'equip_relic'
+# 真帧上被断言的遗器件和占用者(头像模板按英文 id 命名);模板库缩到这几件加诱饵,识别照常跑。
+_FRAME_PIECES: set[str] = {'先驱的绝热围壳'}
+_FRAME_OWNERS: set[str] = {'acheron'}
 
 
 def _fake_ctx(test_context: SrTestContext, list_rect: Rect) -> SimpleNamespace:
     """mock ctx:screen_loader 按名返回列表区与部位筛选 tab 区 rect;ocr 用真实例;
-    tpl store 自建实例注入(识别器模板视图读 ctx.relic_tpl_store,契约类测试零共享)。"""
+    tpl store 用缩窄视图注入(识别器模板视图读 ctx.relic_tpl_store,契约类测试零共享)。"""
     areas = {
         '区域-遗器列表': list_rect,
         '部位TAB-头部': Rect(110, 122, 166, 164),
@@ -56,7 +59,7 @@ def _fake_ctx(test_context: SrTestContext, list_rect: Rect) -> SimpleNamespace:
     return SimpleNamespace(
         screen_loader=SimpleNamespace(get_area=get_area),
         template_loader=loader,
-        relic_tpl_store=RelicTplStore(loader),
+        relic_tpl_store=narrow_tpl_store(RelicTplStore, _FRAME_PIECES, _FRAME_OWNERS),
         ocr_service=test_context.ocr_service)
 
 

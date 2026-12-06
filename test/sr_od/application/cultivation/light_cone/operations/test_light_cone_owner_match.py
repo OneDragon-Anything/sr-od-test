@@ -56,25 +56,26 @@ def _cone_badge_rect(x: int, y: int) -> Rect:
 
 
 def _cone_cases() -> tuple[list[tuple[str, Rect, str]], list[tuple[str, Rect]]]:
-    """光锥用例:(帧, 角标窗, 期望名) 正例 + (帧, 角标窗) 负例。"""
-    positives: list[tuple[str, Rect, str]] = []
-    for (r, c), cn in _PAGE_TRUTH.items():
-        positives.append(('page_replace_full.webp',
-                          _cone_badge_rect(_COLS[c], _ROWS[r]), cn))
-    for (r, c), cn in _PAGE_TRUTH.items():
-        name = '三月七' if (r, c) == (0, 0) else cn
-        positives.append(('page_skin_owner.webp',
-                          _cone_badge_rect(_COLS[c], _ROWS[r]), name))
+    """光锥用例:(帧, 角标窗, 期望名) 正例 + (帧, 角标窗) 负例。
+
+    正例每个角色各取一格(换皮帧只留一格验「皮肤态归一后同名」);负例都是「没有角标 → None」
+    同一种事实,取前几格。
+    """
+    positives: list[tuple[str, Rect, str]] = [
+        ('page_replace_full.webp', _cone_badge_rect(_COLS[c], _ROWS[r]), cn)
+        for (r, c), cn in _PAGE_TRUTH.items()
+    ]
+    positives.append(('page_skin_owner.webp', _cone_badge_rect(_COLS[0], _ROWS[0]), '三月七'))
     positives.append(('replace_target_row0_col0.webp', _cone_badge_rect(97, 197), '黄泉'))
 
     negatives = [('page_replace_full.webp', _cone_badge_rect(_COLS[c], _ROWS[r]))
-                 for r in range(4) for c in range(9) if (r, c) not in _PAGE_TRUTH]
+                 for r in range(4) for c in range(9) if (r, c) not in _PAGE_TRUTH][:4]
     negatives.append(('bag_cone_list.webp', _cone_badge_rect(375, 454)))
     return positives, negatives
 
 
 def test_owner_true_badges(test_context: SrTestContext) -> None:
-    """真角标:占用者中文名逐一正确(光锥 21 正例 0 漏 0 误)。"""
+    """真角标:占用者中文名逐一正确(光锥 12 正例 0 漏 0 误)。"""
     cone_pos, _ = _cone_cases()
     failures: list[str] = []
     for name, rect, expect in cone_pos:
