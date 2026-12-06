@@ -99,7 +99,8 @@ def _fake_reading(shop_open: bool = False) -> full_mod.PrepFrameReading:
     """一份给观察器拼结果用的读数(带三个商店键要的回执字段)。"""
     receipt = GameStateReadReceipt(
         gold=73, gold_readable=True, hp=96, hp_readable=True, level=7, plane=2, round_num=5,
-        streak=4, deploy_count=8, deploy_cap=8, xp_progress=(0, 52), levelup_cost=4,
+        phase_readable=True, streak=4, streak_on_screen=4,
+        deploy_count=8, deploy_cap=8, xp_progress=(0, 52), levelup_cost=4,
         shop=[types.SimpleNamespace(kind='empty', card=None) for _ in range(5)],
         refresh_probs={1: 30.0},
         refresh_btn=types.SimpleNamespace(free=True, free_remaining=2))

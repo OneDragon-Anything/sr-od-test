@@ -319,6 +319,42 @@ def test_read_phase_round_keeps_memory_on_historical_image(monkeypatch) -> None:
         obs.reset_phase_round_cache()
 
 
+def test_read_phase_round_detailed_reports_readability(monkeypatch) -> None:
+    """detailed 版第二项 = 值是不是这一帧读到并采信(契约 = read_phase_round_detailed docstring):
+    历史图读到(真)/没读到(假,给上一次的值)、实时帧读到(真)、倒退被拦(假)、
+    连续两帧同倒退采新(真)、实时帧没读出(假:有记忆给记忆,清记忆给 (1,1));包装 = 它的第一项。"""
+    monkeypatch.setattr(obs, '_area_rect', lambda *_a, **_k: None)
+    monkeypatch.setattr(obs, 'obs_conflict', lambda *a, **k: None)
+    obs.reset_phase_round_cache()
+    monkeypatch.setattr(obs, '_last_phase_round', (2, 3))
+    try:
+        monkeypatch.setattr(obs, '_ocr', lambda *_a, **_k: [_tok('1-2', 56, 34)])
+        with offline_frame():
+            assert obs.read_phase_round_detailed(object(), None) == ((1, 2), True), '历史图读到:真'
+            monkeypatch.setattr(obs, '_ocr', lambda *_a, **_k: [_tok('备战阶段', 81, 25)])
+            assert obs.read_phase_round_detailed(object(), None) == ((2, 3), False), \
+                '历史图没读到:假,给上一次读到的值'
+            assert obs._last_phase_round == (2, 3), '历史图不改模块记忆'
+
+        monkeypatch.setattr(obs, '_ocr', lambda *_a, **_k: [_tok('2-4', 56, 34)])
+        assert obs.read_phase_round_detailed(object(), None) == ((2, 4), True), '实时帧读到:真'
+        monkeypatch.setattr(obs, '_ocr', lambda *_a, **_k: [_tok('2-1', 56, 34)])
+        assert obs.read_phase_round_detailed(object(), None) == ((2, 4), False), \
+            '实时帧倒退被拦:假,保旧'
+        assert obs.read_phase_round_detailed(object(), None) == ((2, 1), True), \
+            '连续两次同一个倒退值:采新,真'
+        monkeypatch.setattr(obs, '_ocr', lambda *_a, **_k: [_tok('备战阶段', 81, 25)])
+        assert obs.read_phase_round_detailed(object(), None) == ((2, 1), False), \
+            '实时帧没读出数:假,给上一次读到的值'
+    finally:
+        obs.reset_phase_round_cache()
+    assert obs.read_phase_round_detailed(object(), None) == ((1, 1), False), \
+        '清空记忆后没读出数:假,给 (1, 1)'
+    monkeypatch.setattr(obs, '_ocr', lambda *_a, **_k: [_tok('3-2', 56, 34)])
+    assert obs.read_phase_round(object(), None) \
+        == obs.read_phase_round_detailed(object(), None)[0] == (3, 2), '包装 = detailed 的第一项'
+
+
 # ===== 阿哈装备卡分流(卡框纹样 TM 判卡类 + 名字带 OCR 判条目)=====
 
 #: 阿哈装备卡帧各槽真值(人工核图 + 改造前后双跑对照;槽1 名字栏显示玩家

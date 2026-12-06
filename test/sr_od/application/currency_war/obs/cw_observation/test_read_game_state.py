@@ -39,7 +39,7 @@ def _stub_unrelated_readers(monkeypatch: pytest.MonkeyPatch) -> None:
     """桩掉无关读数(留证函数一并静音,防落截图)。"""
     for name in _UNRELATED_READERS:
         monkeypatch.setattr(mod, name, lambda *a, **k: None)
-    monkeypatch.setattr(mod, 'read_phase_round', lambda *a, **k: (1, 1))
+    monkeypatch.setattr(mod, 'read_phase_round_detailed', lambda *a, **k: ((1, 1), True))
     monkeypatch.setattr(mod, 'resolve_paddle_pair', lambda *a, **k: (None, None))
     monkeypatch.setattr(mod, 'obs_conflict', lambda *a, **k: None)
 
@@ -103,6 +103,19 @@ def test_receipt_carries_scalar_fields_and_refresh_button(
     assert (closed.streak, closed.deploy_count, closed.deploy_cap) == (3, 5, 7)
     assert (closed.xp_progress, closed.levelup_cost, closed.refresh_probs) == ((2, 6), 4, {1: 30.0})
     assert closed.refresh_btn is None and button_calls == [], '关店备战帧不读刷新钮'
+    assert closed.streak_on_screen == 3 and closed.phase_readable, \
+        '读到了的画面连胜数在 streak_on_screen 上;位面这一帧读到 → phase_readable 为真'
+
+    monkeypatch.setattr(mod, 'read_streak', lambda *a, **k: None)
+    missed = mod.read_game_state(_ctx(None), object(), screen_name='货币战争-备战')
+    assert missed.streak == 0, 'bot 用的值照旧:画面没读到连胜是 0'
+    assert missed.streak_on_screen is None, '画面没读到连胜 → streak_on_screen 为空'
+
+    monkeypatch.setattr(mod, 'read_phase_round_detailed',
+                        lambda *a, **k: ((1, 1), False))
+    unreadable = mod.read_game_state(_ctx(None), object(), screen_name='货币战争-备战')
+    assert (unreadable.plane, unreadable.round_num) == (1, 1)
+    assert unreadable.phase_readable is False, '位面没读到 → phase_readable 为假,bot 的 (1,1) 兜底不变'
 
     opened = mod.read_game_state(_ctx(None), object(), screen_name=SHOP_SCREEN_NAME)
     assert opened.refresh_btn is sentinel and len(button_calls) == 1, '全量路径 + 开商店画面:读一次'
