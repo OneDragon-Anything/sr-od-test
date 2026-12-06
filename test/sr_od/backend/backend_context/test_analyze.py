@@ -74,7 +74,7 @@ class _AnalyzeEnv:
         self.frame = MagicMock(name='frame')
         self.screen: str = OBSERVED_SCREEN
         self.registered: bool = True
-        self.receipt: dict | None = {'written': True, 'reason': None, 'halt_reason': None,
+        self.receipt: dict | None = {'written': True, 'reason': None, 'unknown_slots': None,
                                      'extras': {'gold': 73}}
         self.extras_doc: dict[str, str] = {'gold': '当前金币'}
 
@@ -213,7 +213,7 @@ def test_observed_screen_gives_observer_extras_and_receipt(env: _AnalyzeEnv) -> 
 def test_historical_image_is_observed_without_writing_state(env: _AnalyzeEnv) -> None:
     """传图片路径(历史图):不挪鼠标、不截图;照样调观察器一次,回执和读数照常给;观察器
     看到的是「不是实时帧」,写不写状态由它自己判;不回写「当前画面名」。"""
-    env.receipt = {'written': False, 'reason': '传的是历史图', 'halt_reason': None,
+    env.receipt = {'written': False, 'reason': '传的是历史图', 'unknown_slots': None,
                    'extras': {'gold': 1}}
 
     result = env.backend.analyze(screenshot=str(env.img_path))
@@ -229,7 +229,7 @@ def test_historical_image_is_observed_without_writing_state(env: _AnalyzeEnv) ->
 
 def test_observer_extras_that_are_not_json_are_dropped(env: _AnalyzeEnv) -> None:
     """观察器交回的读数转不成 JSON:只丢这一份读数,回执照常给(状态已经写了,调用方要知道)。"""
-    env.receipt = {'written': True, 'reason': None, 'halt_reason': None, 'extras': {'bad': object()}}
+    env.receipt = {'written': True, 'reason': None, 'unknown_slots': None, 'extras': {'bad': object()}}
 
     result = env.backend.analyze()
 
@@ -287,7 +287,7 @@ def test_malformed_observer_receipt_wrapped(env: _AnalyzeEnv) -> None:
     期望表现(读屏方法写对局状态的错误通道):走到这步观察已经做完,调用方不知道状态
     写没写——报的是「写对局状态时出错」那一句固定文案,调用方照它停下,不照这一帧
     做动作。裸抛的类型错误不是这条通道上的错误,调用方没有对应的处置。"""
-    env.receipt = {'written': True, 'reason': None, 'halt_reason': None, 'extras': {}, 'extra': 1}
+    env.receipt = {'written': True, 'reason': None, 'unknown_slots': None, 'extras': {}, 'extra': 1}
 
     with pytest.raises(AnalyzeScreenError) as exc_info:
         env.backend.analyze()

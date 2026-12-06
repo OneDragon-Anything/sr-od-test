@@ -810,10 +810,10 @@ def test_analyze_screen_state_sync_survives_serialization() -> None:
     backend.analyze.return_value = AnalyzeScreenResult(
         ocr_texts=[],
         state_sync=StateSync(written=False, reason='没有对局上下文，先调 CwMatchContextBegin',
-                             halt_reason=None))
+                             unknown_slots=None))
     content, structured = asyncio.run(mcp.call_tool('analyze_screen', {}))
     assert structured['state_sync'] == {
-        'written': False, 'reason': '没有对局上下文，先调 CwMatchContextBegin', 'halt_reason': None}
+        'written': False, 'reason': '没有对局上下文，先调 CwMatchContextBegin', 'unknown_slots': None}
     assert 'state_sync' in content[0].text
 
 

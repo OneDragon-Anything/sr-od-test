@@ -136,7 +136,7 @@ async def test_handle_game_analyze_state_sync_in_response() -> None:
     resp = await handle_game_analyze(backend)
     body = json.loads(resp.body.decode('utf-8'))
     assert body['state_sync'] == {
-        'written': False, 'reason': '没有对局上下文，先调 CwMatchContextBegin', 'halt_reason': None}
+        'written': False, 'reason': '没有对局上下文，先调 CwMatchContextBegin', 'unknown_slots': None}
 
     backend.analyze.return_value = AnalyzeScreenResult(ocr_texts=[])
     resp = await handle_game_analyze(backend)

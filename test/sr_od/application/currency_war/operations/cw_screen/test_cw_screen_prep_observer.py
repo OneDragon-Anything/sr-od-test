@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import json
 import types
-from collections import OrderedDict
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -46,7 +45,6 @@ from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.utils import cv2_utils
 from sr_od.application.currency_war.kernel import (
     cw_game_state,
-    cw_obs_core,
     cw_reconcile,
     cw_state_journal,
 )
@@ -113,8 +111,8 @@ def _small_frame_libraries(test_context: SrTestContext, monkeypatch: pytest.Monk
 @pytest.fixture
 def manual_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
                tmp_path: Path) -> Iterator[types.SimpleNamespace]:
-    """有对局上下文的环境:上下文挂一个对局容器,状态流水装到 tmp_path;模块级状态(停机钩子触发账、
-    节点图标采集防抖表、已确认是未知格的小表、位面轮次缓存)都换成本用例自己的,不留给别的用例。
+    """有对局上下文的环境:上下文挂一个对局容器,状态流水装到 tmp_path;模块级状态(节点图标采集
+    防抖表、已确认是未知格的小表、位面轮次缓存)都换成本用例自己的,不留给别的用例。
     状态流水的缓冲阈值调到很大:落盘只可能来自本用例显式调的 flush。
 
     这些用例按实时帧跑(观察器在实机上跑的也是实时帧;历史图不写状态,另有用例锁)。
@@ -124,7 +122,6 @@ def manual_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     本用例自己的帧(见 ``_live_frame``)。"""
     match = types.SimpleNamespace(session=types.SimpleNamespace())
     monkeypatch.setattr(test_context, 'cw_match', match)
-    monkeypatch.setattr(cw_obs_core, '_STOP_HOOK_LEDGER', OrderedDict())
     monkeypatch.setattr(identity_mod, '_UNKNOWN_SLOT_CONFIRMED_BY_ID', {})
     monkeypatch.setattr(identity_mod, 'UNKNOWN_SLOT_RECHECK_WAIT', 0.0)
     monkeypatch.setattr(pmod, '_NODE_ICON_SHOT_TS', {})
@@ -292,8 +289,13 @@ def test_light_observation_skips_frame_read(monkeypatch: pytest.MonkeyPatch) -> 
 
 # ===== 有对局上下文:调一次、写状态 =====
 
+#: 回执里三个域都没写进对局状态时的 unknown_slots(没有对局上下文、传的是历史图、被门挡住的帧)。
+_NO_SLOTS: dict[str, list[int] | None] = {'bench': None, 'front': None, 'back': None}
+
+
 def _assert_usable(receipt: dict, *, shop_open: bool = False) -> None:
-    assert (receipt['written'], receipt['reason'], receipt['halt_reason']) == (True, None, None)
+    assert (receipt['written'], receipt['reason']) == (True, None)
+    assert set(receipt['unknown_slots']) == {'bench', 'front', 'back'}
     expected = set(full_mod.PREP_EXTRAS_DOC) if not shop_open else set(full_mod.SHOP_OPEN_EXTRAS_DOC)
     assert expected <= set(receipt['extras'])
 
@@ -339,6 +341,8 @@ def test_clean_skip_frame_written_once(
     receipt = receipts[0]
     assert (receipt['written'], receipt['reason']) == (True, None)
     assert set(full_mod.PREP_EXTRAS_DOC) <= set(receipt['extras'])
+    # 有未知格的帧回执照常可用:written 为真,unknown_slots 三个键都在,列表里的就是上面那三格
+    assert receipt['unknown_slots'] == {'bench': [1, 3], 'front': [1], 'back': []}
     assert _assert_unknown_slots_agree(game_state_of(manual_env.match.session),
                                        receipt['extras']) == {
         'bench': {1, 3}, 'front': {1}, 'back': set()}
@@ -515,16 +519,16 @@ def test_without_match_context_receipt_says_so_and_extras_still_there(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         match: object) -> None:
     """没有对局容器 / 容器没有会话:照样调一次完整读(会话传空,底层函数自己不写状态),
-    回执原因写「没有对局上下文」,给 agent 看的读数照样有。"""
+    回执原因写「没有对局上下文」,给 agent 看的读数照样有;回执里三个域都是没写(None)。"""
     monkeypatch.setattr(test_context, 'cw_match', match)
     reading = _fake_reading()
     monkeypatch.setattr(pmod, 'observe_prep_screen',
-                        lambda *args, **kwargs: (types.SimpleNamespace(reading=reading), []))
+                        lambda *args, **kwargs: (PrepObservation(reading=reading), []))
 
     receipt = pmod.BattlePrepObserver().observe(test_context, object(), None)
 
-    assert (receipt['written'], receipt['reason'], receipt['halt_reason']) == (
-        False, obase.NO_MANUAL_MATCH_REASON, None)
+    assert (receipt['written'], receipt['reason'], receipt['unknown_slots']) == (
+        False, obase.NO_MANUAL_MATCH_REASON, _NO_SLOTS)
     assert receipt['extras'] == full_mod.prep_extras_of(reading, full_read=True)
 
 
@@ -545,17 +549,17 @@ def test_historical_image_is_read_but_not_reported(monkeypatch: pytest.MonkeyPat
 
 def test_observer_on_historical_image_reads_without_writing(
         monkeypatch: pytest.MonkeyPatch) -> None:
-    """观察器收历史图:有对局上下文也不写,回执写明原因;给 agent 看的读数照样有。"""
+    """观察器收历史图:有对局上下文也不写,回执写明原因;给 agent 看的读数照样有;回执里三个域都是没写(None)。"""
     reading = _fake_reading()
     monkeypatch.setattr(pmod, 'observe_prep_screen',
-                        lambda *args, **kwargs: (types.SimpleNamespace(reading=reading), []))
+                        lambda *args, **kwargs: (PrepObservation(reading=reading), []))
     ctx = types.SimpleNamespace(cw_match=types.SimpleNamespace(session=object()))
 
     with offline_frame():
         receipt = pmod.BattlePrepObserver().observe(ctx, object(), None)
 
-    assert (receipt['written'], receipt['reason'], receipt['halt_reason']) == (
-        False, obase.OFFLINE_FRAME_REASON, None)
+    assert (receipt['written'], receipt['reason'], receipt['unknown_slots']) == (
+        False, obase.OFFLINE_FRAME_REASON, _NO_SLOTS)
     assert receipt['extras'] == full_mod.prep_extras_of(reading, full_read=True)
 
 
@@ -569,7 +573,7 @@ def test_shop_open_observer_gives_shop_keys(monkeypatch: pytest.MonkeyPatch) -> 
 
     def fake_observe(*args, **kwargs):  # noqa: ANN001, ANN002
         seen.append(kwargs)
-        return types.SimpleNamespace(reading=reading), []
+        return PrepObservation(reading=reading), []
 
     monkeypatch.setattr(pmod, 'observe_prep_screen', fake_observe)
     observer = pmod.BattlePrepShopOpenObserver()
@@ -579,6 +583,7 @@ def test_shop_open_observer_gives_shop_keys(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert observer.screen_name == '货币战争-备战-开商店' and seen[0]['heavy'] is True
     assert (receipt['written'], receipt['reason']) == (True, None)
+    assert receipt['unknown_slots'] == _NO_SLOTS
     extras = receipt['extras']
     assert set(observer.extras_doc) == set(extras) | {'state_note'}
     assert '不识别前排' in observer.extras_doc['state_note']
@@ -827,7 +832,7 @@ def test_blocked_frame_leaves_bench_and_deployed_untouched(
         block: str) -> None:
     """被门挡住(有上层画面盖着、合成确认浮层在场):备战席和上阵两排这一帧都不写——状态里没变、
     字段来源没被改成「沿用」、状态流水里这两个字段没有写入行、对账函数收到的两个视图参数都是空值、
-    给 agent 看的读数里 bench、front_line、back_line、board 是 None。
+    给 agent 看的读数里 bench、front_line、back_line、board 是 None,回执里三个域都是 None。
 
     期望表现(认不出的格子如实上报,flow/guards.md「不判也不写的帧」):被盖住的格子判不了,照常写会把
     被盖住的格子当成空格;沿用会把字段的来源改成「沿用」,刚做完的动作的对账就被跳过了,对账不停下还会
@@ -846,12 +851,13 @@ def test_blocked_frame_leaves_bench_and_deployed_untouched(
     assert {k: receipt['extras'][k]
             for k in ('bench', 'front_line', 'back_line', 'board')} == {
         'bench': None, 'front_line': None, 'back_line': None, 'board': None}
+    assert receipt['unknown_slots'] == _NO_SLOTS
 
 
 def test_gold_info_overlay_blocks_only_bench(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
-    """金币说明浮层开着(只盖住备战席右端):只有备战席不写、不沿用、对账传空值、读数给 None;
-    前后排照常读、照常写,认不出的格子写的是上场未知格,读数里是 kind=unknown。
+    """金币说明浮层开着(只盖住备战席右端):只有备战席不写、不沿用、对账传空值、读数给 None、回执里给 None;
+    前后排照常读、照常写,认不出的格子写的是上场未知格,读数里是 kind=unknown,回执里列出格子号。
 
     期望表现(认不出的格子如实上报,flow/guards.md「不判也不写的帧」):金币说明浮层盖不到上阵两排。"""
     frame = _stub_frame_recognition(manual_env, monkeypatch, gold_overlay=True)
@@ -869,12 +875,13 @@ def test_gold_info_overlay_blocks_only_bench(
     assert all(_unknown_slots_of_extras(receipt['extras'], d) == _UNKNOWN_SETS[d]
                for d in ('front', 'back'))
     assert receipt['extras']['bench'] is None and receipt['extras']['board'] is not None
+    assert receipt['unknown_slots'] == {'bench': None, 'front': [2], 'back': [3]}
 
 
 def test_gate_read_error_does_not_block_writes(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
     """门的读数抛异常:这一帧不挡,照判照写——备战席和上阵照常写进状态,认不出的格子写的是未知格,
-    给 agent 看的读数和状态里的格子对得上。
+    给 agent 看的读数和状态里的格子对得上,回执里列出三个域的未知格子号。
 
     期望表现(认不出的格子如实上报,flow/guards.md「不判也不写的帧」):门的异常要是挡住写入,
     备战席会一直停在上一次的值上,比写错一帧更糟。"""
@@ -886,6 +893,7 @@ def test_gate_read_error_does_not_block_writes(
     assert obs.slots_written == {'bench': True, 'front': True, 'back': True}
     assert _assert_unknown_slots_agree(game_state_of(manual_env.match.session),
                                        receipt['extras']) == _UNKNOWN_SETS
+    assert receipt['unknown_slots'] == {'bench': [6], 'front': [2], 'back': [3]}
 
 
 def test_unknown_slot_evidence_saved_once_per_interval(
@@ -926,17 +934,21 @@ def test_unknown_slot_evidence_saved_once_per_interval(
 def test_zero_occupancy_read_carries_bench(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
     """备战席读成零占用(视图是空的,不是「9 格全空」):走沿用——值保上一次的,字段来源改成「沿用」,
-    这一帧不算写进了备战席;上阵照常写。"""
+    这一帧不算写进了备战席,回执里 unknown_slots.bench 是 None;上阵照常写,没有未知格是空列表。"""
     _stub_frame_readers(monkeypatch)
+    # 上阵两排判过、没有未知格(读数里的未知格集合是空集合,不是「没判」的 None)
     monkeypatch.setattr(full_mod, 'read_prep_frame',
-                        lambda *_a, **_k: replace(_fake_reading(), bench_view=None))
+                        lambda *_a, **_k: replace(
+                            _fake_reading(), bench_view=None,
+                            front_unknown=frozenset(), back_unknown=frozenset()))
     gs = _seed_bench_and_deployed(manual_env.match.session)
 
-    _receipt, obs, _rows = _observe(manual_env, monkeypatch,
-                                    np.zeros((1080, 1920, 3), dtype=np.uint8))
+    receipt, obs, _rows = _observe(manual_env, monkeypatch,
+                                   np.zeros((1080, 1920, 3), dtype=np.uint8))
 
     assert gs.bench.source == 'carried' and gs.bench.value == _SEEDED_BENCH
     assert obs.slots_written == {'bench': False, 'front': True, 'back': True}
+    assert receipt['unknown_slots'] == {'bench': None, 'front': [], 'back': []}
 
 
 # ===== 模拟后端 =====

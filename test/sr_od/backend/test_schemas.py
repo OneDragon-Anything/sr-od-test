@@ -44,18 +44,17 @@ def test_analyze_result_pc_alt_defaults_false() -> None:
 
 
 def test_analyze_result_state_sync_converts_and_defaults_none() -> None:
-    """state_sync:有值时嵌套的数据类跟着转成输出模型 StateSyncOut(三个字段原样);
+    """state_sync:有值时嵌套的数据类跟着转成输出模型 StateSyncOut;unknown_slots 转模型后三个键都在、
+    值里的 None 原样保留——agent 靠 null 分清「这一排这一帧没写进状态」和「没有未知格」;
     不传时数据类与输出模型都是 None(这一次不适用的形态)。"""
     usable = AnalyzeScreenResult(ocr_texts=[], state_sync=StateSync(written=True))
     assert AnalyzeScreenOut.from_backend(usable).state_sync == StateSyncOut(written=True)
 
-    halted = AnalyzeScreenResult(ocr_texts=[], state_sync=StateSync(
-        written=False, reason='识别到没建档的东西，本帧的状态不可用',
-        halt_reason='summon_unknown'))
-    converted = AnalyzeScreenOut.from_backend(halted).state_sync
+    partly = AnalyzeScreenResult(ocr_texts=[], state_sync=StateSync(
+        written=True, unknown_slots={'bench': [6], 'front': None, 'back': []}))
+    converted = AnalyzeScreenOut.from_backend(partly).state_sync
     assert type(converted) is StateSyncOut
-    assert (converted.written, converted.reason, converted.halt_reason) == (
-        False, '识别到没建档的东西，本帧的状态不可用', 'summon_unknown')
+    assert converted.unknown_slots == {'bench': [6], 'front': None, 'back': []}
 
     blank = AnalyzeScreenResult(ocr_texts=[])
     assert blank.state_sync is None

@@ -1,13 +1,11 @@
-"""cw_obs_core 测试:is_prep_like_frame 停机钩子门的合成确认浮层段、画面名名单参数,
-+ 采集停机钩子触发账,
+"""cw_obs_core 测试:is_prep_like_frame 帧态门的合成确认浮层段、画面名名单参数,
 + lcs_resolve_strict 读到的名字比归到的名单名长时的判法,
 + 未知格的过门(prep_frame_block_reason)与人数证据(false_candidates_by_count)。
 
 is_prep_like_frame 的画面名名单(``prep_names`` / ``shop_names``):缺省名单只收普通
-备战与开商店两个画面名,缺省调用的结果 = 停机钩子的行为面,逐类帧锁住不随加参
-变化;画面观察器传备战家族名单(``PREP_FAMILY_SCREENS``)时,家族画面都算备战、
-合成确认浮层那一段对家族画面都查。真帧用例一条只读一张帧,两次调用共用同一帧的
-全图 OCR 缓存。
+备战与开商店两个画面名,缺省调用的结果逐类帧锁住、不随加参变化;传备战家族名单
+(``PREP_FAMILY_SCREENS``)时,家族画面都算备战、合成确认浮层那一段对家族画面都查。
+真帧用例一条只读一张帧,两次调用共用同一帧的全图 OCR 缓存。
 """
 
 from __future__ import annotations
@@ -26,13 +24,11 @@ from sr_od.application.currency_war.kernel.cw_obs_core import (
     false_candidates_by_count,
     is_prep_like_frame,
     lcs_resolve_strict,
-    note_stop_hook_fired,
     prep_frame_block_reason,
-    stop_hook_fired_on,
 )
 from sr_od.application.currency_war.obs import cw_synthesis_overlay_obs as overlay_mod
 
-# ===== is_prep_like_frame 停机钩子门:合成确认浮层段 =====
+# ===== is_prep_like_frame 帧态门:合成确认浮层段 =====
 
 #: 实机浮层帧(浮层的最高档):✓ 按钮的位置高出旧画面档固定搜索框的上沿,两段式判定
 #: 得到的屏名是「货币战争-备战」——本用例判否只能来自浮层这一段。
@@ -45,8 +41,8 @@ def test_overlay_frame_is_not_prep_like(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """浮层帧判非备战帧:屏名认成备战、合成确认浮层在场 → False。
 
-    浮层在场的帧装备栏读数已知失真,采集与停机钩子不该在这一帧上跑。同一帧再判
-    一次(一帧内多个钩子各调一次)结果相同,识别只算一次——按帧缓存。"""
+    浮层在场的帧装备栏读数已知失真,不该当备战帧放行(读数链里的留证采集会跳过它)。同一帧再判
+    一次(一帧内多个调用方各调一次)结果相同,识别只算一次——按帧缓存。"""
     if not test_context.has_screen(*_OVERLAY_FRAME):
         pytest.skip(f'存档截图缺失:screens/{_OVERLAY_FRAME[0]}/{_OVERLAY_FRAME[1]}.webp')
     frame = test_context.load_screen(*_OVERLAY_FRAME)
@@ -75,7 +71,7 @@ def test_shop_open_frame_skips_overlay_check_and_stays_prep_like(
     """屏名是开商店的帧不识别浮层、仍判备战帧。
 
     商店开着的画面不读右侧装备(用户口径):识别函数换成触碰即炸的桩,被调用就红;
-    判定结果仍是备战帧——钩子在这种帧上照常可跑。"""
+    判定结果仍是备战帧——留证采集在这种帧上照常可跑。"""
     if not test_context.has_screen(*_SHOP_OPEN_FRAME):
         pytest.skip(f'存档截图缺失:screens/{_SHOP_OPEN_FRAME[0]}/{_SHOP_OPEN_FRAME[1]}.webp')
     frame = test_context.load_screen(*_SHOP_OPEN_FRAME)
@@ -92,7 +88,7 @@ def test_shop_open_frame_skips_overlay_check_and_stays_prep_like(
 # ===== is_prep_like_frame 的画面名名单:缺省名单不变、备战家族名单 =====
 
 #: (归档帧, 缺省名单下的结果, 备战家族名单下的结果)。缺省名单下的期望值 = 判据只收
-#: 普通备战与开商店两个画面名时的结果——缺省调用是停机钩子的行为面,加名单参数不改它。
+#: 普通备战与开商店两个画面名时的结果——现役调用方用的就是缺省名单,加名单参数不改它。
 #: 选择主角形态没有干净的归档帧,不在表里;浮层开着的那张帧认出来的画面正是选择主角。
 _NAME_LIST_FRAMES: list[tuple[tuple[str, str], bool, bool]] = [
     (('货币战争-备战', 'deployed_p1r9'), True, True),            # 干净的普通备战帧
@@ -155,37 +151,6 @@ def test_overlay_check_covers_every_family_screen(
     assert is_prep_like_frame(
         test_context, image, prep_names=PREP_FAMILY_SCREENS, shop_names=()) is False
     assert reads == [1], '家族名单含这张画面,应查一次浮层'
-
-
-# ===== 采集停机钩子触发账 =====
-
-def test_stop_hook_ledger_lookup_and_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    """触发账:记了查得到、没记查不到、同一帧再记覆盖原因、条数到上限淘汰最旧。
-
-    期望表现(按帧记的停机钩子触发账):观察器靠它判断这一帧能不能报成可用——
-    钩子在确认「槽位占用且认不出」时记一笔,与停不停机无关。"""
-    monkeypatch.setattr(cw_obs_core, '_STOP_HOOK_LEDGER', OrderedDict())
-
-    def _frame() -> np.ndarray:
-        return np.zeros((2, 2, 3), dtype=np.uint8)
-
-    first = _frame()
-    assert stop_hook_fired_on(first) is None, '没记过的帧查不到'
-
-    note_stop_hook_fired(first, 'summon_unknown')
-    assert stop_hook_fired_on(first) == 'summon_unknown', '记过的帧查得到原因代码'
-
-    note_stop_hook_fired(first, 'another_reason')
-    assert stop_hook_fired_on(first) == 'another_reason', '同一帧再记一笔以最新的为准'
-    assert len(cw_obs_core._STOP_HOOK_LEDGER) == 1, '同一帧只占一条'
-
-    others = [_frame() for _ in range(cw_obs_core._STOP_HOOK_LEDGER_MAX)]
-    for i, each in enumerate(others):
-        note_stop_hook_fired(each, f'reason{i}')
-    assert len(cw_obs_core._STOP_HOOK_LEDGER) == cw_obs_core._STOP_HOOK_LEDGER_MAX
-    assert stop_hook_fired_on(first) is None, '超过上限时最旧的一条被淘汰'
-    assert all(stop_hook_fired_on(each) is not None for each in others), \
-        '其余条目照常查得到'
 
 
 # ===== 名字归一的最长公共子序列匹配 =====
