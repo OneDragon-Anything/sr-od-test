@@ -10,7 +10,6 @@
 """
 
 import socket
-import socketserver
 from collections.abc import Iterator
 from urllib.parse import urlsplit
 
@@ -52,17 +51,6 @@ def _challenge(session_id: str, data: dict) -> AigisChallenge:
 def browser_calls() -> list[str]:
     """open_browser 注入的记录器（断言不弹真实浏览器）。"""
     return []
-
-
-@pytest.fixture(autouse=True)
-def _fast_server_poll(monkeypatch: pytest.MonkeyPatch) -> None:
-    """服务循环默认每 0.5 秒才查一次停机标志,close 每次都要等到下一次查询;测试里改成 0.02 秒。"""
-    original = socketserver.BaseServer.serve_forever
-
-    def _serve_forever(self: socketserver.BaseServer, poll_interval: float = 0.02) -> None:
-        original(self, poll_interval)
-
-    monkeypatch.setattr(socketserver.BaseServer, 'serve_forever', _serve_forever)
 
 
 @pytest.fixture

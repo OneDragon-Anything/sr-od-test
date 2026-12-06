@@ -980,7 +980,8 @@ class TestBattleFrameRecoveryGate:
         shell._cleanup_delegate = False
         enter_running_state(test_context)
         try:
-            shell.loop()
+            with fast_sleep(shell):
+                shell.loop()
         finally:
             reset_running_state(test_context, shell)
 

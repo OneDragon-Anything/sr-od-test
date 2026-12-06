@@ -23,6 +23,7 @@ import hashlib
 import inspect
 import logging
 import os
+import re
 import time
 import warnings
 from collections import OrderedDict
@@ -177,6 +178,22 @@ def _image_digest(image: MatLike) -> str:
     ).hexdigest()
 
 
+_ocr_digest_by_obj: OrderedDict[int, tuple[MatLike, str]] = OrderedDict()
+
+
+def _ocr_digest(image: MatLike) -> str:
+    """文字识别缓存用的图片摘要:同一张整帧连着识别上百个区域,按对象记住、只算一次(只留最近 8 个对象)。"""
+    cached = _ocr_digest_by_obj.get(id(image))
+    if cached is not None and cached[0] is image:
+        _ocr_digest_by_obj.move_to_end(id(image))
+        return cached[1]
+    digest = _image_digest(image)
+    _ocr_digest_by_obj[id(image)] = (image, digest)
+    while len(_ocr_digest_by_obj) > 8:
+        _ocr_digest_by_obj.popitem(last=False)
+    return digest
+
+
 def _read_fixture_image_cached(file_path: str) -> MatLike | None:
     """样本目录下的图只解码一次;目录外的读取原样透传。"""
     if not os.path.normcase(os.path.abspath(file_path)).startswith(_TEST_REPO_DIR):
@@ -200,7 +217,138 @@ def _read_fixture_image_cached(file_path: str) -> MatLike | None:
 
 cv2_utils.read_image = _read_fixture_image_cached  # type: ignore[assignment]
 
+
+def _cache_template_listing() -> None:
+    """模板清单(``assets/template`` 下两级目录逐个查盘)扫一遍要两秒多,光锥、遗器两个模板库各扫一遍;只扫一次。"""
+    from one_dragon.base.screen.template_loader import TemplateLoader
+
+    original = TemplateLoader.get_all_template_info_from_disk
+    listing: dict[tuple[bool, bool], list] = {}
+
+    def cached(self: TemplateLoader, need_raw: bool = True, need_config: bool = False) -> list:
+        if (need_raw, need_config) not in listing:
+            listing[(need_raw, need_config)] = original(self, need_raw, need_config)
+        return list(listing[(need_raw, need_config)])
+
+    TemplateLoader.get_all_template_info_from_disk = cached  # type: ignore[method-assign]
+
+
+_cache_template_listing()
+
+
+class _PathLookupProxy:
+    """``os.path`` 的替身:模板目录下的「在不在」查快照,其余原样转给真的 ``os.path``。"""
+
+    def __init__(self, real: object, root: str, dirs: set[str], entries: dict[str, set[str]]) -> None:
+        self._real: object = real
+        self._root: str = root
+        self._dirs: set[str] = dirs
+        self._entries: dict[str, set[str]] = entries
+
+    def _key(self, path: object) -> str | None:
+        try:
+            key = os.path.normcase(os.path.abspath(path))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None
+        return key if key == self._root or key.startswith(self._root + os.sep) else None
+
+    def _listed(self, path: object) -> tuple[str, bool] | None:
+        """路径在快照范围内时返回 (规范路径, 快照里有没有它这一层)。"""
+        key = self._key(path)
+        if key is None:
+            return None
+        parent, _, name = key.rpartition(os.sep)
+        if key in self._dirs:
+            return key, True
+        return key, parent in self._entries and name in self._entries[parent]
+
+    def exists(self, path: object) -> bool:
+        listed = self._listed(path)
+        if listed is None:
+            return os.path.exists(path)  # type: ignore[arg-type]
+        return listed[1]
+
+    def isdir(self, path: object) -> bool:
+        listed = self._listed(path)
+        if listed is None or (listed[1] and listed[0] not in self._dirs):
+            return os.path.isdir(path)  # type: ignore[arg-type]
+        return listed[1]
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._real, name)
+
+
+class _OsProxy:
+    """``os`` 模块的替身:只换 ``path``,其余属性原样转给真的 ``os``。"""
+
+    def __init__(self, real: object, path_proxy: _PathLookupProxy) -> None:
+        self._real: object = real
+        self.path: _PathLookupProxy = path_proxy
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._real, name)
+
+
+def _scan_dir(key: str, dirs: set[str], entries: dict[str, set[str]]) -> list[os.DirEntry[str]]:
+    """列一遍目录,记下里面各项的名字,返回这一层各项(先记名字再交还,调用方接着往下遍历)。"""
+    found: list[os.DirEntry[str]] = list(os.scandir(key))
+    entries[key] = {entry.name for entry in found}
+    dirs.add(key)
+    return found
+
+
+def _snapshot_template_tree() -> None:
+    """``assets/template`` 下有两千多个模板目录。扫模板清单时每个目录要查四五次「在不在」,
+    每次都是一次系统调用,扫一遍两秒多。这里先把目录名和文件名各扫一遍记下来(约 0.1 秒),
+    模板信息、路径拼接这两个模块在这棵目录里的查询改查记录;目录外的查询照旧。"""
+    import os as os_module
+
+    from one_dragon.base.screen import template_info
+    from one_dragon.utils import os_utils
+
+    root = os.path.normcase(os.path.abspath(os.path.join(os_utils.get_work_dir(), 'assets', 'template')))
+    if not os.path.isdir(root):
+        return
+    dirs: set[str] = set()
+    entries: dict[str, set[str]] = {}
+    for sub in _scan_dir(root, dirs, entries):
+        if not sub.is_dir():
+            continue
+        sub_key = os.path.normcase(os.path.abspath(sub.path))
+        for template in _scan_dir(sub_key, dirs, entries):
+            if template.is_dir():
+                _scan_dir(os.path.normcase(os.path.abspath(template.path)), dirs, entries)
+    proxy = _OsProxy(os_module, _PathLookupProxy(os.path, root, dirs, entries))
+    template_info.os = proxy  # type: ignore[assignment]
+    os_utils.os = proxy  # type: ignore[assignment]
+
+    real_get_work_dir = os_utils.get_work_dir
+    cached_work_dir: list[str] = []
+
+    def get_work_dir() -> str:
+        """工作目录没被显式设置时全程不变,算一次记住(原实现每次都去解析真实路径)。"""
+        if os_utils._work_dir is not None:  # noqa: SLF001
+            return real_get_work_dir()
+        if not cached_work_dir:
+            cached_work_dir.append(real_get_work_dir())
+        return cached_work_dir[0]
+
+    os_utils.get_work_dir = get_work_dir
+
+
+_snapshot_template_tree()
+
 _tpl_store_pool: dict[object, object] = {}
+
+
+def _full_store_of(store_cls: type) -> object:
+    """全库取测试上下文上的那一个(类名 ``LightConeTplStore`` 对应属性 ``light_cone_tpl_store``),和被测代码读到的是同一个对象。"""
+    from one_dragon.base.screen.template_loader import TemplateLoader
+
+    attr = re.sub(r'(?<!^)(?=[A-Z])', '_', store_cls.__name__).lower()
+    if _SESSION_CTX is not None and hasattr(type(_SESSION_CTX), attr):
+        return getattr(_SESSION_CTX, attr)
+    return store_cls(TemplateLoader())
 
 
 def narrow_tpl_store(
@@ -214,9 +362,7 @@ def narrow_tpl_store(
     key = (store_cls, frozenset(keep_names), frozenset(keep_icons))
     if key in _tpl_store_pool:
         return _tpl_store_pool[key]
-    from one_dragon.base.screen.template_loader import TemplateLoader
-
-    full = _tpl_store_pool.setdefault(store_cls, store_cls(TemplateLoader()))
+    full = _full_store_of(store_cls)
     names = set(full.tm_prep_tpls)
     assert keep_names <= names, f'模板库里没有这些名字: {keep_names - names}'
     kept = keep_names | set(sorted(names - keep_names)[:decoys])
@@ -280,10 +426,14 @@ def _module_untouched(module: ModuleType) -> bool:
 
 
 def _remember_module_functions(module: ModuleType) -> None:
-    # 只盯本模块自己定义的函数:从别的模块导入的记日志、截图这类函数常被测试整批打桩,不算改了识别逻辑。
+    """记下模块里「会被识别读到的全局」此刻的样子:本模块自己定义的函数,和全大写命名的常量、对象(如算法实例)。
+
+    从别的模块导入的记日志、截图这类函数常被测试整批打桩,不算改了识别逻辑,不记。
+    """
     _pristine_by_module[id(module)] = {
         k: v for k, v in vars(module).items()
-        if isinstance(v, FunctionType) and v.__module__ == module.__name__
+        if (isinstance(v, FunctionType) and v.__module__ == module.__name__)
+        or (k.lstrip('_').isupper() and not isinstance(v, ModuleType | type))
     }
 
 
@@ -358,7 +508,7 @@ def _install_pure_memos() -> None:
 
     _memoize_pure(
         currency_war_char_id,
-        ('identify_character', 'identify_hypotheses', 'load_avatar_templates'),
+        ('sift_detect', '_score_all', 'identify_character', 'identify_hypotheses', 'load_avatar_templates'),
         bypass={'identify_character': _upscale_asked},
     )
     _memoize_pure(cw_equipment, ('_classify_cell',))
@@ -544,7 +694,7 @@ def _install_ocr_content_memo(ocr_service, cache_dir: Path | None) -> None:
     memo: dict[tuple, list[OcrMatchResult]] = {}
     model_fp = _ocr_model_fingerprint(ocr_service.ocr_matcher)  # noqa: SLF001
 
-    _content_digest = _image_digest
+    _content_digest = _ocr_digest
 
     def _disk_path(key: tuple) -> Path | None:
         if cache_dir is None:
@@ -1072,6 +1222,19 @@ def _no_real_sleep_in_op_helpers() -> Iterator[None]:
     finally:
         for module, original in patched:
             module.time = original
+
+
+@pytest.fixture(autouse=True, scope='session')
+def _fast_server_poll() -> None:
+    """测试里起的本机回环服务:服务循环默认每 0.5 秒才查一次停机标志,每次停服都要干等;改成 0.02 秒。"""
+    import socketserver
+
+    original = socketserver.BaseServer.serve_forever
+
+    def serve_forever(self: socketserver.BaseServer, poll_interval: float = 0.02) -> None:
+        original(self, poll_interval)
+
+    socketserver.BaseServer.serve_forever = serve_forever  # type: ignore[method-assign]
 
 
 # --------------------------------------------------------------------------- #

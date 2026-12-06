@@ -50,8 +50,10 @@
 - 靠角标才知道有东西的格子，盖掉角标后碰上的名字要领先第二名才算认出来（盾牌那格拿掉模板后碰上「光能盾牌」：
   领先不到 0.07，不认，报 ``EQUIP_UNKNOWN``）。
 
-模板从主仓 ``assets/template/cw_equip`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件，
+模板从主仓 ``assets/template/cw_equip`` 现读并按下方写死的已入库名单过滤——目录里可能有他批在飞件,
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
+模板比对贵：只读断言槽位的样本和装备栏样本用缩窄的模板库（期望读数里出现的名字加若干件诱饵，见 ``_narrowed``）；
+整帧全读的那张样本、``_NEEDS_FULL_LIBRARY`` 点名的两张、表外装备那两条、白勾分辨那条仍用全库，「读空不误报」对全库的检查由它们承担。
 """
 from __future__ import annotations
 
@@ -115,6 +117,20 @@ _EXPECT: dict[str, tuple[int, dict[str, list[str]], bool]] = {
     # 前排 1 中间那件是特权装备：永动机的图，右下角多一个白色的勾（用户口述，逐件看图核对过）。
     '后排7槽-佩佩': (7, {'F1': ['火力风暴潮', '永动机·特权', '轮滑鞋']}, False),
 }
+
+
+#: 读数取决于「期望里没写出名字的模板」的样本,仍用全库:``equipped_low_score_unknown`` 的 F4 报读不清,
+#: 靠的是角色穿着的那几件模板在场却读不可信;``后排7槽-佩佩`` 的特权装备和进阶装备共用一张图,靠两件同在库才分得开。
+_NEEDS_FULL_LIBRARY: set[str] = {'equipped_low_score_unknown', '后排7槽-佩佩'}
+
+#: 缩窄时补进来的诱饵件数:否定断言（没列出的槽位读空）仍然对着一批无关模板。
+_NARROW_DECOYS: int = 24
+
+
+def _narrowed(templates: dict[str, object], used: set[str]) -> dict[str, object]:
+    """缩窄的模板库:``used`` 里的名字加上按名字排序的前若干件诱饵。"""
+    kept = (used & set(templates)) | set(sorted(set(templates) - used)[:_NARROW_DECOYS])
+    return {n: t for n, t in templates.items() if n in kept}
 
 
 def _screens_dir() -> Path:
@@ -186,13 +202,16 @@ def test_read_equipped_below(name: str, tmpl_grays: dict[str, object]) -> None:
     if img is None:
         pytest.skip(f'样本缺失 {name}')
     back_n, expect, read_all = _EXPECT[name]
+    grays = tmpl_grays
+    if not read_all and name not in _NEEDS_FULL_LIBRARY:
+        grays = _narrowed(tmpl_grays, {equip for equips in expect.values() for equip in equips})
     rows = (('前排', 4), ('后排' if back_n == 6 else f'后排{back_n}槽', back_n))
     out: dict[str, list[str]] = {}
     for prefix, count in rows:
         row_key, rects = _row_of(prefix, count)
         if not read_all:
             rects = {i: rect for i, rect in rects.items() if f'{row_key}{i}' in expect}
-        equipped = ce.read_equipped_below(img, tmpl_grays, list(rects.items()), icon_top_y=ce.equip_icon_top_y(prefix))
+        equipped = ce.read_equipped_below(img, grays, list(rects.items()), icon_top_y=ce.equip_icon_top_y(prefix))
         out.update({f'{row_key}{idx}': equips for idx, equips in equipped.items()})
     assert out == expect, name
 
@@ -205,7 +224,8 @@ def test_read_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, ob
     img = _load('equipped_flame_read')
     if img is None:
         pytest.skip('样本缺失 equipped_flame_read')
-    equipped = read_row_equipped(test_context, img, tmpl_grays, '后排', 6)
+    equipped = read_row_equipped(test_context, img, _narrowed(
+        tmpl_grays, {'生命之花', '星航履', '永动机'}), '后排', 6)
     assert equipped == {3: ['生命之花', '星航履', '永动机']}
 
 
@@ -217,7 +237,8 @@ def test_read_row_equipped_outer_slots(test_context: SrTestContext, tmpl_grays: 
     img = _load('equipped_back_outer_slots')
     if img is None:
         pytest.skip('样本缺失 equipped_back_outer_slots')
-    equipped = read_row_equipped(test_context, img, tmpl_grays, '后排7槽', 7)
+    equipped = read_row_equipped(test_context, img, _narrowed(
+        tmpl_grays, {'随便骰子', '虫洞掘进钻头', '冷笑话引擎', '信心注入器', '幻月游戏星徽'}), '后排7槽', 7)
     assert equipped.get(1) == ['随便骰子', '虫洞掘进钻头', '冷笑话引擎']
     assert equipped.get(2) == ['信心注入器', '幻月游戏星徽']
 
@@ -372,7 +393,8 @@ def test_owned_bar_follows_tracking_label(test_context: SrTestContext, equip_tem
     if img is None:
         pytest.skip(f'样本缺失 {name}')
     grid, expect = _BAR_EXPECT[name]
-    hits = ce.read_equips_cached(test_context, img, equip_templates)
+    hits = ce.read_equips_cached(
+        test_context, img, _narrowed(equip_templates, {entry[0] for entry in expect}))
     assert ce.equip_grid_of(test_context, img) is grid
     assert _same_items(_items_of(hits), expect), name
     assert sorted((name_, badge) for name_, _pos, _score, badge, _may_be in hits if badge) \
@@ -472,15 +494,16 @@ def test_owned_bar_read_once_per_frame(test_context: SrTestContext, equip_templa
         pytest.skip('样本缺失 deployed_2star / 后排8槽-饮月腾荒')
     reads: list[int] = []
     real = ce.read_equip_grid
+    templates = _narrowed(equip_templates, {'生命之花', '轮滑鞋', '量产型装甲'})
     monkeypatch.setattr(ce, 'read_equip_grid',
-                        lambda screen, templates, grid: reads.append(1) or real(screen, templates, grid))
-    first = ce.read_equips_cached(test_context, img, equip_templates)
-    again = ce.read_equips_cached(test_context, img.copy(), equip_templates)
+                        lambda screen, templates_, grid: reads.append(1) or real(screen, templates_, grid))
+    first = ce.read_equips_cached(test_context, img, templates)
+    again = ce.read_equips_cached(test_context, img.copy(), templates)
     assert len(first) == 3 and again == first and len(reads) == 1
-    ce.read_equips_cached(test_context, other, equip_templates)
+    ce.read_equips_cached(test_context, other, templates)
     assert len(reads) == 2
     retinted = {name: (np.ascontiguousarray(t[0][:, ::-1]), t[1], t[2])
-                for name, t in equip_templates.items()}
+                for name, t in templates.items()}
     ce.read_equips_cached(test_context, img, retinted)
     assert len(reads) == 3
 

@@ -19,6 +19,7 @@ fixture(screens/):
 
 import pytest
 from test.conftest import SrTestContext
+from test.harness.fixture_controller import fast_sleep
 
 from sr_od.application.nameless_honor.nameless_honor_app import NamelessHonorApp
 from sr_od.application.sr_application import SrApplication
@@ -107,7 +108,8 @@ class TestNamelessHonorApp:
             NamelessHonorApp, 'round_by_find_and_click_area', _fake_find_and_click
         )
 
-        result = op._check_screen_after_reward()
+        with fast_sleep(op):
+            result = op._check_screen_after_reward()
 
         # 弹窗帧不走 secondary UI / 主面板候选,新候选命中 → WAIT 等回主界面。
         assert result.is_success is False, (

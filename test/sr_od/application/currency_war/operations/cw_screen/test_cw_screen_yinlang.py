@@ -21,6 +21,7 @@ from types import SimpleNamespace
 
 import pytest
 from test.conftest import SrTestContext
+from test.harness.fixture_controller import fast_sleep
 
 from sr_od.application.currency_war.kernel.cw_events import (
     PlannerOption,
@@ -135,7 +136,8 @@ def test_valid_pick_dispatches_with_branch_and_logs_card_text(
     level_before = log.level
     log.setLevel(logging.INFO)
     try:
-        result = op.act()
+        with fast_sleep(op):
+            result = op.act()
     finally:
         log.setLevel(level_before)
         log.removeHandler(handler)
@@ -163,7 +165,8 @@ def test_action_op_failure_ends_visit_with_round_fail(
         f'{_REGISTRY}.action_op_for',
         lambda param, ctx, env=None: fail_stub)
 
-    result = op.act()
+    with fast_sleep(op):
+        result = op.act()
 
     assert result.is_fail
     assert '名单未就绪' in (result.status or '')

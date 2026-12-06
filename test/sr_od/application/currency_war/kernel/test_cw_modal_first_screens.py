@@ -40,7 +40,8 @@ def test_constant_equals_derived_and_wellformed() -> None:
 def _cw_fixture_frames() -> list[tuple[str, str, Path]]:
     """测试仓 ``screens/`` 下货币战争域的归档帧(CW 兄弟帧集)。
 
-    只有模态屏命中的帧才可能翻转:模态屏目录下的帧全取,其余目录隔张取。
+    只有模态屏命中的帧才可能翻转:模态屏目录下的帧全取,其余目录每个画面取第一张
+    (和识别标志测试用的是同一批帧,整图文字识别的结果两边共用)。
     全量设 SR_TEST_CW_MODAL_FULL=1。
     """
     root = Path(__file__).resolve().parents[5] / 'screens'
@@ -52,7 +53,7 @@ def _cw_fixture_frames() -> list[tuple[str, str, Path]]:
             current_dir = p.parent
             index_in_dir = 0
         take = (bool(os.environ.get('SR_TEST_CW_MODAL_FULL'))
-                or p.parent.name in CW_MODAL_FIRST_SCREENS or index_in_dir % 2 == 0)
+                or p.parent.name in CW_MODAL_FIRST_SCREENS or index_in_dir == 0)
         index_in_dir += 1
         if take:
             out.append((p.parent.name, p.stem, p))

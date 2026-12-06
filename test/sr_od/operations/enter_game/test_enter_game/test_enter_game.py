@@ -67,7 +67,8 @@ def test_story_reminder_skip(
 
     op = EnterGame(test_context)
     screen = cv2_utils.read_image(str(test_image_dir / 'story_reminder.webp'))
-    result = op.check_story_reminder(test_context.ocr.run_ocr(screen))
+    with fast_sleep(op):
+        result = op.check_story_reminder(test_context.ocr.run_ocr(screen))
 
     assert result is not None and not result.is_success, '命中弹窗应返回重试结果'
     assert len(ctrl.recorded_clicks) == 1, f'应恰好点击一次:{ctrl.recorded_clicks}'
@@ -427,7 +428,8 @@ def test_normal_frames_not_caught_by_battle_exit_branches(
         ctrl.recorded_clicks.clear()
         op2 = EnterGame(test_context)
         op2.last_screenshot = test_context.load_screen('进入游戏', '点击进入')
-        result2 = op2.check_screen()
+        with fast_sleep(op2):
+            result2 = op2.check_screen()
         assert result2.status == '文本-点击进入', (
             f'登录帧应由登录分支接管:{result2.status}'
         )

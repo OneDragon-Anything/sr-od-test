@@ -1,6 +1,6 @@
 """id_mark 准确性 + 碰撞测试(重构自旧 test_get_match_screen_name)。
 
-对 ``screens/`` 中央归档库的代表帧(默认每个画面目录两张 + 例外清单点名的帧,
+对 ``screens/`` 中央归档库的代表帧(默认每个画面目录一张 + 例外清单点名的帧,
 全扫见 ``SR_TEST_ID_MARK_FULL``),验证每个**有 id_mark 的画面**:
 
 1. **真阳性**:该画面 id_mark 在自家 fixture 全命中(``is_target_screen=True``);
@@ -60,7 +60,7 @@ def _discover_fixtures() -> list[tuple[str, str]]:
 
 _FIXTURES: list[tuple[str, str]] = _discover_fixtures()
 
-# 默认只跑代表帧(每个画面目录两张 + 例外清单点名的帧):全部存档帧逐张解码、逐张比对占全量约二十秒。
+# 默认只跑代表帧(每个画面目录一张 + 例外清单点名的帧):全部存档帧逐张解码、逐张比对占全量约二十秒。
 # 加/删识别标志或模板后要全扫,设 SR_TEST_ID_MARK_FULL=1。
 _FULL: bool = bool(os.environ.get('SR_TEST_ID_MARK_FULL'))
 
@@ -161,7 +161,7 @@ _ALLOWED_DUAL_HIT: dict[tuple[str, str], set[str]] = {
 
 
 def _representative_fixtures() -> set[tuple[str, str]]:
-    """代表帧:例外清单点名的帧 + 每个画面目录里按路径排序的第一张和居中那张。"""
+    """代表帧:例外清单点名的帧 + 每个画面目录里按路径排序的第一张。"""
     picked: set[tuple[str, str]] = (
         set(_KNOWN_MISFILED) | set(_HOST_COVERED_STATES) | set(_ALLOWED_DUAL_HIT)
     )
@@ -170,7 +170,6 @@ def _representative_fixtures() -> set[tuple[str, str]]:
         by_screen.setdefault(fixture[0], []).append(fixture)
     for fixtures in by_screen.values():
         picked.add(fixtures[0])
-        picked.add(fixtures[len(fixtures) // 2])
     return picked
 
 
