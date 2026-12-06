@@ -33,13 +33,13 @@ from typing import NamedTuple
 import numpy as np
 import pytest
 from test.conftest import SrTestContext
+from test.harness.cw_prep_read_stubs import stub_prep_frame_recognition
 
 from one_dragon.base.screen import screen_utils
 from one_dragon.base.screen.screen_utils import FindAreaResultEnum
 from sr_od.application.currency_war.kernel import cw_observe as observe_mod
 from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchSlot,
-    Unit,
     deployed_view_of_hits,
 )
 from sr_od.application.currency_war.obs import cw_back_layout as back_layout
@@ -47,7 +47,6 @@ from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
 from sr_od.application.currency_war.obs import cw_observe_full as mod
 from sr_od.application.currency_war.obs import cw_synthesis_overlay_obs as overlay_mod
 from sr_od.application.currency_war.obs.cw_observation import (
-    GameStateReadReceipt,
     reset_phase_round_cache,
 )
 from sr_od.application.currency_war.operations.cw_screen import (
@@ -196,45 +195,8 @@ def _stub_live_prep_read(monkeypatch: pytest.MonkeyPatch, test_context: SrTestCo
     """给「认一遍」打全套桩，只留判未知格那一段走真的。认角色、门、数字读数全打桩；
     占用判断只在 ``occupied_at`` 里的格子中心说有人；假控制器交回的第二帧 = ``second_frame``（不给 = 和首帧同一张）；
     ``items`` = 物品精确档读法的桩（不给 = 每次都没有命中）。取第二帧走真取帧口，复核前的等待调成 0。"""
-    def occupied(screen, x, y, *_a, **_k) -> bool:
-        return (x, y) in occupied_at
-
-    back_slots = back_layout.back_row_slot_rects_ctx(test_context, '后排7槽')
-    monkeypatch.setattr(mod, 'start_gold_probe', lambda *_a: None)
-    monkeypatch.setattr(mod, 'read_phase_round', lambda *_a, **_k: (1, 1))
-    monkeypatch.setattr(mod, 'read_level', lambda *_a, **_k: 3)
-    monkeypatch.setattr(mod, 'resolve_back_slots', lambda *_a, **_k: {
-        'n': 7, 'prefix': '后排7槽', 'n_raw': 7, 'unknown': False, 'frozen': False})
-    monkeypatch.setattr(mod, 'front_summon_extra', lambda *_a, **_k: 0)
-    monkeypatch.setattr(mod, 'read_game_state',
-                        lambda *_a, **_k: GameStateReadReceipt(deploy_count=8))
-    monkeypatch.setattr(mod, 'ensure_portrait_templates', lambda _ctx: {'t': object()})
-    monkeypatch.setattr(mod, 'ensure_equip_tm_templates', lambda _ctx: {'g': object()})
-    monkeypatch.setattr(mod, 'identify_bench_row', lambda *_a, **_k: [(1, Unit('爻光', star=1))])
-    monkeypatch.setattr(mod, 'identify_front_row', lambda *_a, **_k: [(1, Unit('绯英', star=2))])
-    monkeypatch.setattr(mod, 'identify_back_row', lambda *_a, **_k: ([], back_slots))
-    monkeypatch.setattr(mod, 'read_row_equipped', lambda *_a, **_k: {})
-    monkeypatch.setattr(mod, 'read_ore_sights', lambda *_a: [])
-    monkeypatch.setattr(mod, 'read_armory_boxes', lambda *_a: [])
-    monkeypatch.setattr(mod, 'write_equipped_logs', lambda _logs: None)
-    monkeypatch.setattr(mod, 'after_deployed_row_read', lambda *_a, **_k: None)
-    monkeypatch.setattr(mod, 'is_merge_effect_window', lambda _s: False)
-    monkeypatch.setattr(mod, 'read_front_aura_slot', lambda *_a: None)
-    monkeypatch.setattr(mod, '_read_synthesis_overlay', lambda *_a: (None, None, None))
-    monkeypatch.setattr(mod, '_read_overflow_card', lambda *_a: '')
-    monkeypatch.setattr(mod, 'read_node_sequence', lambda *_a: None)
-    monkeypatch.setattr(mod, 'read_owned_equips_cells', lambda *_a: None)
-    monkeypatch.setattr(mod, 'read_rail_shop', lambda *_a: None)
-    monkeypatch.setattr(mod, 'read_moon_game', lambda *_a: None)
-    monkeypatch.setattr(mod, 'read_elation_banner', lambda *_a: None)
-    monkeypatch.setattr(mod, 'read_chimera_banner_cv', lambda *_a: None)
-    monkeypatch.setattr(mod, 'read_chimera_energy_text', lambda *_a: None)
-    monkeypatch.setattr(mod, 'read_convert_marker', lambda *_a: None)
-    monkeypatch.setattr(mod, 'prep_frame_block_reason', lambda *_a, **_k: None)
-    monkeypatch.setattr(mod, 'gold_info_overlay_open', lambda *_a: False)
-    monkeypatch.setattr(mod, '_bench_item_kind_by_slot', items or (lambda *_a: {}))
-    monkeypatch.setattr(mod, 'slot_occupied', occupied)
-    monkeypatch.setattr(identity_mod, 'slot_occupied', occupied)   # 备战席视图在自己模块里判占用
+    stub_prep_frame_recognition(monkeypatch, test_context, occupied_at=occupied_at,
+                                deploy_count=8, items=items)
     monkeypatch.setattr(identity_mod, 'UNKNOWN_SLOT_RECHECK_WAIT', 0.0)
     monkeypatch.setattr(identity_mod, '_UNKNOWN_SLOT_CONFIRMED_BY_ID', {})
     shot_dir = tmp_path / 'shots'
