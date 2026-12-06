@@ -174,8 +174,8 @@ def test_non_integer_slot_rejected_at_construction(feed_env, bad_slot) -> None:
     ('bench', 1, 'back', 7, 6, 'dst_slot=7 越界'),             # 6 格布局里没有第 7 格
     ('bench', 1, 'back', 1, 5, 'back_slot_count=5 域外'),      # 后排格数域外
 ])
-def test_guard_assertions_leave_zero_drag(feed_env, monkeypatch: pytest.MonkeyPatch,
-                                          src_domain: str, src_slot: int, dst_domain: str,
+def test_invalid_params_rejected_at_construction(feed_env, monkeypatch: pytest.MonkeyPatch,
+                                                 src_domain: str, src_slot: int, dst_domain: str,
                                           dst_slot: int, back_slot_count: int | None,
                                           word: str) -> None:
     """参数违法:构造 op 时抛 ValueError 并带原因,op 不执行,不发拖拽。"""
