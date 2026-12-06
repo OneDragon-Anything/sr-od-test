@@ -8,6 +8,7 @@
   留一行 ``unknown_slot_overlay`` 证据；认出的比画面少时分不清，照写未知；
 - **后排占用按当帧档位的槽位表算**：画面人数和占用数对得上，人数交叉核对不留「双源分歧」；
 - **一帧只截一次第二帧**：备战席和前后排都有要复核的格子时，取第二帧的函数只被调一次，三处共用同一张；
+- **备战席复核连物品精确档一起重跑**：第二帧认出是物品的格子算认出了，这一格这一帧写的是那件物品，不是未知格；
 - **过门不重复识别浮层**：读链把并行段读到的浮层状态交给门，门不再自己识别。
 
 样本（入画奇航赛季实机帧，按原时间戳存档在 ``货币战争-备战/``；真值逐格看图核对过）：
@@ -22,7 +23,9 @@
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -32,6 +35,7 @@ from one_dragon.base.screen import screen_utils
 from one_dragon.base.screen.screen_utils import FindAreaResultEnum
 from sr_od.application.currency_war.kernel import cw_observe as observe_mod
 from sr_od.application.currency_war.kernel.cw_game_state import (
+    BenchSlot,
     Unit,
     deployed_view_of_hits,
 )
@@ -173,23 +177,26 @@ def _center(rect) -> tuple[int, int]:
     return (rect.x1 + (rect.x2 - rect.x1) // 2, rect.y1 + (rect.y2 - rect.y1) // 2)
 
 
-def test_second_frame_is_taken_once_for_all_domains(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
-        evidence_rows: list[str]) -> None:
-    """一帧只截一次第二帧：备战席、前排、后排都有要复核的格子 → 取第二帧的函数只被调一次；第二帧和第一帧
-    是同一张，三处仍认不出，都记成未知格，留证名单三处都有。
+class _LiveStub(NamedTuple):
+    """假控制器上「认一遍」的桩交出来的东西：首帧、取第二帧和截图的次数、留证目录。"""
+    first_frame: np.ndarray
+    taken: list[int]
+    shots: list[int]
+    shot_dir: Path
 
-    期望表现（未知格双帧确认门）：三个域共用一张第二帧。认角色、物品、门、数字读数全打桩（只锁接线）；
-    取第二帧走真取帧口（假控制器交回同一张图），复核前的等待调成 0。占用判断只在三格上说有人：
-    备战席第 6 格、前排第 2 格、后排第 3 格。"""
-    back_slots = back_layout.back_row_slot_rects_ctx(test_context, '后排7槽')
-    occupied_at = {_center(dict(mod._ctx_slots(test_context, '备战栏', 9))[6]),
-                   _center(dict(mod._ctx_slots(test_context, '前排', 4))[2]),
-                   _center(dict(back_slots)[3])}
 
+def _stub_live_prep_read(monkeypatch: pytest.MonkeyPatch, test_context: SrTestContext,
+                         tmp_path: Path, *, occupied_at: set[tuple[int, int]],
+                         second_frame: np.ndarray | None = None,
+                         items: Callable[..., dict[int, tuple[str, str]]] | None = None,
+                         ) -> _LiveStub:
+    """给「认一遍」打全套桩，只留判未知格那一段走真的。认角色、门、数字读数全打桩；
+    占用判断只在 ``occupied_at`` 里的格子中心说有人；假控制器交回的第二帧 = ``second_frame``（不给 = 和首帧同一张）；
+    ``items`` = 物品精确档读法的桩（不给 = 每次都没有命中）。取第二帧走真取帧口，复核前的等待调成 0。"""
     def occupied(screen, x, y, *_a, **_k) -> bool:
         return (x, y) in occupied_at
 
+    back_slots = back_layout.back_row_slot_rects_ctx(test_context, '后排7槽')
     monkeypatch.setattr(mod, 'start_gold_probe', lambda *_a: None)
     monkeypatch.setattr(mod, 'read_phase_round', lambda *_a, **_k: (1, 1))
     monkeypatch.setattr(mod, 'read_level', lambda *_a, **_k: 3)
@@ -222,7 +229,7 @@ def test_second_frame_is_taken_once_for_all_domains(
     monkeypatch.setattr(mod, 'read_convert_marker', lambda *_a: None)
     monkeypatch.setattr(mod, 'prep_frame_block_reason', lambda *_a, **_k: None)
     monkeypatch.setattr(mod, 'gold_info_overlay_open', lambda *_a: False)
-    monkeypatch.setattr(mod, '_bench_item_kind_by_slot', lambda *_a: {})
+    monkeypatch.setattr(mod, '_bench_item_kind_by_slot', items or (lambda *_a: {}))
     monkeypatch.setattr(mod, 'slot_occupied', occupied)
     monkeypatch.setattr(identity_mod, 'slot_occupied', occupied)   # 备战席视图在自己模块里判占用
     monkeypatch.setattr(identity_mod, 'UNKNOWN_SLOT_RECHECK_WAIT', 0.0)
@@ -238,16 +245,65 @@ def test_second_frame_is_taken_once_for_all_domains(
     monkeypatch.setattr(test_context.controller, 'screenshot',
                         lambda *a, **k: (shots.append(1), real_shot(*a, **k))[1])
     frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
-    monkeypatch.setattr(test_context.controller, 'mock_screenshot', frame)
+    monkeypatch.setattr(test_context.controller, 'mock_screenshot',
+                        frame if second_frame is None else second_frame)
+    return _LiveStub(first_frame=frame, taken=taken, shots=shots, shot_dir=shot_dir)
 
-    reading = mod.read_prep_frame(test_context, frame, session=None, find_area=lambda *_a: False,
-                                  light=mod.PrepFrameLight(), parallel=False)
 
-    assert taken == [1] and shots == [1], '三个域都有要复核的格子,第二帧只取一次'
+def _read_stubbed(test_context: SrTestContext, stub: _LiveStub) -> mod.PrepFrameReading:
+    return mod.read_prep_frame(test_context, stub.first_frame, session=None,
+                               find_area=lambda *_a: False, light=mod.PrepFrameLight(),
+                               parallel=False)
+
+
+def test_second_frame_is_taken_once_for_all_domains(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+        evidence_rows: list[str]) -> None:
+    """一帧只截一次第二帧：备战席、前排、后排都有要复核的格子 → 取第二帧的函数只被调一次；第二帧和第一帧
+    是同一张，三处仍认不出，都记成未知格，留证名单三处都有。
+
+    期望表现（未知格双帧确认门）：三个域共用一张第二帧。认角色、物品、门、数字读数全打桩（只锁接线）；
+    取第二帧走真取帧口（假控制器交回同一张图），复核前的等待调成 0。占用判断只在三格上说有人：
+    备战席第 6 格、前排第 2 格、后排第 3 格。"""
+    back_slots = back_layout.back_row_slot_rects_ctx(test_context, '后排7槽')
+    occupied_at = {_center(dict(mod._ctx_slots(test_context, '备战栏', 9))[6]),
+                   _center(dict(mod._ctx_slots(test_context, '前排', 4))[2]),
+                   _center(dict(back_slots)[3])}
+    stub = _stub_live_prep_read(monkeypatch, test_context, tmp_path, occupied_at=occupied_at)
+
+    reading = _read_stubbed(test_context, stub)
+
+    assert stub.taken == [1] and stub.shots == [1], '三个域都有要复核的格子,第二帧只取一次'
     assert {i: s.kind for i, s in enumerate(reading.bench_view.slots, 1) if s.kind != 'empty'} == {
         1: 'unit', 6: 'unknown'}
     assert {s for s, _u in reading.front_hits} == {1} and {s for s, _u in reading.back_hits} == set()
     assert reading.front_unknown == frozenset({2}) and reading.back_unknown == frozenset({3})
     assert reading.unknown_evidence == (('bench', 6), ('front', 2), ('back', 3))
     assert 'unknown_slot_overlay' not in evidence_rows, '场上认出 1 个、画面上阵规模 8:分不清,候选格照写未知'
-    assert not shot_dir.exists() or not any(shot_dir.iterdir()), '读链只算不写盘'
+    assert not stub.shot_dir.exists() or not any(stub.shot_dir.iterdir()), '读链只算不写盘'
+
+
+def test_item_recognized_only_on_second_frame_is_written_as_that_item(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+        evidence_rows: list[str]) -> None:
+    """第二帧才认出的物品：备战席第 6 格第一帧认不出（候选格），第二帧物品模板精确档认出是特权武装箱 →
+    视图里第 6 格是那件物品，不是未知格，留证名单里没有它。
+
+    期望表现（未知格双帧确认门，备战席复核连物品精确档一起重跑）：第二帧认出是物品的格子算认出了——确认门
+    的结论给 empty（只取「不是未知格」），物品并进第一帧的物品命中，拼视图时物品先于未知格落槽。
+    打桩同上一条；第二帧是另一张图（假控制器交回第二张），物品精确档只在第二帧的第 6 格命中；占用判断只在
+    备战席第 6 格说有人。"""
+    second_frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    box = ('supply_box', '特权武装箱')
+    stub = _stub_live_prep_read(
+        monkeypatch, test_context, tmp_path,
+        occupied_at={_center(dict(mod._ctx_slots(test_context, '备战栏', 9))[6])},
+        second_frame=second_frame,
+        items=lambda _ctx, screen: {6: box} if screen is second_frame else {})
+
+    reading = _read_stubbed(test_context, stub)
+
+    assert stub.taken == [1], '第一帧第 6 格是候选格,复核一次'
+    assert reading.bench_view.slots[5] == BenchSlot(kind='supply_box', item='特权武装箱'), \
+        '第 6 格写的是那件物品,不是未知格'
+    assert reading.unknown_evidence == (), '这一帧没有未知格,不留证'
