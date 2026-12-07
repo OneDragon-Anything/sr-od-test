@@ -42,9 +42,7 @@ from one_dragon.utils import cv2_utils
 from sr_od.application.cultivation.light_cone.light_cone_list_recognizer import (
     LightConeReplaceRecognizer,
 )
-from sr_od.application.cultivation.light_cone.light_cone_tpl_store import (
-    LightConeTplStore,
-)
+from sr_od.services.light_cone.light_cone_service import LightConeService
 from sr_od.application.cultivation.light_cone.operations import (
     equip_light_cone as equip_module,
 )
@@ -61,13 +59,13 @@ _FRAME_OWNERS: set[str] = {'acheron'}
 
 def _recognizer_ctx(test_context: SrTestContext) -> SimpleNamespace:
     """recognize 直测的 mock ctx(列表区 + 真实例 OCR / 叠影模板库;
-    tpl store 用缩窄视图注入,识别器模板视图读 ctx.light_cone_tpl_store)。"""
+    模板视图用缩窄视图注入,识别器模板视图读 ctx.light_cone_service)。"""
     loader = TemplateLoader()
     return SimpleNamespace(
         screen_loader=SimpleNamespace(
             get_area=lambda screen_name, area_name: SimpleNamespace(rect=_LIST_AREA)),
         template_loader=loader,
-        light_cone_tpl_store=narrow_tpl_store(LightConeTplStore, _FRAME_CONES, _FRAME_OWNERS),
+        light_cone_service=narrow_tpl_store(LightConeService, _FRAME_CONES, _FRAME_OWNERS),
         ocr_service=test_context.ocr_service)
 
 

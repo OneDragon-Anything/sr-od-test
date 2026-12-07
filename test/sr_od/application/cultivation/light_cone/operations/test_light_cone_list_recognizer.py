@@ -29,9 +29,7 @@ from one_dragon.utils import cv2_utils
 from sr_od.application.cultivation.light_cone.light_cone_list_recognizer import (
     LightConeReplaceRecognizer,
 )
-from sr_od.application.cultivation.light_cone.light_cone_tpl_store import (
-    LightConeTplStore,
-)
+from sr_od.services.light_cone.light_cone_service import LightConeService
 
 _FIXTURE_DIR = Path(__file__).parent / 'equip_light_cone'
 # 真帧上被断言的光锥和占用者(头像模板按英文 id 命名);模板库缩到这几件加诱饵,识别照常跑。
@@ -56,7 +54,7 @@ def _fake_ctx(test_context: SrTestContext, list_rect: Rect) -> SimpleNamespace:
     return SimpleNamespace(
         screen_loader=SimpleNamespace(get_area=get_area),
         template_loader=loader,
-        light_cone_tpl_store=narrow_tpl_store(LightConeTplStore, _FRAME_CONES, _FRAME_OWNERS),
+        light_cone_service=narrow_tpl_store(LightConeService, _FRAME_CONES, _FRAME_OWNERS),
         ocr_service=test_context.ocr_service)
 
 
@@ -85,9 +83,9 @@ def test_cone_recognizer(test_context: SrTestContext) -> None:
 
 def test_superimpose_templates_exist() -> None:
     """叠影模板资产在盘且走 TemplateLoader 规范(单模板/档,底色差异由归一化
-    相关系数+滑动匹配吸收;III/IV 候采样补档)。自建 store 零 ctx、零模块级
+    相关系数+滑动匹配吸收;III/IV 候采样补档)。自建 service 零 ctx、零模块级
     全局依赖——单跑冷路径与全量口径天然一致,资产缺失时任何口径都红。"""
-    templates = LightConeTplStore(TemplateLoader()).superimpose_tpls
+    templates = LightConeService(TemplateLoader()).superimpose_tpls
     for tid in ('1', '2', '5'):
         assert tid in templates, f'叠影模板 {tid} 缺失'
 
