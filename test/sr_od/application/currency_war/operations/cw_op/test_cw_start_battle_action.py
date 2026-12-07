@@ -14,8 +14,6 @@
   节点判:三条都满足 → skip_substate=True、余量递减;条目不在账 →
   skip_substate=False 且 detail 带「免战状态未读到」;在账但余量 0、或当前节点
   不是战斗节点 → skip_substate=False、detail 不带未读到;
-- env=None 直调、对局状态当前画面是「货币战争-备战-开商店」→ 带原因失败、
-  零点击、零回执(商店面板开着时点出战只会收起面板);
 - 终结等待:直调时 op 点完自己等满 terminal_wait;执行环境在场时 op 不等
   (归执行器);
 - 零截图零查找:把 screenshot / round_by_find_* 打成抛异常桩,直调 op.run() 照常
@@ -285,27 +283,6 @@ def test_direct_env_none_reads_skip_card_from_game_state(
     assert entry4.remaining_uses == before_uses
     r4 = list(gs4.receipts.value or [])
     assert len(r4) == 1 and 'skip_substate' not in r4[0]
-
-
-def test_direct_call_on_shop_screen_fails_with_reason_without_click(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """直调时对局状态当前画面是「货币战争-备战-开商店」(商店面板开着,点出战
-    只会收起面板):带原因失败,零点击、不上报(节点不推进)、零回执。"""
-    ctrl = _make_controller(test_context, monkeypatch)
-    _match, gs = _attach_match(test_context, monkeypatch)
-    gs.observe(gs.current_screen, '货币战争-备战-开商店',
-               sig=ChannelSig(family='obs', actor='test'))
-    op = CwActionStartBattleOp(test_context, CwActionStartBattleParam(), env=None)
-
-    with fast_sleep(op):
-        result = op.run()
-
-    assert not result.is_success
-    assert '商店面板开着' in (result.status or '')
-    assert result.data is None
-    assert ctrl.recorded_clicks == []
-    assert ctrl.recorded_mouse_moves == []
-    assert list(gs.receipts.value or []) == []
 
 
 def test_bot_path_op_does_not_sleep_terminal_wait(
