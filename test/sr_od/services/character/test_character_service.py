@@ -82,7 +82,7 @@ def test_resolver_miss_returns_empty() -> None:
     assert _SERVICE.resolve_eidolons(-1) == ()
 
 
-def test_get_known_character_returns_staged_table():
+def test_get_known_character_returns_staged_table() -> None:
     """已知角色返回分段表:段非空、段有序、总量为各段并集。"""
     asc = _SERVICE.get_ascension('藿藿')
     assert isinstance(asc, CharacterAscension)
@@ -97,32 +97,32 @@ def test_get_known_character_returns_staged_table():
         assert name in asc.total
 
 
-def test_get_unknown_character_returns_none():
+def test_get_unknown_character_returns_none() -> None:
     """表外角色返回 None(调用方据此走「实机晋阶界面读数」兜底)。"""
     assert _SERVICE.get_ascension('不存在角色') is None
 
 
-def test_anchor_characters_hit_verified_materials():
+def test_anchor_characters_hit_verified_materials() -> None:
     """三重锚点:样本角色必须命中已实证的行迹材料(生成器固化前也校验,此处锁查询语义)。"""
     assert '伪觉者的期许' in _SERVICE.find_trace_materials('星神★阿哈')
     assert '蛀星孕灾的旧恶' in _SERVICE.find_trace_materials('黄泉')
     assert '无穷假身的遗恨' in _SERVICE.find_trace_materials('藿藿')
 
 
-def test_bwiki_renamed_character_resolves():
+def test_bwiki_renamed_character_resolves() -> None:
     """BWIKI 页面改名角色(仙舟三月七→三月七•巡猎)经标题覆盖后表键正常命中。"""
     materials = _SERVICE.find_trace_materials('仙舟三月七')
     assert materials is not None and len(materials) > 0
 
 
-def test_trace_material_lists_are_nonempty_and_credit_included():
+def test_trace_material_lists_are_nonempty_and_credit_included() -> None:
     """每名角色的材料列表非空,且都含通用项信用点(行迹升级固定消耗)。"""
     for cn, materials in _SERVICE.trace_materials.items():
         assert materials, f'{cn} 材料列表为空'
         assert '信用点' in materials, f'{cn} 缺通用项信用点'
 
 
-def test_find_supports_trailblazer_suffix_and_returns_none_for_unknown():
+def test_find_supports_trailblazer_suffix_and_returns_none_for_unknown() -> None:
     """开拓者形态带性别后缀可前缀命中;表外角色返回 None。"""
     male = _SERVICE.find_trace_materials('开拓者·毁灭·男')
     assert male is not None and len(male) > 0
@@ -132,7 +132,7 @@ def test_find_supports_trailblazer_suffix_and_returns_none_for_unknown():
     assert _SERVICE.find_trace_materials('开拓者') is None  # 裸名多义,显式 None
 
 
-def test_all_nine_segments_covered():
+def test_all_nine_segments_covered() -> None:
     """等级 1→10 共 9 段全在表内,每段材料非空且含信用点。"""
     assert len(_SERVICE.trace_levelup_costs) == 9
     for seg_name, mats in _SERVICE.trace_levelup_costs.items():
@@ -140,7 +140,7 @@ def test_all_nine_segments_covered():
         assert '信用点' in mats, f'{seg_name} 缺信用点'
 
 
-def test_total_cost_semantics():
+def test_total_cost_semantics() -> None:
     """合计为半开区间:1→8 含 7→8 段不含 8→9 段(命运足迹属 8→9 起)。"""
     total = _SERVICE.total_trace_cost(1, 8)
     assert '命运的足迹' not in total

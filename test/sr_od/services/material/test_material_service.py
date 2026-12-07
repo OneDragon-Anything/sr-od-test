@@ -14,7 +14,7 @@ from sr_od.services.material.material_service import MaterialService
 _SERVICE = MaterialService()
 
 
-def test_find_known_material_returns_dungeon():
+def test_find_known_material_returns_dungeon() -> None:
     """登记过的材料反查出非空副本列表,且列表元素都来自产出表键集。"""
     any_material = next(iter(_SERVICE.dungeon_drops))  # 表内任意键对应的首个材料
     some_material = next(iter(_SERVICE.dungeon_drops[any_material]))
@@ -24,7 +24,7 @@ def test_find_known_material_returns_dungeon():
     assert all(d in _SERVICE.dungeon_drops for d in dungeons)
 
 
-def test_find_unregistered_material_returns_empty():
+def test_find_unregistered_material_returns_empty() -> None:
     """表外材料返回空列表(调用方据此走非副本途径/实机读数兜底)。"""
     assert _SERVICE.find_dungeon_by_material('不存在的材料') == []
 
