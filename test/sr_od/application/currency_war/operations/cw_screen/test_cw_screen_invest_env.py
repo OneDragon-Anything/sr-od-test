@@ -15,8 +15,12 @@ from test.conftest import SrTestContext
 from test.harness.fixture_controller import FixtureController, fast_sleep
 
 from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+from sr_od.application.currency_war.kernel.cw_obs_core import area_center
 from sr_od.application.currency_war.kernel.cw_screen_report.invest_env import (
     CwScreenInvestEnvObs,
+)
+from sr_od.application.currency_war.kernel.cw_vocab import (
+    CwActionRefreshInvestCardsParam,
 )
 from sr_od.application.currency_war.obs.cw_invest_env_obs import InvestEnvFrameReading
 from sr_od.application.currency_war.operations.cw_screen import (
@@ -36,10 +40,21 @@ _OPTIONS = [('小小巨人邀请', 438), ('二手市场', 960), ('过剩经费',
 _SHOT = object()
 
 
+class _MoveClickController(FixtureController):
+    """补 ``mouse_move`` 记录桩(safe_click 防吞点击的前置动作)。"""
+
+    def __init__(self, ctx: SrTestContext) -> None:
+        FixtureController.__init__(self, ctx)
+        self.recorded_mouse_moves: list[tuple[int, int]] = []
+
+    def mouse_move(self, pos) -> None:
+        self.recorded_mouse_moves.append((int(pos.x), int(pos.y)))
+
+
 @pytest.fixture
 def env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """假控制器 + 画面门放行 + 截图换成固定对象 + 没有对局上下文;返回记录桩的账本。"""
-    monkeypatch.setattr(test_context, 'controller', FixtureController(test_context))
+    monkeypatch.setattr(test_context, 'controller', _MoveClickController(test_context))
     monkeypatch.setattr(CwScreenInvestEnv, 'round_by_find_area',
                         lambda self, *a, **k: _OK)
     monkeypatch.setattr(CwScreenInvestEnv, 'screenshot', lambda self: _SHOT)
@@ -126,3 +141,26 @@ def test_empty_options_fail_before_asking_strategy(env: list[str], test_context:
         result = op.act()
 
     assert not result.is_success and '读缺' in result.status
+
+
+def test_refresh_click_hits_archive_area_center(
+        env: list[str], test_context: SrTestContext,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """策略提议刷新、余量够:点击落在画面档「按钮-整组刷新」的中心,一次刷新只点一下
+    (点击坐标只从画面档来,旧的「文字中心加偏移」算法已删)。"""
+    strategy = SimpleNamespace(
+        decide_invest_env=lambda: CwActionRefreshInvestCardsParam(slots=(1, 2, 3)))
+    monkeypatch.setattr(test_context, 'cw_match',
+                        SimpleNamespace(strategy=strategy, gs=None), raising=False)
+    op = CwScreenInvestEnv(test_context)
+    op._obs = CwScreenInvestEnvObs(hit=True, options=list(_OPTIONS),
+                                   refresh=(1, 769, 982))
+    point = area_center(test_context, '按钮-整组刷新', CwScreenInvestEnv.SCREEN_NAME)
+    assert point is not None, '画面档缺 按钮-整组刷新'
+
+    with fast_sleep(op):
+        result = op.act()
+
+    assert result.is_success
+    assert [(int(p.x), int(p.y)) for p in test_context.controller.recorded_clicks] == [
+        (int(point.x), int(point.y))]

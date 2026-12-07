@@ -46,6 +46,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     game_state_of,
 )
 from sr_od.application.currency_war.kernel.cw_investments import STRATEGY_EFFECTS
+from sr_od.application.currency_war.kernel.cw_obs_core import area_center
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionStartBattleParam,
 )
@@ -427,7 +428,7 @@ def test_popup_main_path_deploy_not_full(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path) -> None:
     """未达上限警告形态:出战点击返回 → 下一帧弹窗帧 → 阶段一身份分发接住
-    弹窗 op → 勾选 + 确认 → 交回主循环。"""
+    弹窗 op → 勾选 + 确认 → 交回主循环。勾选那一下落在画面档「区域-勾选框」中心。"""
     _require_screens(test_context, _PREP_FRAME, _POPUP_DEPLOY_FRAME)
     ctrl, _start_result, dispatch_result = _run_popup_main_path(
         test_context, monkeypatch, _POPUP_DEPLOY_FRAME,
@@ -435,6 +436,10 @@ def test_popup_main_path_deploy_not_full(
         tmp_path=tmp_path)
 
     assert ctrl.click_hit_area(_POPUP_DEPLOY_FRAME[0], '按钮-确认')
+    checkbox = area_center(test_context, '区域-勾选框', _POPUP_DEPLOY_FRAME[0])
+    assert checkbox is not None, '画面档缺 区域-勾选框'
+    assert (int(checkbox.x), int(checkbox.y)) in [
+        (int(p.x), int(p.y)) for p in ctrl.recorded_clicks]
     assert ctrl.phase_idx == 2
     assert dispatch_result.result == OperationRoundResultEnum.WAIT
 
