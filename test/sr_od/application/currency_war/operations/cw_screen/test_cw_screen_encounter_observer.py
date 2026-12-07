@@ -82,6 +82,23 @@ def test_observe_reads_frame_once_and_writes_both_domains(
     assert set(receipt['extras']) == set(ENCOUNTER_EXTRAS_DOC)
 
 
+def test_difficulty_unread_gives_agent_none_but_state_keeps_one(
+    test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """标题数字没读出的卡(集合里的序号):给 agent 的那一格 difficulty 是 None;
+    写进对局状态的候选里难度还是 1(bot 用的保守值)。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_encounter_frame', lambda ctx, screen: EncounterFrameReading(
+        options=_READING.options, difficulty_unread=frozenset({1}),
+        refresh_left=1, refresh_point=_READING.refresh_point))
+
+    omod.observe_encounter_screen(test_context, object(), session=match.session)
+    receipt = EncounterObserver().observe(test_context, object(), None)
+
+    assert receipt['extras']['options'][0]['difficulty'] is None
+    assert receipt['extras']['options'][1]['difficulty'] == 2, '读到了数字的照给'
+    assert [(o.slot, o.difficulty) for o in match.gs.encounter.value.options] == [(1, 1), (2, 2)]
+
+
 def test_refresh_count_unread_keeps_old_value(
     test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """「剩余次数」没读到:候选照写,``encounter_refresh_left`` 保持原值不动;这一帧算写了。"""

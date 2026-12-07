@@ -122,6 +122,7 @@ def test_nothing_read_writes_nothing(test_context: SrTestContext,
     assert obs.nothing_read is True and only_level.nothing_read is True
     assert match.gs.settlement.value is None and match.gs.level.value != 5
     assert receipt['written'] is False and receipt['reason'] == NOTHING_READ_REASON
+    assert receipt['extras']['is_failed'] is None, '标题没读到(verdict 是 null)时 is_failed 也是 null'
 
 
 def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext,

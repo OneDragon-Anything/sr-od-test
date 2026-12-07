@@ -214,6 +214,8 @@ def test_read_encounter_frame_two_cards_and_refresh_count(
     r = _ENCOUNTER_READING
     assert [(o.slot, o.difficulty, o.rewards) for o in r.options] == [
         (1, 1, ['金币']), (2, 2, ['员工投影仪'])]
+    assert r.difficulty_unread == frozenset(), \
+        '存档帧上两张卡的标题数字都读到了,没读出的集合是空'
     assert r.refresh_left == 1
     assert r.refresh_point is not None
     rx, ry = r.refresh_point
