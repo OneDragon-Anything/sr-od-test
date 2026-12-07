@@ -185,7 +185,7 @@ def test_find_gold_icon_rejects_mask_of_another_size(
 #: 真帧样本的出处。来源帧 = 项目 MCP 服务端自己存的历史截图(``.debug/sr_od_mcp/screenshot/``,货币战争备战画面,
 #: 不在版本控制里,只作出处);日期 = 来源帧的截图日期;样本 = 从来源帧裁出的一小块,范围见 ``_SAMPLE_RECT``。
 #: 谁看的图:设计期设计者逐张看过裁片;实现期实现这条线的 agent 把每张裁片放大 6 倍又逐张看过,和期望一致。
-#: 没有人工看过。
+#: 人工确认:人类老莫看过六张样本的总览图(每张放大 4 倍、旁边写着期望),答复「六张样本图 对」。
 _REAL_FRAMES: list[tuple[str, str, str, str, int | None]] = [
     # 样本文件 | 来源帧文件 | 来源帧日期 | 画面上是什么 | 期望
     ('gold_read_1_shop_closed', 'screenshot_20261206_151601_172132.png', '2026-12-06 15:16',
