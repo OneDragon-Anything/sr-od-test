@@ -196,11 +196,11 @@ def test_shop_slots_to_json_carries_trial(monkeypatch) -> None:
                         cost=1, star=1, cost_source='roster_fallback',
                         trial=True)
     out = _shop_slots_to_json([types.SimpleNamespace(
-        kind='content', card=card)])
+        kind='content', card=card)], None)
     assert out[0]['card']['trial'] is True
     no_trial = _shop_slots_to_json([types.SimpleNamespace(
         kind='content',
-        card=obs.ShopCard(x=100, slot=1, faction='仙舟舰队', name='桂乃芬'))])
+        card=obs.ShopCard(x=100, slot=1, faction='仙舟舰队', name='桂乃芬'))], None)
     assert no_trial[0]['card']['trial'] is False
 
 
@@ -458,7 +458,7 @@ def test_shop_slots_to_json_carries_card_type(monkeypatch) -> None:
                         cost=4, star=1, cost_source='badge',
                         card_type='aha_equip')
     out = _shop_slots_to_json([types.SimpleNamespace(
-        kind='content', card=card)])
+        kind='content', card=card)], None)
     assert out[0]['card']['card_type'] == 'aha_equip'
     assert obs.ShopCard(x=100).card_type == 'character'
 
@@ -656,3 +656,36 @@ def test_special_card_excluded_from_strategy_buy() -> None:
     finally:
         provisional.reset()
     assert [c.slot_idx for c in cands] == [1]
+
+
+# ===== badge_costs 出参:徽章读数另记一份给 agent 拼读数(bot 用的牌不变)=====
+
+def test_shop_badge_costs_out_param(monkeypatch, portrait_templates) -> None:
+    """给了 ``badge_costs`` 字典:每张内容牌的徽章读数另记进去(读到 = 数,没读到 = None),
+    交给 bot 的牌照旧(费用来源该徽章徽章、该兜底兜底);不给字典时不记,读牌结果和以前一样
+    (契约 = ``read_shop_cards`` docstring 的 ``badge_costs`` 句)。"""
+    _stub_read_chain(monkeypatch, portrait_templates)
+    monkeypatch.setattr(obs, 'identify_character', lambda *a, **k: ('jingliu', 99))
+    monkeypatch.setattr(obs, 'resolve_char_name', lambda _aid: '景元')
+    monkeypatch.setattr(obs, 'get_char',
+                        lambda _name: types.SimpleNamespace(cost=3, factions=['云上五骁']))
+    monkeypatch.setattr(obs, 'read_shop_card_cost',
+                        lambda ctx, scr, i: (3 if i == 1 else None))
+    screen = np.full((1080, 1920, 3), 100, dtype=np.uint8)
+    ctx = _fake_ctx(screen)
+
+    badges: dict[int, int | None] = {}
+    slots = obs.read_shop_cards(ctx, screen, full_ocr=_FAKE_FULL_OCR, badge_costs=badges)
+    assert badges == {1: 3, 2: None, 3: None, 4: None, 5: None}, \
+        '徽章读到的槽记数,没读到的记 None'
+    assert slots is not None
+    assert slots[0].card.cost == 3 and slots[0].card.cost_source == 'badge'
+    assert slots[1].card.cost == 3 \
+        and slots[1].card.cost_source == obs.COST_SOURCE_ROSTER_FALLBACK, \
+        'bot 用的牌不受出参影响(没读到照旧兜底)'
+
+    slots2 = obs.read_shop_cards(ctx, screen, full_ocr=_FAKE_FULL_OCR)
+    assert slots2 is not None
+    assert [(s.kind, s.card.cost if s.card else None) for s in slots2] \
+        == [(s.kind, s.card.cost if s.card else None) for s in slots], \
+        '不给字典时读牌的结果和以前一样'

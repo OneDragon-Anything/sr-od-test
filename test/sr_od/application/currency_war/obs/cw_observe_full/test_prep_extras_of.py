@@ -15,8 +15,10 @@ import pytest
 from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchSlot,
     BenchView,
+    ShopSlot,
     Unit,
 )
+from sr_od.application.currency_war.kernel.cw_vocab import ShopCard
 from sr_od.application.currency_war.obs import cw_observe_full as mod
 from sr_od.application.currency_war.obs.cw_observation import GameStateReadReceipt
 
@@ -110,3 +112,34 @@ def test_prep_extras_of_star_follows_unread_sets() -> None:
     assert bench['bench']['slots'][0]['unit']['star'] is None
     bench_clean = mod.prep_extras_of(_reading(), full_read=True)
     assert bench_clean['bench']['slots'][0]['unit']['star'] == 1
+
+
+def test_prep_extras_of_shop_cards_cost_follows_badges() -> None:
+    """商店牌只给徽章读数:cost = 回执 ``shop_badges`` 里那一槽的数(徽章没读到是 None);
+    star、cost_source 两个键不返回(画面上没有这两样);
+    回执没给 ``shop_badges``(这一帧没读商店牌)时每张牌的费用都是 None。"""
+
+    def _card(slot: int, name: str, card_type: str = 'character') -> ShopCard:
+        return ShopCard(x=100 * slot, slot=slot, faction='云上五骁', name=name,
+                        cost=9, star=2, cost_source='roster', card_type=card_type)
+
+    receipt = GameStateReadReceipt(
+        shop=[ShopSlot(kind='content', card=_card(1, '景元')),
+              ShopSlot(kind='content', card=_card(2, '刃')),
+              ShopSlot(kind='content', card=_card(3, '?')),
+              ShopSlot(kind='content', card=_card(5, '折叠小刀', card_type='aha_equip'))],
+        shop_badges={1: 3, 2: None, 3: 9, 5: 4})
+    reading = mod.PrepFrameReading(light=mod.PrepFrameLight(shop_open=True),
+                                   read_receipt=receipt)
+    data = mod.shop_open_extras_of(reading)['shop_cards']
+
+    assert [c['card']['cost'] for c in data] == [3, None, 9, 4], '费用 = 各槽徽章读数'
+    for c in data:
+        assert set(c['card']) == {'slot', 'cx', 'faction', 'name', 'cost', 'trial', 'card_type'}, \
+            'star、cost_source 两个键不返回'
+
+    no_badges = mod.shop_open_extras_of(mod.PrepFrameReading(
+        light=mod.PrepFrameLight(shop_open=True),
+        read_receipt=GameStateReadReceipt(shop=receipt.shop)))['shop_cards']
+    assert [c['card']['cost'] for c in no_badges] == [None, None, None, None], \
+        '没给 shop_badges(这一帧没读商店牌)时费用都是 None'
