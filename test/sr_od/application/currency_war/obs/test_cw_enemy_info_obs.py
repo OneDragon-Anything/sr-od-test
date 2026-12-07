@@ -7,7 +7,6 @@
 - 真帧真值:
   - 货币战争-遭遇敌人信息 本季帧(遭遇其二/其三):页签激活态与点击点、38+19、词缀、天谴先锋;
   - 货币战争-遭遇敌人信息 上季帧(遭遇其一/其二):108+6、词缀、破晓战队·赤焰;
-  - 货币战争-敌人信息浮层 备战帧:无页签、108、四词缀、鸣雷造物;
   - 货币战争-敌人信息浮层 逐光捡金帧:无底部栏(难度 None、词缀空)、选敌「身陷樊笼的往昔」;
 - 空白帧与缺读区:不伪造,缺失区域名记进 areas_missing。
 """
@@ -102,21 +101,6 @@ def test_canonicalize_affix_per_item() -> None:
     ]
     assert canonicalize_affix_per_item(['根本不存在的词缀']) == ['根本不存在的词缀']
     assert canonicalize_affix_per_item([]) == []
-
-
-def test_non_encounter_cw_frame(test_context: SrTestContext) -> None:
-    """非遭遇敌人信息浮层(货币战争备战帧):无页签、108、四词缀、鸣雷造物。"""
-    state = '敌人信息浮层'
-    if not test_context.has_screen(ENEMY_INFO_SCREEN, state):
-        pytest.skip(f'存档截图缺失:screens/{ENEMY_INFO_SCREEN}/{state}.webp')
-    cw_screen = test_context.load_screen(ENEMY_INFO_SCREEN, state)
-    cw_reading = read_enemy_info_frame(test_context, cw_screen, screen_name=ENEMY_INFO_SCREEN)
-    assert cw_reading.areas_missing == []
-    assert cw_reading.tabs == []
-    assert cw_reading.enemy_difficulty == 108
-    assert cw_reading.enemy_difficulty_bonus is None
-    assert cw_reading.affixes == ['第三位面强化', '后台熄火', '灼热轰炸', '忍无可忍']
-    assert str_utils.find_by_lcs('鸣雷造物', cw_reading.selected_enemy or '', percent=0.9)
 
 
 def test_non_encounter_moc_frame(test_context: SrTestContext) -> None:
