@@ -317,11 +317,12 @@ def test_rejects_without_manual_match_context(
 @pytest.mark.parametrize(
     ('frame', 'result', 'accepted'),
     [(('货币战争-结算-通关', 'default'), 'win', True),
+     (('货币战争-挑战失败', 'failed'), 'loss', True),
      (('货币战争-大厅', 'lobby'), 'stopped', True),
      (('货币战争-备战', 'deployed_2star'), 'stopped', True),
      (('货币战争-备战', 'deployed_2star'), 'win', False),
      (('大世界', '普通'), 'stopped', False)],
-    ids=['通关结算画面+win', '大厅+stopped', '备战+stopped',
+    ids=['通关结算画面+win', '挑战失败画面+loss', '大厅+stopped', '备战+stopped',
          '备战+win', '货币战争以外的画面+stopped'])
 def test_accepts_recorded_screens_by_result(
         manual_env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
