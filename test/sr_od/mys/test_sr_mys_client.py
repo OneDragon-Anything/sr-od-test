@@ -51,7 +51,7 @@ from one_dragon.mys.mys_session import (
     MysSessionExpired,
     SessionStore,
 )
-from sr_od.mys import sr_mys_client, sr_relic_sets
+from sr_od.mys import sr_mys_client
 from sr_od.mys.sr_mys_client import (
     CharacterDetail,
     ConeSummary,
@@ -66,6 +66,7 @@ from sr_od.mys.sr_mys_client import (
     SrSkill,
     SrSkillStage,
 )
+from sr_od.services.relic import relic_service
 
 #: index 实测结构快照（fixture 固化进测试仓，摆脱易失 trace 依赖）
 INDEX_SNAPSHOT_PATH: Path = (
@@ -760,7 +761,7 @@ def test_unknown_piece_name_falls_back_with_single_warning(
     反查触发、build 层静默跳过不重复告警）；set_effects 不含「未知套装」
     条目，快枪手剩 3 件只激活 2 件档（不足 4 无 4 件档）。"""
     fake_log = MagicMock()
-    monkeypatch.setattr(sr_relic_sets, 'log', fake_log)
+    monkeypatch.setattr(relic_service, 'log', fake_log)
     data = _fixture_detail_data()
     data['avatar_list'][0]['relics'][2]['name'] = '自造的不存在件名'
     sr, _ = _detail_stack(tmp_path, data)

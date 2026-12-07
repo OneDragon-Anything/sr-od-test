@@ -6,7 +6,7 @@
 部件图模板);节点流程为打桩流程测试(同光锥版,交互链本体生产实机摸底覆盖)。
 
 锁的内容(出处 src/sr_od/application/cultivation/relic/operations/equip_relic.py):
-- 件名反查:PIECE_TO_SET 表外件名构造期显式失败;表内解析出套装与部位;
+- 件名反查:piece_to_set 表外件名构造期显式失败;表内解析出套装与部位;
 - 4 列网格几何:列中心 = 列表区 x1 + 首列偏移 + 间距 × i(实测误差 ≤1px);
 - fixture 定位:死水头部部件图命中第一行(两张同套装件,任一列均满足意图);
 - 排序前置链(重进路径):开弹窗→关建议排序→选等级→确认逐节点执行;
@@ -38,7 +38,7 @@ from sr_od.application.cultivation.relic.operations.equip_relic import (
 from sr_od.application.cultivation.relic.relic_list_recognizer import (
     RelicReplaceRecognizer,
 )
-from sr_od.application.cultivation.relic.relic_tpl_store import RelicTplStore
+from sr_od.services.relic.relic_service import RelicService
 
 _FIXTURE_DIR = Path(__file__).parent / 'equip_relic'
 _LIST_AREA: Rect = Rect(33, 195, 536, 960)
@@ -108,7 +108,7 @@ def test_locate_on_fixture(test_context: SrTestContext) -> None:
     loader = TemplateLoader()
     mock = SimpleNamespace(screen_loader=SimpleNamespace(get_area=get_area),
                            template_loader=loader,
-                           relic_tpl_store=narrow_tpl_store(RelicTplStore, _FRAME_PIECES, _FRAME_OWNERS),
+                           relic_service=narrow_tpl_store(RelicService, _FRAME_PIECES, _FRAME_OWNERS),
                            ocr_service=test_context.ocr_service)
     out = RelicReplaceRecognizer().recognize_for_pos(mock, img, 1)
     assert out is not None

@@ -13,20 +13,20 @@ fixture 帧:替换屏 default(建议排序态,入口拦截剧本)+ 排序方向�
 import json
 
 import pytest
-
-import sr_od.application.cultivation.relic.operations.scan_relic_candidates as scan_mod
-from sr_od.application.cultivation.relic.operations.scan_relic_candidates import (
-    ScanRelicCandidatesOp,
-)
 from test.conftest import SrTestContext, narrow_tpl_store
 from test.harness.fixture_controller import (
     FixtureController,
     WatchdogOperationMixin,
     enter_running_state,
-    reset_running_state,
     fast_sleep,
+    reset_running_state,
 )
-from sr_od.application.cultivation.relic.relic_tpl_store import RelicTplStore
+
+import sr_od.application.cultivation.relic.operations.scan_relic_candidates as scan_mod
+from sr_od.application.cultivation.relic.operations.scan_relic_candidates import (
+    ScanRelicCandidatesOp,
+)
+from sr_od.services.relic.relic_service import RelicService
 
 _TAB_FRAME = ('角色-遗器', 'default')
 _REPLACE_FRAME = ('遗器-替换', 'default')
@@ -102,8 +102,8 @@ def test_scan_produces_candidates_and_bottom(
     详情桩值入档、bottom_reached=False(末行满 4 列)。"""
     _require_screens(test_context, [_STATIC_FRAME])
     # 本条锁点选序列和档案合并:件名、占用者都由详情桩值给,模板库缩到几件诱饵,识别照常跑。
-    monkeypatch.setattr(test_context, 'relic_tpl_store',
-                        narrow_tpl_store(RelicTplStore, set(), set()))
+    monkeypatch.setattr(test_context, 'relic_service',
+                        narrow_tpl_store(RelicService, set(), set()))
 
     detail_calls: list[tuple[int, int]] = []
 
