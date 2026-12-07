@@ -42,13 +42,13 @@ from one_dragon.utils import cv2_utils
 from sr_od.application.cultivation.light_cone.light_cone_list_recognizer import (
     LightConeReplaceRecognizer,
 )
-from sr_od.services.light_cone.light_cone_service import LightConeService
 from sr_od.application.cultivation.light_cone.operations import (
     equip_light_cone as equip_module,
 )
 from sr_od.application.cultivation.light_cone.operations.equip_light_cone import (
     EquipLightConeOp,
 )
+from sr_od.services.light_cone.light_cone_service import LightConeService
 
 _FIXTURE_DIR = Path(__file__).parent / 'equip_light_cone'
 _LIST_AREA: Rect = Rect(95, 130, 1420, 960)
