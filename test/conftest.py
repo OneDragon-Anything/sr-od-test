@@ -342,7 +342,7 @@ _tpl_store_pool: dict[object, object] = {}
 
 
 def _full_store_of(store_cls: type) -> object:
-    """全库取测试上下文上的那一个(类名 ``LightConeTplStore`` 对应属性 ``light_cone_tpl_store``),和被测代码读到的是同一个对象。"""
+    """全库取测试上下文上的那一个(类名 ``LightConeService`` 对应属性 ``light_cone_service``),和被测代码读到的是同一个对象。"""
     from one_dragon.base.screen.template_loader import TemplateLoader
 
     attr = re.sub(r'(?<!^)(?=[A-Z])', '_', store_cls.__name__).lower()
