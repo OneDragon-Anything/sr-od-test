@@ -186,17 +186,28 @@ def test_node_type_from_caller_wins_for_boss(test_context: SrTestContext) -> Non
     assert outcome.node_type == 'boss'
 
 
+def test_read_settlement_frame_ended_hex_level_xp(test_context: SrTestContext) -> None:
+    """整帧识别漏「Lv.N」的形态(归档帧 ended):以前整图路径读不出等级经验,
+    六边形定点读兜住——等级 5、经验 14/20(画面真值)。"""
+    reading = mod.read_settlement_frame(
+        test_context, _settle_frame(test_context, mod.SETTLEMENT_SCREEN, 'ended'))
+    assert reading.level == 5 and reading.xp == (14, 20)
+
+
 def test_read_settlement_frame_loss_and_defeat_pages(test_context: SrTestContext) -> None:
     """败局页(归档帧「轮败-前往结算按钮」):进度 -22、没杀光、生命值读不到(置信度 0);
-    团灭页(归档帧 failed):挑战失败,读不到数字也按生命值 0 算。"""
+    团灭页(归档帧 failed):挑战失败,读不到数字也按生命值 0 算。
+    两页都没有等级六边形,定点读也不得产出等级/经验(空值,不冒认)。"""
     loss = mod.read_settlement_frame(
         test_context, _settle_frame(test_context, mod.SETTLEMENT_FAIL_SCREEN, '轮败-前往结算按钮'))
     assert loss.progress_delta == -22 and loss.killed is False
     assert loss.hp_after is None and loss.hp_confidence == 0.0
+    assert loss.level is None and loss.xp is None
 
     defeat = mod.read_settlement_frame(
         test_context, _settle_frame(test_context, mod.CHALLENGE_FAILED_SCREEN, 'failed'))
     assert (defeat.verdict, defeat.hp_after, defeat.hp_confidence) == ('failed', 0, 1.0)
+    assert defeat.level is None and defeat.xp is None
 
 
 @pytest.mark.parametrize(('texts', 'expected'), [
@@ -222,3 +233,11 @@ def test_node_type_glued_round_prefix(texts: list[str], expected: str | None) ->
 def test_progress_signed_number_with_circled_digit(texts: list[str], expected: int | None) -> None:
     """结算屏挑战进度:带符号数后面粘着一个带圈数字(读到「-22①」)时,圈号不算进数值。"""
     assert mod.parse_settlement_progress(texts) == expected
+
+
+def test_parse_assets_xp_not_gated_by_level() -> None:
+    """整帧识别读出了经验分数但漏「Lv.N」时,分数独立解析不再连坐
+    (修复前经验被「先有等级才有经验」的门丢掉;texts = 归档帧 ended 的整图 token 形态)。"""
+    out = mod.parse_settlement_assets(
+        ['挑战结束', '1-9', '首领', '14/20', '小队生命值1', '继续挑战'])
+    assert out == {'gold': None, 'level': None, 'xp_cur': 14, 'xp_next': 20}
