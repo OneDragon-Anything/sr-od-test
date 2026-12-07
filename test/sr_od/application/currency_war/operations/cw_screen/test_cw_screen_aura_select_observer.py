@@ -60,10 +60,12 @@ def _extras(**overrides) -> dict:
 
 
 def _reading(**overrides) -> AuraSelectFrameReading:
-    """一份光环读数(两卡都在名单里);``overrides`` 换掉其中几项。"""
+    """一份光环读数(两卡都在名单里;back_count_known 真 = 对局状态里记着后排格数的一帧);
+    ``overrides`` 换掉其中几项。"""
     values = {'raw_left': _RAW[0], 'raw_right': _RAW[1],
               'aura_left': _CANON[0], 'aura_right': _CANON[1],
               'aura_centers': list(_CENTERS), 'preview_points': dict(_POINTS),
+              'back_count_known': True,
               'center_occupied': True, 'center_char': '那刻夏'}
     values.update(overrides)
     return AuraSelectFrameReading(**values)
@@ -216,6 +218,12 @@ def test_missing_slots_writes_nothing(test_context: SrTestContext,
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == AURA_SLOTS_UNARCHIVED_REASON
     assert receipt['extras'] == _extras(slot_points=None)
+
+
+def test_back_count_unknown_gives_agent_null_back_row() -> None:
+    """对局状态里没有后排格数(back_count_known 假):给 agent 的后排那一排是 None,前排照给。"""
+    assert aura_select_extras_of(_reading(back_count_known=False))['slot_points'] == \
+        {'front': _EXTRAS_POINTS['front'], 'back': None}
 
 
 def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext,

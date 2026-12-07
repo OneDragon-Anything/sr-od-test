@@ -19,11 +19,16 @@
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    ChannelSig,
+    game_state_of,
+)
 from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     AURA_SELECT_SCREEN,
     AuraSelectFrameReading,
@@ -38,6 +43,7 @@ from sr_od.application.currency_war.obs.cw_aura_select_obs import (
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select_observer import (
     aura_select_extras_of,
 )
+from sr_od.context.frame_source import offline_frame
 
 if TYPE_CHECKING:
     from test.conftest import SrTestContext
@@ -61,7 +67,7 @@ def test_archive_frame_reads_names_centers_and_points_from_one_reading(
         test_context: SrTestContext) -> None:
     """归档帧(富翁的梦泡/闪耀蓝星双卡,中央槽有卡):两卡名读出来且归一就是原样(读得一字不差,精确命中);
     光环卡中心 = 档 area 中心(左, 右);拖拽源点 = 槽位档排表;中央槽有卡且认出身份。
-    给 agent 的结果由同一份读数拼出。"""
+    给 agent 的结果由同一份读数拼出;测试上下文没有对局,后排那一排是空值。"""
     reading = _require_reading(test_context)
 
     assert reading.raw_left == '富翁的梦泡' and reading.aura_left == '富翁的梦泡'
@@ -71,8 +77,9 @@ def test_archive_frame_reads_names_centers_and_points_from_one_reading(
     assert reading.center_occupied is True and reading.center_char is not None
     extras = aura_select_extras_of(reading)
     expected_slot_points = {
-        row: [{'slot': s, 'cx': pt[0], 'cy': pt[1]} for s, pt in enumerate(pts, 1)]
-        for row, pts in reading.preview_points.items()
+        'front': [{'slot': s, 'cx': pt[0], 'cy': pt[1]}
+                  for s, pt in enumerate(reading.preview_points['front'], 1)],
+        'back': None,   # 没有对局上下文时后排那一排是空值(back_count_known 假)
     }
     assert extras == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
                       'protagonist': reading.center_char,
@@ -141,6 +148,21 @@ def test_slot_points_follow_back_layout_and_unarchived_fails(
     None,不回退 6 格基线(错档坐标骑真实槽边界,备战基线骑界事故同款)。"""
     assert back_slot_count(test_context) == 6
     assert read_preview_slot_points(test_context, 8) is None
+
+
+def test_back_slot_count_takes_match_state_only_on_live_frame(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """挂上一局、把它的后排格数写成 8:实时帧下 ``back_slot_count`` 取 8;
+    传图片路径读的历史图不看对局状态,还是 6 基线(旧图不属于正在跑的那一局)。"""
+    session = SimpleNamespace()
+    match = SimpleNamespace(session=session, gs=game_state_of(session))
+    monkeypatch.setattr(test_context, 'cw_match', match, raising=False)
+    match.gs.observe(match.gs.back_layout, 8,
+                     sig=ChannelSig(family='obs', actor='test', mode='read'))
+
+    assert back_slot_count(test_context) == 8
+    with offline_frame():
+        assert back_slot_count(test_context) == 6
 
 
 def test_seven_slot_layout_points_land_in_cards(
