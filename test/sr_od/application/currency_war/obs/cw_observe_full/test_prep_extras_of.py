@@ -77,3 +77,36 @@ def test_prep_extras_of_bench_has_no_capacity() -> None:
                                          'item': None}
     assert data['bench']['slots'][1] == {'slot': 2, 'kind': 'supply_box', 'unit': None,
                                          'item': '特权武装箱'}
+
+
+def test_prep_extras_of_star_follows_unread_sets() -> None:
+    """没数到星的格子(集合里的格子号)和认不出是谁的格子,``unit.star`` 是 None;
+    集合为空时是原来的星级;备战席同理(契约 = PREP_EXTRAS_DOC 的 front_line/back_line/bench 条)。"""
+
+    def _reading(front_unread: frozenset[int] = frozenset(),
+                 bench_unread: frozenset[int] = frozenset(),
+                 front_unknown: frozenset[int] = frozenset()) -> mod.PrepFrameReading:
+        return mod.PrepFrameReading(
+            light=mod.PrepFrameLight(), read_receipt=GameStateReadReceipt(),
+            portraits_loaded=True,
+            front_hits=[(1, Unit('绯英', star=2)), (2, Unit('星期日', star=3))],
+            bench_view=BenchView(slots=[BenchSlot(kind='unit', unit=Unit('爻光', star=1))]
+                                 + [BenchSlot(kind='empty')] * 8, capacity=9),
+            front_unknown=front_unknown,
+            star_unread_front=front_unread, star_unread_bench=bench_unread)
+
+    got = mod.prep_extras_of(_reading(front_unread=frozenset({1})), full_read=True)
+    assert got['front_line'][0]['unit']['star'] is None, '没数到星的格子星级是 None'
+    assert got['front_line'][1]['unit']['star'] == 3, '数到星的格子是原来的星级'
+
+    clean = mod.prep_extras_of(_reading(), full_read=True)
+    assert clean['front_line'][0]['unit']['star'] == 2
+
+    unknown = mod.prep_extras_of(_reading(front_unknown=frozenset({3})), full_read=True)
+    assert unknown['front_line'][2]['kind'] == 'unknown'
+    assert unknown['front_line'][2]['unit']['star'] is None, '认不出是谁的格子星级也是 None'
+
+    bench = mod.prep_extras_of(_reading(bench_unread=frozenset({1})), full_read=True)
+    assert bench['bench']['slots'][0]['unit']['star'] is None
+    bench_clean = mod.prep_extras_of(_reading(), full_read=True)
+    assert bench_clean['bench']['slots'][0]['unit']['star'] == 1

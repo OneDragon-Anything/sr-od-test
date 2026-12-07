@@ -630,14 +630,14 @@ def test_hire_letter_kind_registered_in_bench_item_kinds() -> None:
     assert BENCH_ITEM_KINDS.get(_PINNED_HIRE_LETTER[1]) == _PINNED_HIRE_LETTER[0]
 
 
-# ===== 星级读数(文件镜像 src cw_identity_obs.read_star)=====
+# ===== 星级读数(文件镜像 src cw_identity_obs.read_star_opt)=====
 
 #: 槽位裁片 fixture 目录。目录名不带「货币战争-」前缀:按该前缀通配的测试会把子目录当成画面帧去扫。
 _STAR_SLOTS_DIR = 'star_slots'
 
 #: (裁片名, 真实星级)。裁片 = 画面档「货币战争-备战」对应槽位 pc_rect 的裁片,入画奇航赛季实机帧,
 #: 颗数按放大裁片人工确认。光环持有者卡——卡上的星是白芯蓝边、不是金色,只会认金星的实现在这些卡上
-#: 一律兜底读 1。各张锁的规则写在行尾(「没有会读 N」= 去掉那条规则时的实测读数)。
+#: 一律数不出星(read_star_opt 给 None)。各张锁的规则写在行尾(「没有会读 N」= 去掉那条规则时的实测读数)。
 _STAR_CASES: list[tuple[str, int]] = [
     ('光环持有者1星-前排', 1),
     ('光环持有者1星-横幅弹出帧-前排', 1),       # 卡边衣服亮色过形状门:靠星组居中校验挡住(没有会读 2)
@@ -666,8 +666,14 @@ def _load_star_crop(name: str) -> np.ndarray | None:
 
 @pytest.mark.parametrize('name, expected', _STAR_CASES, ids=[c[0] for c in _STAR_CASES])
 def test_read_star_on_slot_crops(name: str, expected: int) -> None:
-    """槽位裁片的星级读数 = 真实颗数(每张锁的规则见 ``_STAR_CASES`` 行尾)。"""
+    """数到星的裁片读数不变 = 真实颗数(每张锁的规则见 ``_STAR_CASES`` 行尾);
+    读 1 的裁片允许是 None——没数到星这层给 None,bot 用的保守值 1 由
+    ``test_identify_slots`` 锁。"""
     crop = _load_star_crop(name)
     if crop is None:
         pytest.skip(f'裁片缺失:screens/{_STAR_SLOTS_DIR}/{name}.webp')
-    assert identity_mod.read_star(crop) == expected
+    got = identity_mod.read_star_opt(crop)
+    if expected > 1:
+        assert got == expected
+    else:
+        assert got in (1, None)

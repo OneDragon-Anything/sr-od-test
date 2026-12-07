@@ -204,7 +204,8 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
         assert names.count(once) == 1, once
     assert names.count('occupied') == 2, '前后排占用各读一次（轻段没读）'
     front_row = next(c for c in rec.calls if c[0] == 'front_row')
-    assert front_row[2] == {'session': session}, '对局会话原样传给认前排'
+    assert front_row[2] == {'session': session, 'star_unread': reading.star_unread_front}, \
+        '对局会话与没数到星的集合原样传给认前排'
     assert names.index('portraits') < names.index('front_row') < names.index('resolve') < names.index('back_row'),         '先取头像、认前排，再算后排格数，再认后排'
     assert rec.calls[names.index('front_extra') - 1][0] == 'front_row' and         rec.calls[names.index('front_extra')][1][0] is front_hits, '加项由刚才认出来的前排命中算出'
     assert next(c for c in rec.calls if c[0] == 'resolve')[2]['extra_slots'] == 1, '前排有饮月 → 后排格数 +1'
@@ -215,7 +216,8 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     assert after_deployed[1][3] is layout, '认完以后的处理用的是第 2 步算的那份后排格数'
     assert after_deployed[1][4] == [(7, Unit('佩佩', star=1))] and after_deployed[1][5] is back_slots
     bench_row = next(c for c in rec.calls if c[0] == 'bench_row')
-    assert bench_row[2] == {'session': session}, '对局会话原样传给认角色'
+    assert bench_row[2] == {'session': session, 'star_unread': reading.star_unread_bench}, \
+        '对局会话与没数到星的集合原样传给认角色'
     assert len(flushed) == 1, '穿戴装备的日志攒着，回到主线程写一次'
     assert [r.shot_name for r in flushed[0]] == ['前排-1', '后排7槽-1'], '日志按排的顺序攒（前排先）'
     assert names.index('after_bench') > names.index('boxes'), '认完以后的处理在并行段收完以后'
@@ -352,7 +354,8 @@ def test_new_order_holds_under_both_read_modes(monkeypatch: pytest.MonkeyPatch, 
     assert rec.calls[resolve_i][2]['extra_slots'] == 1
     assert reading.front_hits == s.front_hits
     # 三处同源:认后排、认完以后的处理拿的是同一份选档结果;后排穿戴装备和交给写状态的格数取自它。
-    assert rec.calls[back_i][1][3] is s.layout and rec.calls[back_i][2] == {'session': None}
+    assert rec.calls[back_i][1][3] is s.layout \
+        and rec.calls[back_i][2] == {'session': None, 'star_unread': reading.star_unread_back}
     after = next(c for c in rec.calls if c[0] == 'after_deployed')
     assert after[1][3] is s.layout and after[1][5] is s.back_slots
     assert sorted(s.worn_prefixes) == sorted(['前排', s.layout['prefix']])  # 顺序随跑法变,不锁
