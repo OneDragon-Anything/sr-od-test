@@ -3,6 +3,8 @@
 测试使用 MagicMock 伪造 SrContext，避免触发真实的 onnx 模型加载。
 """
 
+from concurrent.futures import Future
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -10,6 +12,7 @@ import pytest
 from sr_od.backend.backend_context import (
     AnalyzeScreenError,
     BackendNotReadyError,
+    InstanceSwitchError,
     ScreenInfoError,
     ScreenWriteBusyError,
     SrBackendContext,
@@ -705,3 +708,119 @@ def test_screen_write_mutex_released_on_error() -> None:
     screen_info.upsert_area.side_effect = None
     result = backend.upsert_screen_area('邮件', '标题', [1, 1, 2, 2])
     assert result.action == 'inserted'
+
+
+# ===== 账号实例对齐(align_active_instance / list_instances / switch_instance)=====
+
+
+def _instance(idx: int, name: str, active: bool):
+    """账号实例信息替身(与 OneDragonInstance 同形字段)。"""
+    return SimpleNamespace(idx=idx, name=name, active=active)
+
+
+def _align_backend(current: int, active: int, instances: list[tuple[int, str, bool]]) -> SrBackendContext:
+    """构造带账号实例信息的 backend:进程内当前实例 current、配置启用实例 active。
+
+    MagicMock 的属性挂在 _mock_children 不在 __dict__,``_reload_global_config``
+    的 del-重建段对 mock 是 no-op,不影响对齐语义的验证。
+    """
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.current_instance_idx = current
+    ctx.one_dragon_config.current_active_instance.idx = active
+    ctx.one_dragon_config.instance_list = [
+        _instance(idx=i, name=n, active=a) for (i, n, a) in instances
+    ]
+    return SrBackendContext(ctx)
+
+
+def test_align_switches_to_active_instance() -> None:
+    """对齐:配置启用的实例与进程内不同 → 切过去(重载实例配置 + 切换回调)。"""
+    backend = _align_backend(
+        current=1, active=2,
+        instances=[(1, '账号01', False), (2, '账号02', True)])
+    backend.align_active_instance()
+    assert backend.ctx.current_instance_idx == 2
+    backend.ctx.reload_instance_config.assert_called_once()
+    backend.ctx.on_switch_instance.assert_called_once()
+
+
+def test_align_noop_when_instance_same() -> None:
+    """对齐:实例没变 → 什么都不动(不重载、不派回调)。"""
+    backend = _align_backend(
+        current=2, active=2,
+        instances=[(1, '账号01', False), (2, '账号02', True)])
+    backend.align_active_instance()
+    backend.ctx.reload_instance_config.assert_not_called()
+    backend.ctx.on_switch_instance.assert_not_called()
+
+
+def test_align_skipped_while_running() -> None:
+    """运行中实例不变:有未完成运行时对齐跳过(继续用在跑的实例)。"""
+    backend = _align_backend(
+        current=1, active=2,
+        instances=[(1, '账号01', False), (2, '账号02', True)])
+    backend.run_slot.future = Future()  # 未完成 future = 视为有运行
+    backend.align_active_instance()
+    assert backend.ctx.current_instance_idx == 1
+    backend.ctx.on_switch_instance.assert_not_called()
+
+
+def test_list_instances_aligns_then_returns_all() -> None:
+    """列实例:入口先对齐(返回的 current 是对齐后的),instances 全量带启用标记。"""
+    backend = _align_backend(
+        current=1, active=2,
+        instances=[(1, '账号01', False), (2, '账号02', True)])
+    result = backend.list_instances()
+    assert result.current_instance_idx == 2
+    assert [(i.idx, i.name, i.active) for i in result.instances] == [
+        (1, '账号01', False), (2, '账号02', True)]
+
+
+def test_switch_instance_activates_inactive_target() -> None:
+    """切到未启用实例:经框架 switch_instance 写回启用标记,返回切后信息。"""
+    backend = _align_backend(
+        current=1, active=1,
+        instances=[(1, '账号01', True), (2, '账号02', False)])
+
+    def _fake_framework_switch(idx: int) -> None:
+        """模拟框架行为:写启用标记并重建实例列表(切换后信息须重读)。"""
+        backend.ctx.one_dragon_config.instance_list = [
+            _instance(idx=i.idx, name=i.name, active=(i.idx == idx))
+            for i in backend.ctx.one_dragon_config.instance_list
+        ]
+
+    backend.ctx.switch_instance.side_effect = _fake_framework_switch
+    info = backend.switch_instance(2)
+    backend.ctx.switch_instance.assert_called_once_with(2)
+    assert (info.idx, info.name, info.active) == (2, '账号02', True)
+
+
+def test_switch_to_active_target_skips_write() -> None:
+    """目标已是启用实例 → 直接返回,不调框架函数(不写盘)。"""
+    backend = _align_backend(
+        current=2, active=2,
+        instances=[(1, '账号01', False), (2, '账号02', True)])
+    info = backend.switch_instance(2)
+    backend.ctx.switch_instance.assert_not_called()
+    assert (info.idx, info.active) == (2, True)
+
+
+def test_switch_unknown_idx_raises_value_error() -> None:
+    """下标不存在 → ValueError 列可用下标。"""
+    backend = _align_backend(
+        current=1, active=1,
+        instances=[(1, '账号01', True)])
+    with pytest.raises(ValueError, match='不存在下标为 9'):
+        backend.switch_instance(9)
+
+
+def test_switch_refused_while_running() -> None:
+    """有运行时主动切换被拒(InstanceSwitchError),不写启用标记。"""
+    backend = _align_backend(
+        current=1, active=1,
+        instances=[(1, '账号01', True), (2, '账号02', False)])
+    backend.run_slot.future = Future()
+    with pytest.raises(InstanceSwitchError, match='已有运行'):
+        backend.switch_instance(2)
+    backend.ctx.switch_instance.assert_not_called()

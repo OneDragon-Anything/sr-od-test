@@ -79,7 +79,7 @@ class TestTrailblazePowerRoute:
         """写穿契约 + add/delete 全链，save 置 no-op 零落盘。"""
         entry = _entry()
         config = test_context.power_config
-        assert entry.get_config(test_context, None, None) is config, (
+        assert entry.get_config(test_context, None) is config, (
             '当前实例 get_config 必须返回 ctx.power_config 同一对象（写穿即生效的契约）'
         )
 
@@ -162,7 +162,7 @@ class TestEchoOfWarRoute:
         mission_id 不一致抛 ValueError；save 触发；写穿契约同款。"""
         entry = _echo_entry()
         config = test_context.echo_of_war_config
-        assert entry.get_config(test_context, None, None) is config
+        assert entry.get_config(test_context, None) is config
 
         save_calls: list[int] = []
         monkeypatch.setattr(type(config), 'save', lambda self: save_calls.append(1))

@@ -355,11 +355,11 @@ def test_handle_game_operations_describe_short_name() -> None:
 
 
 def test_handle_game_run_operation_op_id_via_query_args_via_body() -> None:
-    """POST /game/run/operation:op_id 走 query、args 走 body;成功启动(_start 被调)。"""
+    """POST /game/run/operation:op_id 走 query、args 走 body;成功启动(start_run 被调)。"""
     from sr_od.backend.http.service_routes import handle_game_run_operation
 
     backend = MagicMock()
-    backend.run_slot._start.return_value = (True, Future())
+    backend.start_run.return_value = (True, Future())
     backend.query_status.return_value = RunStatusResult(
         state='running', source='http', started_at='2026-07-02T00:00:00', duration_seconds=1.0)
     request = _request_with_body({'op_id': _OPEN_AND_ENTER, 'block': 'false'}, {'some': 'arg'})
@@ -367,8 +367,8 @@ def test_handle_game_run_operation_op_id_via_query_args_via_body() -> None:
     assert resp.status_code == 200
     data = json.loads(resp.body.decode('utf-8'))
     assert data['started'] is True
-    backend.run_slot._start.assert_called_once()
-    call = backend.run_slot._start.call_args
+    backend.start_run.assert_called_once()
+    call = backend.start_run.call_args
     assert call.args[0] == 'http'
     assert call.kwargs.get('display_name') == _OPEN_AND_ENTER
 
@@ -383,22 +383,22 @@ def test_handle_game_run_operation_rejects_non_operation() -> None:
     assert resp.status_code == 200
     data = json.loads(resp.body.decode('utf-8'))
     assert data['started'] is False and 'error' in data
-    backend.run_slot._start.assert_not_called()
+    backend.start_run.assert_not_called()
 
 
 def test_handle_game_run_operation_accepts_short_name() -> None:
-    """run 支持类名短名(唯一命中):_start 被调,display_name 用完整 op_id。"""
+    """run 支持类名短名(唯一命中):start_run 被调,display_name 用完整 op_id。"""
     from sr_od.backend.http.service_routes import handle_game_run_operation
 
     backend = MagicMock()
-    backend.run_slot._start.return_value = (True, Future())
+    backend.start_run.return_value = (True, Future())
     backend.query_status.return_value = RunStatusResult(
         state='running', source='http', started_at='2026-07-02T00:00:00', duration_seconds=1.0)
     request = _request_with_body({'op_id': 'OpenAndEnterGame', 'block': 'false'}, {})
     resp = asyncio.run(handle_game_run_operation(backend, request))
     data = json.loads(resp.body.decode('utf-8'))
     assert data['started'] is True
-    assert backend.run_slot._start.call_args.kwargs.get('display_name') == _OPEN_AND_ENTER
+    assert backend.start_run.call_args.kwargs.get('display_name') == _OPEN_AND_ENTER
 
 
 def test_handle_game_run_operation_rejects_missing_param() -> None:
@@ -419,7 +419,7 @@ def test_handle_game_run_operation_concurrent_reject() -> None:
     from sr_od.backend.http.service_routes import handle_game_run_operation
 
     backend = MagicMock()
-    backend.run_slot._start.return_value = (False, None)
+    backend.start_run.return_value = (False, None)
     backend.query_status.return_value = RunStatusResult(state='running', source='mcp')
     # 并发拒绝响应由 backend 统一助手产出,绑真实现(依赖均已被 mock)。
     backend.run_refusal_response = lambda hint: SrBackendContext.run_refusal_response(backend, hint)

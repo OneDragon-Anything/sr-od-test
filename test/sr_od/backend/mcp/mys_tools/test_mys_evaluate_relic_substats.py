@@ -47,10 +47,12 @@ class _StubController:
 
 
 def _register_tool(monkeypatch: pytest.MonkeyPatch, stub: _StubController) -> callable:
-    """注册工具并返回闭包（控制器桩预设进模块级单例槽位）。"""
-    monkeypatch.setattr(mys_tools, '_controller', stub)
+    """注册工具并返回闭包（控制器桩预设进逐实例槽位，backend 替身锚定实例 1）。"""
+    monkeypatch.setattr(mys_tools, '_controllers', {1: stub})
+    backend = MagicMock(name='SrBackendContext')
+    backend.ctx.current_instance_idx = 1
     fake = _RecordingMcp()
-    register_mys_tools(fake, MagicMock(name='SrBackendContext'))
+    register_mys_tools(fake, backend)
     return fake.registered['mys_evaluate_relic_substats']
 
 

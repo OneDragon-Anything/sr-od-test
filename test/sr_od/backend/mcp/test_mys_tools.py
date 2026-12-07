@@ -652,9 +652,10 @@ def test_tool_descriptions_and_registration() -> None:
     assert {'mys_login', 'mys_logout', 'mys_get_characters'} <= names
 
     login_desc = mcp._tool_manager._tools['mys_login'].description
-    assert '密码会作为工具参数传入大模型上下文' in login_desc
+    assert '显式传入的密码会作为工具参数传入大模型上下文' in login_desc
     assert '是否继续由使用者自行决定' in login_desc
-    assert 'config/当前实例/mys/session.json' in login_desc
+    assert '密码不进入大模型上下文' in login_desc   # 账密缺省走配置的路径
+    assert 'config/当前激活实例/mys/session.json' in login_desc
     assert '密码不落盘' in login_desc
 
 
@@ -866,3 +867,61 @@ def test_roster_detail_tool_description_and_registration() -> None:
     assert desc.startswith(ROSTER_DETAIL_DESC_OPENING)
     assert '遗器' in desc
     assert '不清除任何本机数据' in desc
+
+
+# ---- 账密缺省来源(credential_fallback)与逐实例装配 ----
+
+
+def test_login_fallback_fills_missing_credentials(
+    controller: MysAccessController, send: _ScriptedHttpSend,
+) -> None:
+    """账密缺省:经 fallback 补齐后发起登录(登录请求发出 = 补齐生效)。"""
+    send.add_route((LOGIN_URL, _code_result(-3208)))
+    env = controller.login(None, None, credential_fallback=lambda: (_USERNAME, _PASSWORD))
+    assert env['status'] == 'error'
+    assert 'retcode=-3208' in env['message']       # 密码错的账密已送进登录链路
+    assert len(send.calls_for(LOGIN_URL)) == 1
+
+
+def test_login_fallback_missing_credentials_error_envelope(
+    controller: MysAccessController, send: _ScriptedHttpSend,
+) -> None:
+    """fallback 补齐后仍缺任一 → error 信封,不发登录请求。"""
+    env = controller.login(None, None, credential_fallback=lambda: (_USERNAME, ''))
+    assert env['status'] == 'error'
+    assert '缺少账号或密码' in env['message']
+    assert send.calls_for(LOGIN_URL) == []
+
+
+def test_login_awaiting_second_call_skips_fallback(
+    controller: MysAccessController, send: _ScriptedHttpSend, verifiers: list[_FakeVerifier],
+) -> None:
+    """验证等待期二次调用(账密缺省)复用现存信封:awaiting 分支在 fallback 之前,不读配置。"""
+    send.add_route((LOGIN_URL, _need_verification_result('s-fb')))
+    env1 = controller.login(None, None, credential_fallback=lambda: (_USERNAME, _PASSWORD))
+    assert env1['status'] == 'verification_required'
+
+    fallback_reads: list[int] = []
+
+    def _fallback() -> tuple[str, str]:
+        fallback_reads.append(1)
+        return _USERNAME, _PASSWORD
+
+    env2 = controller.login(None, None, credential_fallback=_fallback)
+    assert env2['status'] == 'verification_required'
+    assert env2['data'] == env1['data']            # 同一验证页 URL(新账密即收即弃)
+    assert fallback_reads == []
+
+
+def test_get_controller_per_instance(monkeypatch: pytest.MonkeyPatch) -> None:
+    """逐实例装配:同一实例复用同一控制器,不同实例各一份;取控制器前先对齐。"""
+    monkeypatch.setattr(mys_tools, '_controllers', {})  # 隔离进程级缓存,测试后自动还原
+    backend = MagicMock()
+    backend.ctx.current_instance_idx = 1
+    c1a = mys_tools._get_controller(backend)
+    c1b = mys_tools._get_controller(backend)
+    assert c1a is c1b
+    backend.align_active_instance.assert_called()   # 先对齐再取控制器
+    backend.ctx.current_instance_idx = 2
+    c2 = mys_tools._get_controller(backend)
+    assert c2 is not c1a

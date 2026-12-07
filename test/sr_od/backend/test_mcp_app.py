@@ -112,6 +112,7 @@ def test_player_mode_keeps_player_tools() -> None:
         'set_config', 'add_config_item', 'delete_config_item', 'update_config_item',
         'update_game_config',
         'get_screen_detail', 'list_screen_names',
+        'list_instances', 'switch_instance',
         'mys_get_characters', 'character_lookup',
     } <= names
 
@@ -344,6 +345,8 @@ def test_output_schema_matches_runtime_returns() -> None:
         AreaMutationResult,
         GotoScreenResult,
         InputTextResult,
+        InstanceInfo,
+        InstanceListResult,
         ScreenCreateResult,
         ScreenDeleteResult,
         WindowStatus,
@@ -360,6 +363,8 @@ def test_output_schema_matches_runtime_returns() -> None:
     backend.list_applications.return_value = ApplicationListResult(
         current_instance_idx=1, active_standalone_app_id=None,
         applications=[ApplicationInfo(app_id='x', app_name='X')])
+    backend.list_instances.return_value = InstanceListResult(
+        current_instance_idx=1, instances=[InstanceInfo(idx=1, name='账号01', active=True)])
     backend.list_screen_names.return_value = ['主界面', '邮件']
     backend.close_game.return_value = '已发送关闭游戏信号,可用 check_game_window 验证'
     backend.input_text.return_value = InputTextResult(method='clipboard', masked_text='***')
@@ -380,6 +385,7 @@ def test_output_schema_matches_runtime_returns() -> None:
         'check_game_window': {},
         'get_run_status': {},
         'list_applications': {},
+        'list_instances': {},
         'list_screen_names': {},
         'close_game': {},
         'input_text': {'text': 'abc', 'use_clipboard': True},
@@ -577,7 +583,7 @@ def test_run_operation_block_returns_non_dict_data() -> None:
     fut: Future = Future()
     fut.set_result(OperationResult(success=True, status='ok', data=3.5))
     backend = MagicMock()
-    backend.run_slot._start.return_value = (True, fut)
+    backend.start_run.return_value = (True, fut)
     res = asyncio.run(make_run_operation(backend)(op_id=_OPEN_AND_ENTER, args={}, block=True))
     assert isinstance(res, RunFinishOut)
     assert res.success is True
@@ -622,7 +628,7 @@ def test_config_tools_convert_and_raise() -> None:
     ctx = MagicMock(name='SrContext')
     backend.ctx = ctx
 
-    list_res = asyncio.run(make_list_app_configs(backend)(instance_idx=None))
+    list_res = asyncio.run(make_list_app_configs(backend)())
     assert isinstance(list_res, ConfigListOut)
     assert any(c['app_id'] == 'standalone_app' for c in list_res.configs)
 
@@ -636,17 +642,17 @@ def test_config_tools_convert_and_raise() -> None:
     ctx.power_config.data = {'plan_enable': True}
     ctx.power_config._RO_FIELDS = {'loop'}  # 触发 set_config 只读拒绝路径
     read_res = asyncio.run(make_get_config(backend)(
-        app_id='trailblaze_power', key='plan_enable', instance_idx=None))
+        app_id='trailblaze_power', key='plan_enable'))
     assert isinstance(read_res, ConfigReadOut)
     assert read_res.value is True
 
     from sr_od.backend.mcp.config_app import make_set_config
     with pytest.raises(ConfigError, match='只读字段'):
         asyncio.run(make_set_config(backend)(
-            app_id='trailblaze_power', key='loop', value=True, instance_idx=None))
+            app_id='trailblaze_power', key='loop', value=True))
 
     schema_res = asyncio.run(make_describe_config(backend)(
-        app_id='trailblaze_power', category=None, instance_idx=None))
+        app_id='trailblaze_power', category=None))
     assert isinstance(schema_res, ConfigSchemaOut)
     assert isinstance(schema_res.set_fields, list)
 
@@ -963,51 +969,51 @@ def test_describe_operation_flow_wraps_flow_out(monkeypatch) -> None:
 
 
 def test_run_operation_runs_via_slot() -> None:
-    """合法 op_id + 空 args → run_slot._start 被调(op_factory 路径),RunStartOut 受理。"""
+    """合法 op_id + 空 args → start_run 被调(op_factory 路径),RunStartOut 受理。"""
     from sr_od.backend.mcp.service_app import make_run_operation
 
     backend = MagicMock()
-    backend.run_slot._start.return_value = (True, Future())
+    backend.start_run.return_value = (True, Future())
     backend.query_status.return_value = RunStatusResult(
         state='running', source='mcp', started_at='2026-07-02T00:00:00', duration_seconds=1.0)
     res = asyncio.run(make_run_operation(backend)(op_id=_OPEN_AND_ENTER, args={}, block=False))
     assert isinstance(res, RunStartOut)
-    backend.run_slot._start.assert_called_once()
-    call = backend.run_slot._start.call_args
+    backend.start_run.assert_called_once()
+    call = backend.start_run.call_args
     assert call.args[0] == 'mcp'                                   # source
-    op_factory = call.kwargs.get('op_factory') or call.args[1]
+    op_factory = call.args[1]
     assert callable(op_factory)
     assert call.kwargs.get('display_name') == _OPEN_AND_ENTER      # op_id 作定位标识
 
 
 def test_run_operation_rejects_non_operation() -> None:
-    """op_id 解析出非 Operation(resolve_op_class raise)→ 异常透传,不调 _start。"""
+    """op_id 解析出非 Operation(resolve_op_class raise)→ 异常透传,不调 start_run。"""
     from sr_od.backend.mcp.service_app import make_run_operation
 
     backend = MagicMock()
     with pytest.raises(ValueError):
         asyncio.run(make_run_operation(backend)(op_id=_CHARGE_PLAN_ITEM, block=False))
-    backend.run_slot._start.assert_not_called()
+    backend.start_run.assert_not_called()
 
 
 def test_run_operation_rejects_missing_required() -> None:
-    """缺必填参数(validate_args 返错)→ ValueError 带参数名,不调 _start。"""
+    """缺必填参数(validate_args 返错)→ ValueError 带参数名,不调 start_run。"""
     from sr_od.backend.mcp.service_app import make_run_operation
 
     backend = MagicMock()
     with pytest.raises(ValueError, match='stuck_times'):
         asyncio.run(make_run_operation(backend)(
             op_id=_GET_RID_OF_STUCK, args={}, block=False))
-    backend.run_slot._start.assert_not_called()
+    backend.start_run.assert_not_called()
 
 
 def test_run_operation_concurrent_reject() -> None:
-    """单跑道已有运行 → run_slot._start 返 (False, None) → RunStartRefusedError(异常通道)。"""
+    """单跑道已有运行 → start_run 返 (False, None) → RunStartRefusedError(异常通道)。"""
     from sr_od.backend.backend_context import RunStartRefusedError
     from sr_od.backend.mcp.service_app import make_run_operation
 
     backend = MagicMock()
-    backend.run_slot._start.return_value = (False, None)
+    backend.start_run.return_value = (False, None)
     backend.query_status.return_value = RunStatusResult(state='running', source='http')
     # 拒绝异常由 backend 统一助手产出,绑真实现(依赖均已被 mock)。
     backend.run_refusal_error = lambda hint: SrBackendContext.run_refusal_error(backend, hint)
@@ -1024,7 +1030,7 @@ def test_run_operation_block_success() -> None:
     fut: Future = Future()
     fut.set_result(OperationResult(success=True, status='ok'))
     backend = MagicMock()
-    backend.run_slot._start.return_value = (True, fut)
+    backend.start_run.return_value = (True, fut)
     res = asyncio.run(make_run_operation(backend)(op_id=_OPEN_AND_ENTER, args={}, block=True))
     assert isinstance(res, RunFinishOut)
     assert res.success is True and '成功' in res.status
@@ -1038,7 +1044,7 @@ def test_run_operation_block_returns_data() -> None:
     fut: Future = Future()
     fut.set_result(OperationResult(success=True, status='WARP_STATUS', data=payload))
     backend = MagicMock()
-    backend.run_slot._start.return_value = (True, fut)
+    backend.start_run.return_value = (True, fut)
     res = asyncio.run(make_run_operation(backend)(op_id=_OPEN_AND_ENTER, args={}, block=True))
     assert isinstance(res, RunFinishOut)
     assert res.success is True
@@ -1053,12 +1059,12 @@ def test_run_operation_bakes_args_into_factory() -> None:
     from sr_od.operations.move.get_rid_of_stuck import GetRidOfStuck
 
     backend = MagicMock()
-    backend.run_slot._start.return_value = (True, Future())
+    backend.start_run.return_value = (True, Future())
     backend.query_status.return_value = RunStatusResult(state='running', source='mcp')
     asyncio.run(make_run_operation(backend)(
         op_id=_GET_RID_OF_STUCK, args={'stuck_times': 3}, block=False))
-    call = backend.run_slot._start.call_args
-    op_factory = call.kwargs.get('op_factory') or call.args[1]
+    call = backend.start_run.call_args
+    op_factory = call.args[1]
     op = op_factory(MagicMock(name='SrContext'))
     assert isinstance(op, GetRidOfStuck)
     assert op.stuck_times == 3
@@ -1069,10 +1075,10 @@ def test_run_operation_accepts_short_name() -> None:
     from sr_od.backend.mcp.service_app import make_run_operation
 
     backend = MagicMock()
-    backend.run_slot._start.return_value = (True, Future())
+    backend.start_run.return_value = (True, Future())
     backend.query_status.return_value = RunStatusResult(
         state='running', source='mcp', started_at='2026-07-02T00:00:00', duration_seconds=1.0)
     res = asyncio.run(make_run_operation(backend)(
         op_id='OpenAndEnterGame', args={}, block=False))
     assert isinstance(res, RunStartOut)
-    assert backend.run_slot._start.call_args.kwargs.get('display_name') == _OPEN_AND_ENTER
+    assert backend.start_run.call_args.kwargs.get('display_name') == _OPEN_AND_ENTER
