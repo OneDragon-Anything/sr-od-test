@@ -106,7 +106,7 @@ def test_missing_areas_writes_nothing(
 
 def test_board_is_empty_without_match_context(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """没有对局上下文:不写状态;阵容羁绊计数给空表(选卡走「现金为王」兜底的语义由调用方携带);
+    """没有对局上下文:不写状态;阵容羁绊计数不返回给 agent(bot 那一份照旧给空表);
     给 agent 的读数照样有,键集和字段说明一致。"""
     monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
     monkeypatch.setattr(omod, 'read_expert_invite_frame', lambda ctx, screen: _reading())
@@ -124,7 +124,7 @@ def test_board_is_empty_without_match_context(
 
 def test_observer_on_historical_image_writes_nothing(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """传图片路径读的历史图:挂着对局上下文也不写,board 也给空表(旧图不属于正在跑的那一局)。"""
+    """传图片路径读的历史图:挂着对局上下文也不写,board 不返回给 agent(bot 那一份照旧,旧图不属于正在跑的那一局)。"""
     match = _match(test_context, monkeypatch,
                    DeployedView(front_slots=[Unit(char_id='云璃', star=1), None, None, None],
                                 back_slots=[]))
@@ -136,5 +136,5 @@ def test_observer_on_historical_image_writes_nothing(
         receipt = ExpertInviteObserver().observe(test_context, object(), None)
 
     assert receipt['written'] is False and receipt['reason'] == OFFLINE_FRAME_REASON
-    assert receipt['extras']['board'] == {}
+    assert 'board' not in receipt['extras']
     assert match.gs.expert_invite.value is None
