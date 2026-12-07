@@ -17,7 +17,7 @@ src cw_identity_obs.resolve_char_name):fixture 在 货币战争-备战-开拓商
 (bench6_momojie_r13 / bench6_empty_r13,入席帧与购买前对照帧),
 bench-6 裁片走生产同款 SIFT+resolve 链。
 
-**星级读数段**(文件镜像 src cw_identity_obs.read_star):槽位裁片 fixture 在 star_slots/,
+**星级读数段**(文件镜像 src cw_identity_obs.read_star_opt):槽位裁片 fixture 在 star_slots/,
 光环持有者卡(白芯蓝边星)1/2/3 星各锁真实颗数(前排、后排 6/7/8 槽档都有),普通卡 1/2/3 星锁金星路径
 与「没有金星才走蓝白星路径」,非卡内容锁「数出 3 颗以上作废」;每张锁的规则见 ``_STAR_CASES`` 行尾。
 缺帧 → skip。
