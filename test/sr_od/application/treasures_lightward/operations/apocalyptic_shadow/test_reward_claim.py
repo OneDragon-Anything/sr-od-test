@@ -2,11 +2,13 @@
 
 锁设计约定(见 src/sr_od/application/treasures_lightward/operations/apocalyptic_shadow/reward_claim.py 模块 docstring 与
 docs/game/screens/末日幻影-祭礼奖励.md 建档):
-- 全链:选关屏点礼物盒入口 → 永劫祭礼点「领取」→ 获得物品覆盖页点空白关闭
+- 末日幻影全链:选关屏点礼物盒入口 → 永劫祭礼点「领取」→ 获得物品覆盖页点空白关闭
   → 永劫无可领 → 切终局祭礼(列表「难度」行锚验证)→ 终局无可领 → 关闭X 回选关;
 - 一键全领语义:每个 tab 全程只点一次「领取」,领取后经覆盖页复查无可领即收口;
 - 已领完态(无可领)直接推进不误点;
-- 不在选关屏/弹窗 → 显式失败,不盲点。
+- 不在选关屏/弹窗 → 显式失败,不盲点;
+- 忘却之庭全链(mode='forgotten_hall'):选关屏点星芒礼包 → 印记馈赠点「领取」→ 获得物品页点空白
+  → 印记馈赠无可领 → 切回忆馈赠(右页签选中态验证)→ 回忆馈赠无可领 → 关闭X 回选关。
 
 终局 tab 可领态未归档(当前账号终局无可领):终局领取与永劫领取共用
 _claim_round 逻辑,由全链用例的永劫可领段覆盖,不重复造帧。
@@ -15,9 +17,6 @@ _claim_round 逻辑,由全链用例的永劫可领段覆盖,不重复造帧。
 from __future__ import annotations
 
 import pytest
-
-from sr_od.operations.sr_operation import SrOperation
-from sr_od.application.treasures_lightward.operations.apocalyptic_shadow.reward_claim import TlRewardClaimOp
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import (
     FixtureController,
@@ -27,6 +26,10 @@ from test.harness.fixture_controller import (
     reset_running_state,
 )
 
+from sr_od.application.treasures_lightward.operations.apocalyptic_shadow.reward_claim import (
+    TlRewardClaimOp,
+)
+
 _SELECT_FRAME = ('末日幻影-选关', '默认')
 _CLAIMABLE_FRAME = ('末日幻影-祭礼奖励', '永劫祭礼-可领')
 _OBTAINED_FRAME = ('获得物品', '祭礼领取后')
@@ -34,17 +37,23 @@ _CLAIMED_FRAME = ('末日幻影-祭礼奖励', '永劫祭礼-已领取')
 _FINAL_FRAME = ('末日幻影-祭礼奖励', '终局祭礼')
 _GIFT_SCREEN = '末日幻影-祭礼奖励'
 
+_FH_SELECT_FRAME = ('逐光捡金', '选关屏-物竞天择-其十3星-30星')
+_FH_CLAIMABLE_FRAME = ('忘却之庭-星芒礼包', '印记馈赠-可领')
+_FH_CLAIMED_FRAME = ('忘却之庭-星芒礼包', '印记馈赠')
+_FH_RECALL_FRAME = ('忘却之庭-星芒礼包', '回忆馈赠')
+_FH_GIFT_SCREEN = '忘却之庭-星芒礼包'
+
 
 class _WatchedClaim(WatchdogOperationMixin, TlRewardClaimOp):
-    """带看门狗 + 跳过游戏窗口前置节点(MockController 无 game_win)。"""
+    """带看门狗 + 跳过游戏窗口前置节点(MockController 无 game_win)。
+
+    走真实构造函数(字段不与它漂移),构造后关掉「检测游戏窗口」前置链。"""
 
     watchdog_max_rounds: int = 80
 
-    def __init__(self, ctx) -> None:
-        # 跳过 TlRewardClaimOp.__init__(其基类默认 need_check_game_win=True),
-        # 手动补齐它初始化的领取预算字段(两处初始化必须同步)。
-        SrOperation.__init__(self, ctx, op_name='测试-领取奖励', need_check_game_win=False)
-        self._claim_clicks: int = 0
+    def __init__(self, ctx, mode: str = 'apocalyptic_shadow') -> None:
+        TlRewardClaimOp.__init__(self, ctx, mode)
+        self.need_check_game_win = False
 
 
 @pytest.fixture()
@@ -173,3 +182,55 @@ def test_wrong_screen_fails(
     assert not result.success, '错屏应显式失败而非假装成功'
     assert not fixture_controller.recorded_clicks, (
         f'错屏不应有任何点击:{fixture_controller.recorded_clicks}')
+
+
+def test_fh_full_claim_chain(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """忘却之庭全链(mode='forgotten_hall'):选关点星芒礼包 → 印记馈赠点领取 → 获得物品点空白
+    → 印记馈赠无可领 → 切回忆馈赠(右页签选中态验证)→ 回忆馈赠无可领 → 关闭X 回选关。
+
+    走和末日幻影同一套节点,画面名和区域名全从 mode 的配置取:右页签的到达证据是
+    页签选中态(只认近白色像素),不依赖列表里有什么字。"""
+    frames = [_FH_SELECT_FRAME, _FH_CLAIMABLE_FRAME, _OBTAINED_FRAME,
+              _FH_CLAIMED_FRAME, _FH_RECALL_FRAME]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        # 选关屏:点星芒礼包 → 弹窗可领帧
+        {'frame': _FH_SELECT_FRAME,
+         'exit': ('on_click_in', '逐光捡金', '按钮-星芒礼包')},
+        # 印记馈赠可领:点「领取」(按钮列 rect 内) → 获得物品页
+        {'frame': _FH_CLAIMABLE_FRAME,
+         'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-领取')},
+        # 获得物品覆盖页:点空白处关闭 → 回弹窗已领取态
+        {'frame': _OBTAINED_FRAME,
+         'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-点击空白处关闭')},
+        # 印记馈赠已领取(无可领):点回忆馈赠页签 → 回忆馈赠帧
+        {'frame': _FH_CLAIMED_FRAME,
+         'exit': ('on_click_in', _FH_GIFT_SCREEN, 'tab-回忆馈赠')},
+        # 回忆馈赠(无可领):点关闭X → 选关屏
+        {'frame': _FH_RECALL_FRAME,
+         'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-关闭X')},
+        {'frame': _FH_SELECT_FRAME},
+    ])
+    op = _WatchedClaim(test_context, mode='forgotten_hall')
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert result.success, (
+        f'忘却之庭全链未成功:status={result.status!r} '
+        f'phase_idx={fixture_controller.phase_idx} '
+        f'clicks={fixture_controller.recorded_clicks}')
+    assert fixture_controller.phase_idx == 5, (
+        f'应推进到选关帧:phase_idx={fixture_controller.phase_idx}')
+    assert fixture_controller.click_hit_area('逐光捡金', '按钮-星芒礼包'), \
+        f'星芒礼包入口点击缺失:{fixture_controller.recorded_clicks}'
+    assert fixture_controller.click_hit_area(_FH_GIFT_SCREEN, '按钮-领取'), \
+        '印记馈赠「领取」点击缺失'
+    assert fixture_controller.click_hit_area(_FH_GIFT_SCREEN, '按钮-点击空白处关闭'), \
+        '获得物品页空白关闭点击缺失'
+    assert fixture_controller.click_hit_area(_FH_GIFT_SCREEN, 'tab-回忆馈赠'), \
+        '回忆馈赠页签切换点击缺失'
+    assert fixture_controller.click_hit_area(_FH_GIFT_SCREEN, '按钮-关闭X'), \
+        '关闭X 点击缺失'
