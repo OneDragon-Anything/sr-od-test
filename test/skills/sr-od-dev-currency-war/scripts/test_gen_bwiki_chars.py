@@ -21,7 +21,9 @@ import importlib.util
 import json
 from pathlib import Path
 
-from sr_od.application.currency_war.data.cw_chars import CHARACTERS
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
+_CW = CurrencyWarService()
 
 
 def _load_gen_module():
@@ -42,7 +44,7 @@ _g = _load_gen_module()
 def _official_anchor(name: str) -> dict[str, str]:
     """注册表官方角色赋能锚(front_back → desc;与生成器 run() 同构)。"""
     anchor: dict[str, str] = {}
-    for char in CHARACTERS:
+    for char in _CW.characters:
         if char.name == name:
             for sk in char.skills:
                 anchor.setdefault(sk.front_back, sk.desc)
@@ -50,14 +52,14 @@ def _official_anchor(name: str) -> dict[str, str]:
 
 
 def _position_of(name: str) -> str:
-    for char in CHARACTERS:
+    for char in _CW.characters:
         if char.name == name:
             return char.position
     return ''
 
 
 def _costs_of(name: str) -> set[int]:
-    return {c.cost for c in CHARACTERS if c.name == name}
+    return {c.cost for c in _CW.characters if c.name == name}
 
 
 def _parse(name: str, wikitext: str, position: str | None = None):
@@ -446,14 +448,19 @@ class TestExtractWikitext:
 class TestCheckOnlyLoop:
     def test_generate_then_check_roundtrip(self, tmp_path, monkeypatch) -> None:
         snap = _build_snapshot(tmp_path)
-        out_file = tmp_path / 'cw_chars_bwiki_data.py'
-        monkeypatch.setattr(_g, 'OUT_DATA', out_file)
+        out_file = tmp_path / 'bwiki_chars.json'
+        monkeypatch.setattr(_g, 'OUT_JSON', out_file)
         monkeypatch.setattr(_g, 'SNAP_BASE', tmp_path)
         monkeypatch.setattr(_g, 'PAGE_ALIASES', {})  # 别名页不在本快照内;别名解析归 resolve 单测管
         assert _g.run(snap, check_only=False) == 0
         assert out_file.exists()
-        assert "'瓦尔特'" in out_file.read_text(encoding='utf-8')
-        assert 'GAPS' in out_file.read_text(encoding='utf-8')
+        data = json.loads(out_file.read_text(encoding='utf-8'))
+        assert [c['name'] for c in data['chars']] == ['瓦尔特']
+        assert data['chars'][0]['cost'] == 1
+        assert data['fetched_at'] == '20261201'  # 快照 manifest 的抓取日期
+        # 快照只有瓦尔特一页:其余名册全进缺口承接;gaps = [名, 费] 数组且不含已解析的瓦尔特
+        assert data['gaps'] and all(len(g) == 2 for g in data['gaps'])
+        assert ('瓦尔特', 1) not in {tuple(g) for g in data['gaps']}
         # 归零
         assert _g.run(snap, check_only=True) == 0
         # 篡改 → 非零
@@ -468,8 +475,8 @@ class TestCheckOnlyLoop:
         assert '|技能组标题1=前台' in bad['wikitext']
         bad['wikitext'] = bad['wikitext'].replace('|技能组标题1=前台', '|技能组标题1=前排', 1)
         (snap / '瓦尔特.json').write_text(json.dumps(bad, ensure_ascii=False), encoding='utf-8')
-        out_file = tmp_path / 'out.py'
-        monkeypatch.setattr(_g, 'OUT_DATA', out_file)
+        out_file = tmp_path / 'out.json'
+        monkeypatch.setattr(_g, 'OUT_JSON', out_file)
         monkeypatch.setattr(_g, 'SNAP_BASE', tmp_path)
         monkeypatch.setattr(_g, 'PAGE_ALIASES', {})
         assert _g.run(snap, check_only=False) == 1
@@ -477,7 +484,7 @@ class TestCheckOnlyLoop:
         assert _g.run(snap, check_only=True) == 1  # 对拍前提被破坏,同样非零
 
     def test_check_only_requires_snapshot(self, tmp_path, monkeypatch) -> None:
-        monkeypatch.setattr(_g, 'OUT_DATA', tmp_path / 'out.py')
+        monkeypatch.setattr(_g, 'OUT_JSON', tmp_path / 'out.json')
         missing = tmp_path / 'not_a_snapshot'
         assert _g.run(missing, check_only=True) != 0  # 缺 manifest → 报错路径(异常被 main 外承接,run 内抛 FileNotFoundError)
 

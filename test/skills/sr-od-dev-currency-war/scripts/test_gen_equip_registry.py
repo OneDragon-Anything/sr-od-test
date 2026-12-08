@@ -144,20 +144,20 @@ def test_registry_templates_follow_rules_and_match_icon_library() -> None:
     """真实注册表对真实图标库:自己一张图的条目模板 = 第一个别名或装备名;共用一张图的几条里恰好一条类别不带角标、
     其余各带不同的角标,每一条的模板都写那一条的;图标库里的图和注册表的模板一一对应。版本更新重跑生成器以后
     图标地址变了、或图标库缺了图,这条会红。"""
+    from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
     gen = _load_gen_module()
-    from sr_od.application.currency_war.data.cw_equipment_basic_names_data import (
-        EQUIP_BASIC_NAMES,
-    )
-    from sr_od.application.currency_war.data.cw_equipment_data import EQUIPMENTS
+    cw = CurrencyWarService()
 
     def own(name: str, aliases: tuple[str, ...]) -> str:
         return aliases[0] if aliases else name
 
     def badge(category: str) -> str:
-        return EQUIP_BASIC_NAMES[category].badge if category in EQUIP_BASIC_NAMES else ''
+        basic = cw.equip_basic_names.get(category)
+        return basic.badge if basic is not None else ''
 
     groups: dict[str, list] = {}
-    for e in EQUIPMENTS.values():
+    for e in cw.equipments.values():
         assert e.template, f'{e.name} 没有模板'
         groups.setdefault(e.template, []).append(e)
     for members in groups.values():
@@ -170,4 +170,4 @@ def test_registry_templates_follow_rules_and_match_icon_library() -> None:
         assert all(badges) and len(set(badges)) == len(badges), [e.name for e in members]
         assert all(e.template == own(base[0].name, base[0].aliases) for e in members)
     # 两栏都空:图标库没有注册表不认的图,注册表的模板也都指得到图
-    assert gen.icon_report([{'name': e.name, 'template': e.template} for e in EQUIPMENTS.values()]) == ([], [])
+    assert gen.icon_report([{'name': e.name, 'template': e.template} for e in cw.equipments.values()]) == ([], [])

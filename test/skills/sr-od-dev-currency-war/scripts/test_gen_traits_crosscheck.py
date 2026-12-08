@@ -242,7 +242,7 @@ class TestMainFailClosedExit:
         """帖 role_ids 含注册表翻不出 id → main 以 SystemExit code=1 退出,
         stdout 报告披露 FAIL-CLOSED 与该 id(禁静默丢弃);落盘常量已重定向
         tmp_path,真实目录零写入。"""
-        first_source = sorted(_gt.CHARACTERS, key=lambda c: c.source)[0].source
+        first_source = sorted(_gt._CW.characters, key=lambda c: c.source)[0].source
         # 计数方式覆盖表里的羁绊(千星商会、少女乐队)都要在骨架里、说明里带各自的句式锚,
         # 否则那道守卫先于本测试要看的失败退出
         cfg = {

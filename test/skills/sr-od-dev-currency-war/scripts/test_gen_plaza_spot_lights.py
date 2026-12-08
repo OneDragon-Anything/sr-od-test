@@ -14,7 +14,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-from sr_od.application.currency_war.data.cw_spot_lights import SPOT_LIGHTS
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
 
 
 def _load_gen_module():
@@ -33,7 +33,7 @@ def test_supplements_join_registry_and_only_while_needed() -> None:
     """补全表逐条接在注册表效果的冒号后;id 从 config 消失报错;官方写全的不重复接。"""
     gen = _load_gen_module()
     assert gen.DESC_SUPPLEMENTS, '补全表为空,这条测试和 DESC_SUPPLEMENTS 一起删'
-    by_id = {x.id: x for x in SPOT_LIGHTS}
+    by_id = {x.id: x for x in CurrencyWarService().spot_lights}
     for sid, text in gen.DESC_SUPPLEMENTS.items():
         assert by_id[sid].desc.endswith('：' + text), sid
 

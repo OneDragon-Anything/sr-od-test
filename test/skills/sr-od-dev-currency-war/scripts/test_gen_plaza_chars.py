@@ -1,7 +1,7 @@
-"""gen_plaza_chars 生成器·技能块派生 / 片段往返 / 对拍闭环锁面。
+"""gen_plaza_chars 生成器·技能块派生 / JSON 产端往返 / 对拍闭环锁面。
 
-出处 = skills/sr-od-dev-currency-war/scripts/gen_plaza_chars.py 模块头「产出 3」
-与 derive_skills / _ch_line / check_fragment_vs_config docstring
+出处 = skills/sr-od-dev-currency-war/scripts/gen_plaza_chars.py 模块头「产出 2」
+与 derive_skills / to_json_entry / check_json_vs_config docstring
 (口径单一源)。合成 role/config 直调生成器函数——.debug 面数据零依赖,落盘常量
 重定向 tmp_path,零网络零真实落盘。
 
@@ -9,9 +9,10 @@
 1. derive_skills:双技能(Back/Front,3 段与 4 段)产出 CharacterSkill 元组(官方顺序);
    守卫矩阵——段间原文不一致 / 未知 front_back_type / 无星级段 / 原文空 各报错;
    derive_all 同名多档 skills 不一致报错(合并取首档的前提);
-2. 片段生成端真实路径:_ch_line 文本 exec 往返(桩 _ch/_sk 构造 CharacterSkill)与
-   派生字段全等,含 is_hide 行内注条目——生成器写坏片段格式即红;
-3. 对拍闭环:gen_registry_fragment → check_fragment_vs_config 归零;篡改片段技能原文
+2. JSON 产端真实路径:gen_characters_json 落盘的 characters.json 往返解析与派生
+   字段全等(含 is_hide 条目),字段序 = Character 条目契约序、技能项序 =
+   name/front_back/category_tags/desc,末尾一个换行——生成器写坏 JSON 契约即红;
+3. 对拍闭环:gen_characters_json → check_json_vs_config 归零;篡改 JSON 技能原文
    → SystemExit(1)。
 """
 
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from sr_od.application.currency_war.data.cw_chars import CharacterSkill
+from sr_od.services.currency_war.currency_war_def import CharacterSkill
 
 
 def _load_gen_module():
@@ -84,54 +85,44 @@ class TestDeriveSkills:
         assert len(_g.derive_all([a, {**b, 'skills': a['skills']}], {})) == 2
 
 
-def _exec_fragment(text: str, path: Path) -> list[dict]:
-    """片段往返解析:桩 _ch/_sk 构造与 check_fragment_vs_config 同形记录。"""
-    records: list[dict] = []
-
-    def _ch(name, cost, position, category_tags, factions=(), schools=(),
-            independent='', source='', is_expert=False, is_hide=False, skills=()):
-        records.append({'name': name, 'cost': cost, 'position': position,
-                        'category_tags': category_tags, 'factions': factions, 'schools': schools,
-                        'independent': independent, 'source': source, 'is_expert': is_expert,
-                        'is_hide': is_hide, 'skills': tuple(skills)})
-
-    def _sk(name, front_back, category_tags, desc):
-        return CharacterSkill(name=name, front_back=front_back,
-                              category_tags=tuple(category_tags), desc=desc)
-
-    exec(compile(text, str(path), 'exec'), {'_ch': _ch, '_sk': _sk})
-    return records
-
-
-def test_fragment_roundtrip(tmp_path, monkeypatch):
-    """片段生成端真实路径:_ch_line 文本 exec 往返与派生字段全等(含 is_hide 行内注条目)。"""
-    monkeypatch.setattr(_g, 'PLAZA_DIR', tmp_path)
+def test_characters_json_roundtrip(tmp_path, monkeypatch):
+    """JSON 产端真实路径:gen_characters_json 落盘往返解析与派生字段全等(含 is_hide 条目);
+    字段序与技能项序 = 契约序,末尾一个换行。"""
+    monkeypatch.setattr(_g, 'REPO', tmp_path)
     roles = [_role('100402', '测试员'), _role('141402', '随从', is_hide=True)]
     fields = _g.derive_all(roles, {})
-    path = _g.gen_registry_fragment(fields, '9.9', 0)
+    assert all(isinstance(s, CharacterSkill) for f in fields for s in f['skills'])
+    path = _g.gen_characters_json(fields, 0)
+    assert path == tmp_path / 'assets' / 'game_data' / 'cw_character' / 'characters.json'
     text = path.read_text(encoding='utf-8')
-    assert text.count('\n    _sk(') == 4 and '各星级段原文相同只存一份' in text
-    records = _exec_fragment(text, path)
+    assert text.endswith('\n') and not text.endswith('\n\n')
+    records = json.loads(text)
     assert [r['name'] for r in records] == ['测试员', '随从']
     assert records[1]['is_hide'] is True
+    assert [r['source'] for r in records] == ['100402', '141402']  # derive_all 按官方 id 排序
+    assert list(records[0]) == ['name', 'cost', 'position', 'category_tags', 'factions',
+                                'schools', 'independent', 'source', 'is_expert', 'is_hide', 'skills']
+    assert list(records[0]['skills'][0]) == ['name', 'front_back', 'category_tags', 'desc']
     for rec, f in zip(records, fields, strict=True):
-        assert rec['skills'] == f['skills']
+        assert rec['skills'] == [{'name': s.name, 'front_back': s.front_back,
+                                  'category_tags': list(s.category_tags), 'desc': s.desc}
+                                 for s in f['skills']]
         assert (rec['name'], rec['cost'], rec['position'], rec['category_tags'], rec['source']) == (
-            f['name'], f['cost'], f['position'], f['category_tags'], f['source'])
+            f['name'], f['cost'], f['position'], list(f['category_tags']), f['source'])
 
 
-def test_check_fragment_vs_config_closed_loop(tmp_path, monkeypatch):
-    """对拍闭环:片段 vs 合成 config 归零;篡改片段技能原文 → SystemExit(1)。"""
-    monkeypatch.setattr(_g, 'PLAZA_DIR', tmp_path)
+def test_check_json_vs_config_closed_loop(tmp_path, monkeypatch):
+    """对拍闭环:characters.json vs 合成 config 逐字段归零;篡改 JSON 技能原文 → SystemExit(1)。"""
+    monkeypatch.setattr(_g, 'REPO', tmp_path)
     cfg = {'rpg_game_big_version': '4.7', 'trait_info_list': [], 'role_property_list': [],
            'role_list': [_role()]}
     cfg_path = tmp_path / 'config_v4.7.json'
     cfg_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding='utf-8')
     fields = _g.derive_all(cfg['role_list'], _g.trait_map(cfg))
-    frag = _g.gen_registry_fragment(fields, '4.7', 0)
-    _g.check_fragment_vs_config(cfg_path)  # 一致不抛
+    path = _g.gen_characters_json(fields, 0)
+    _g.check_json_vs_config(cfg_path)  # 一致不抛
 
-    frag.write_text(frag.read_text(encoding='utf-8').replace('后台文', '被改'), encoding='utf-8')
+    path.write_text(path.read_text(encoding='utf-8').replace('后台文', '被改'), encoding='utf-8')
     with pytest.raises(SystemExit) as excinfo:
-        _g.check_fragment_vs_config(cfg_path)
+        _g.check_json_vs_config(cfg_path)
     assert excinfo.value.code == 1
