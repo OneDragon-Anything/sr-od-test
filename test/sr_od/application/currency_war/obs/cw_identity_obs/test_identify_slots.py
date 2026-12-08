@@ -24,8 +24,9 @@ def _screen() -> np.ndarray:
 
 
 def _stub_identify(monkeypatch: pytest.MonkeyPatch, stars: list[int | None],
-                   inliers: list[int] | None = None) -> None:
-    """识别三件全桩:第 n 格认出「角色n」;``stars`` 第 n 项 = 那一格 ``read_star_opt`` 的返回值。"""
+                   inliers: list[int] | None = None) -> list[str]:
+    """识别三件全桩:第 n 格认出「角色n」;``stars`` 第 n 项 = 那一格 ``read_star_opt`` 的返回值。
+    返回 ``read_star_opt`` 收到的排标识列表(供透传断言)。"""
     seen: list[int] = []
 
     def fake_identify_character(_crop, _templates, **_k) -> tuple[str, int]:
@@ -33,15 +34,18 @@ def _stub_identify(monkeypatch: pytest.MonkeyPatch, stars: list[int | None],
         return f'角色{len(seen)}', (inliers or [30, 30])[len(seen) - 1]
 
     star_seq: list[int] = []
+    rows: list[str] = []
 
-    def fake_read_star_opt(_crop) -> int | None:
+    def fake_read_star_opt(_crop, _row: str = '') -> int | None:
         got = stars[len(star_seq)]
         star_seq.append(1)
+        rows.append(_row)
         return got
 
     monkeypatch.setattr(identity_mod, 'identify_character', fake_identify_character)
     monkeypatch.setattr(identity_mod, 'resolve_char_name', lambda aid: aid)
     monkeypatch.setattr(identity_mod, 'read_star_opt', fake_read_star_opt)
+    return rows
 
 
 def test_star_unread_not_given_behaves_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -68,3 +72,11 @@ def test_star_unread_drops_ghost_slot(monkeypatch: pytest.MonkeyPatch) -> None:
     hits = identity_mod.identify_slots(_screen(), {'t': object()}, _SLOTS, '', star_unread=given)
     assert [s for s, _u in hits] == [2], '低分命中被剔成残影'
     assert given == {2}, '被剔掉的那一格不算'
+
+
+def test_row_passed_through_to_read_star_opt(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``identify_slots`` 把排标识原样透传给 ``read_star_opt``('front' / 'back' / '' 各透传一次)。"""
+    for row in ('front', 'back', ''):
+        rows = _stub_identify(monkeypatch, [2])
+        identity_mod.identify_slots(_screen(), {'t': object()}, _SLOTS[:1], row)
+        assert rows == [row]

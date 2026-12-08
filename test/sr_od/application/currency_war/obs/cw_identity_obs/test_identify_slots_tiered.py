@@ -33,6 +33,7 @@ def test_star_unread_forwarded_to_every_funnel_call(monkeypatch: pytest.MonkeyPa
     unit = Unit('角色甲', star=2)
 
     def fake_identify_slots(_screen, _templates, slots, row, **kwargs) -> list:
+        assert row == 'front'
         received.append(kwargs.get('star_unread'))
         return [(slots[0][0], unit)] if len(received) == 3 else []
 
@@ -56,7 +57,8 @@ def test_star_unread_none_keeps_funnel_calls_without_kwarg_value(monkeypatch: py
     """None = 不记:四处调用照常发生,拿到的 star_unread 都是 None(行为和以前等价)。"""
     received: list[object] = []
 
-    def fake_identify_slots(_screen, _templates, _slots, _row, **kwargs) -> list:
+    def fake_identify_slots(_screen, _templates, _slots, row, **kwargs) -> list:
+        assert row == 'front'
         received.append(kwargs.get('star_unread'))
         return []
 

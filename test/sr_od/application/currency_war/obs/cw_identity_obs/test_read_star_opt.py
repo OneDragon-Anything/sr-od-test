@@ -1,15 +1,20 @@
-"""数星(``read_star_opt``)瘦星判据的 fixture 回归(文件镜像 src cw_identity_obs.read_star_opt)。
+"""数星(``read_star_opt``)按排布验证的 fixture 回归(文件镜像 src cw_identity_obs.read_star_opt)。
 
-锁的设计约定(标定依据见 src cw_identity_obs.py 数星常量块注释):
-- 瘦星:游戏把星画成两种样子,细十字的「瘦星」轮廓面积整段落在旧面积下限之下,
-  改靠「外接框短边 ≥ 12 且外观分 ≥ 0.60」收进来(旧门槛把这类格读成空 / 少读一颗);
-- 金色饰物与小块不收:搜索带只有物品图标金饰时不读出星;真星和立绘金剑柄同时在
-  一张卡上时外观分不串位,剑柄不计成第二颗;
-- 星外观模板(``cw_others/star_look``)读不到时退回旧门槛:瘦星照旧读空、胖星照读,
-  全程不抛异常(模板读不到连累整个函数 = 所有卡变「没数到星」且不报错,后果最重)。
+锁的设计约定(算法语义见 src cw_identity_obs.py ``read_star_opt`` / ``_score_star_layout``
+docstring,门槛与星行比例的标定依据见该模块数星常量区注释):
+- 按排布验证:按排星行窄带内做无掩码灰度模板匹配,对 1..3 颗星的居中对称排布打分,
+  过线(``_STAR_SCORE_MIN``)的最大颗数即读数,无一过线返 None;
+- 金色星与冰蓝色星同一张灰度模板全覆盖(灰度上同为暗底白色四角星);
+- 排标识 ``row`` 选按排星行比例:误用别的排的比例会读错(后排卡按备战席比例,
+  ``2星冰蓝-后排-海瑟音星行偏高`` 读空、``2星金-后排-三月七锁后排下界`` 多读成 3),
+  未登记取值抛 ``ValueError``;
+- 缺模板:告警一次、不把 None 缓存死、返回 None 不抛异常(模板读不到连累整个函数 =
+  所有卡变「没数到星」且不报错,后果最重);
+- 退化输入(空图 / 非三通道 / 小于模板尺寸)返回 None 不抛异常。
 
-fixture(同目录 fixtures/):5 张槽位裁片,按画面档槽位矩形从整帧上裁,每张锁的规则见
-``_LOOK_CASES`` 行尾。缺裁片 → skip。
+fixture(同目录 fixtures/):14 张目标场景槽位裁片,按画面档槽位矩形从整帧上裁,
+真值按放大裁片人工确认;历史独特裁片在 screens/star_slots/(去重留下的 5 张,
+图片文件保持原位不动、测试直读)。缺裁片 → skip。
 """
 from __future__ import annotations
 
@@ -19,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from one_dragon.base.screen.template_loader import TemplateLoader
 from one_dragon.utils import cv2_utils
 from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
 
@@ -26,7 +32,7 @@ _FIXTURES_DIR = Path(__file__).parent / 'fixtures'
 
 
 def _screens_star_slots_dir() -> Path:
-    """向上定位中央归档库 ``screens/``(同 test_identity_obs 手法)。"""
+    """向上定位中央归档库 ``screens/star_slots/``。"""
     p = Path(__file__)
     while p != p.parent:
         cand = p / 'screens' / 'star_slots'
@@ -37,40 +43,110 @@ def _screens_star_slots_dir() -> Path:
 
 
 @cache
-def _load_crop(name: str) -> np.ndarray | None:
+def _load_crop(path: Path) -> np.ndarray | None:
     """读裁片 fixture(RGB 口径);缺失 → None。"""
-    f = _FIXTURES_DIR / f'{name}.webp'
-    return None if not f.is_file() else cv2_utils.read_image(str(f))
+    return None if not path.is_file() else cv2_utils.read_image(str(path))
 
 
-#: (裁片名, 期望读数)。期望严格相等:「期望 1」必须读出 1,「期望 None」必须没数到星。
-#: 各张锁的规则写在行尾。
-_LOOK_CASES: list[tuple[str, int | None]] = [
-    ('瘦星-最瘦-备战', 1),         # 面积 61.5 的瘦星读 1(旧门槛读空;面积也低于诊断方案 A 的下限 70)
-    ('瘦星2星第二颗-备战', 2),     # 一胖一瘦的两星卡读 2(旧门槛第二颗被面积门吃掉,读 1)
-    ('瘦星-外观分最低-后排', 1),   # 外观分最低(0.780)、短边最小(13)的真瘦星读 1(两个新下线再往下调它就变红)
-    ('物品图标金饰-后排', None),   # 搜索带只有物品图标的金饰(二值模板分 0.699,全部饰物里最高)时不读出星
-    ('金剑柄饰物加真星-备战', 1),  # 真星 + 立绘左侧金剑柄(二值模板分 0.572)读 1,剑柄不计成第二颗
+#: (文件名, 排标识, 期望读数)。期望严格相等:「无星」必须读 None,其余按真值颗数。
+#: 各张锁的性质写在行尾。
+_NEW_CASES: list[tuple[str, str, int | None]] = [
+    ('1星金-备战-卡芙卡旧多读', '', 1),           # 底边金条不误数成 2 星
+    ('1星金-前排-阿格莱雅金黄卡面', 'front', 1),  # 金黄卡面淹没星仍读出
+    ('1星金-前排-星行偏高', 'front', 1),          # 星行偏高(靠搜索带上扩 18 像素读到)
+    ('1星金-后排-黄泉星行偏高', 'back', 1),       # 星行偏高 + 后排 0.76 比例
+    ('2星金-备战-藿藿旧漏读', '', 2),             # 备战席 2 星金
+    ('2星金-后排-真珠两星挨近', 'back', 2),       # 相邻亮星光晕粘连仍分出两颗
+    ('2星金-后排-三月七锁后排下界', 'back', 2),   # 锁后排比例下界(误用备战席 0.80 多读成 3)
+    ('2星冰蓝-前排-绯英旧漏读', 'front', 2),      # 冰蓝星;门槛上沿紧边界(过线分 0.740)
+    ('2星冰蓝-后排-海瑟音星行偏高', 'back', 2),   # 冰蓝星行偏高;锁后排比例上界(误用 0.80 读空)
+    ('3星金-备战-忘归人', '', 3),                 # 备战席 3 星金
+    ('3星冰蓝-后排-开拓者', 'back', 3),           # 后排 3 星冰蓝,锁不过读
+    ('无星-前排-星神阿哈', 'front', None),        # 无星卡不误捡
+    ('无星-后排-杨叔', 'back', None),             # 无星卡门槛下沿紧边界(最高分 0.518)
+    ('无星-备战-星神阿哈', '', None),             # 备战席无星卡不误捡
 ]
 
 
-@pytest.mark.parametrize('name, expected', _LOOK_CASES, ids=[c[0] for c in _LOOK_CASES])
-def test_read_star_thin_star_cases(name: str, expected: int | None) -> None:
-    """5 张裁片读数严格等于期望:瘦星读得出、饰物读不出。"""
-    crop = _load_crop(name)
+@pytest.mark.parametrize('name, row, expected', _NEW_CASES, ids=[c[0] for c in _NEW_CASES])
+def test_read_star_fixture_crops(name: str, row: str, expected: int | None) -> None:
+    """14 张目标场景裁片读数严格等于人工确认的真值(各张锁的性质见 ``_NEW_CASES`` 行尾)。"""
+    crop = _load_crop(_FIXTURES_DIR / f'{name}.webp')
     if crop is None:
         pytest.skip(f'裁片缺失:fixtures/{name}.webp')
-    assert identity_mod.read_star_opt(crop) == expected
+    assert identity_mod.read_star_opt(crop, row) == expected
 
 
-def test_read_star_falls_back_when_look_tmpl_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """星外观模板读不到:退回旧门槛——瘦星照旧读空、胖星照读,全程不抛异常。"""
-    monkeypatch.setattr(identity_mod, '_load_star_look_tmpl', lambda: None)
-    thin = _load_crop('瘦星-最瘦-备战')
-    fat = cv2_utils.read_image(str(_screens_star_slots_dir() / '普通卡1星-备战.webp'))
-    if thin is None:
-        pytest.skip('裁片缺失:fixtures/瘦星-最瘦-备战.webp')
-    assert identity_mod.read_star_opt(thin) is None
-    if fat is None:
-        pytest.skip('裁片缺失:screens/star_slots/普通卡1星-备战.webp')
-    assert identity_mod.read_star_opt(fat) == 1
+#: screens/star_slots/ 去重留下的 5 张独特历史裁片:(文件名, 排标识, 期望读数)。
+_HISTORY_CASES: list[tuple[str, str, int | None]] = [
+    ('光环持有者1星-前排', 'front', 1),          # 唯一 1 星冰蓝(光环持有者)样本
+    ('光环持有者3星-前排', 'front', 3),          # 唯一前排 3 星冰蓝样本
+    ('普通卡2星-前排', 'front', 2),              # 唯一前排 2 星金样本
+    ('普通卡3星-前排', 'front', 3),              # 唯一前排 3 星金样本
+    ('非卡内容四峰居中行-后排', 'back', None),   # 非角色卡(结算大字)居中四亮块干扰,严格读 None
+]
+
+
+@pytest.mark.parametrize('name, row, expected', _HISTORY_CASES, ids=[c[0] for c in _HISTORY_CASES])
+def test_read_star_history_star_slots_crops(name: str, row: str, expected: int | None) -> None:
+    """历史独特裁片读数严格等于真值;另锁两处不传 ``row`` 的单参调用向后兼容。"""
+    crop = _load_crop(_screens_star_slots_dir() / f'{name}.webp')
+    if crop is None:
+        pytest.skip(f'裁片缺失:screens/star_slots/{name}.webp')
+    assert identity_mod.read_star_opt(crop, row) == expected
+    if name == '光环持有者1星-前排':
+        assert identity_mod.read_star_opt(crop) == 1
+    elif name == '普通卡3星-前排':
+        assert identity_mod.read_star_opt(crop) == 3
+
+
+def test_read_star_row_ratio_and_invalid_row_rejected() -> None:
+    """按排星行比例生效与非法 ``row`` 拒绝:两张后排卡误用备战席比例分别读空 / 多读成 3,
+    未登记取值(含空裁片)一律抛 ``ValueError``。"""
+    hai = _load_crop(_FIXTURES_DIR / '2星冰蓝-后排-海瑟音星行偏高.webp')
+    mar = _load_crop(_FIXTURES_DIR / '2星金-后排-三月七锁后排下界.webp')
+    if hai is None or mar is None:
+        pytest.skip('裁片缺失:fixtures(按排比例用例)')
+    assert identity_mod.read_star_opt(hai, 'back') == 2
+    assert identity_mod.read_star_opt(hai, '') is None
+    assert identity_mod.read_star_opt(mar, 'back') == 2
+    assert identity_mod.read_star_opt(mar, '') == 3
+    with pytest.raises(ValueError):
+        identity_mod.read_star_opt(hai, 'invalid')
+    with pytest.raises(ValueError):
+        identity_mod.read_star_opt(hai, '后排')
+    with pytest.raises(ValueError):
+        identity_mod.read_star_opt(np.zeros((0, 0, 3), dtype=np.uint8), 'invalid')
+
+
+def test_read_star_missing_tmpl_warns_once_and_never_caches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """模板真读不到(替换 ``TemplateLoader.get_template``,不桩 ``_load_star_tmpl`` 本身):
+    两次调用都返 None 不抛异常,不把 None 缓存死,告警恰好一次。"""
+    warns: list[str] = []
+
+    class _WarnStub:
+        def warning(self, msg: str) -> None:
+            warns.append(msg)
+
+    monkeypatch.setattr(identity_mod, '_STAR_TMPL_CACHE', None)
+    monkeypatch.setattr(identity_mod, '_star_tmpl_warned', False)
+    monkeypatch.setattr(identity_mod, 'log', _WarnStub())
+    monkeypatch.setattr(TemplateLoader, 'get_template',
+                        lambda self, sub_dir, template_id: None)
+    crop = _load_crop(_FIXTURES_DIR / '1星金-备战-卡芙卡旧多读.webp')
+    if crop is None:
+        pytest.skip('裁片缺失:fixtures/1星金-备战-卡芙卡旧多读.webp')
+    assert identity_mod.read_star_opt(crop) is None
+    assert identity_mod.read_star_opt(crop) is None
+    assert identity_mod._STAR_TMPL_CACHE is None
+    assert identity_mod._star_tmpl_warned is True
+    assert len(warns) == 1
+
+
+def test_read_star_degenerate_inputs_return_none() -> None:
+    """退化输入(None / 空数组 / 二维灰度 / 四通道 / 小于模板尺寸)一律返回 None 不抛异常。"""
+    assert identity_mod.read_star_opt(None) is None
+    assert identity_mod.read_star_opt(np.zeros((0, 0, 3), dtype=np.uint8)) is None
+    assert identity_mod.read_star_opt(np.zeros((134, 112), dtype=np.uint8)) is None
+    assert identity_mod.read_star_opt(np.zeros((134, 112, 4), dtype=np.uint8)) is None
+    assert identity_mod.read_star_opt(np.zeros((10, 10, 3), dtype=np.uint8)) is None
