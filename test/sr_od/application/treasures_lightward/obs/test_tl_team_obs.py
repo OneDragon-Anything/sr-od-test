@@ -45,11 +45,11 @@ def test_character_list_tab_empty_slots(test_context: SrTestContext) -> None:
     assert view.environment_text is not None and '笑点' in view.environment_text
     joined = ''.join(view.star_targets)
     assert '10' in joined and '20' in joined and '无法战斗' in joined
-    # 该帧关卡 = 物竞天择其十,2 节点(弱点真值 2026-11-04 实机帧,视觉仲裁)
+    # 该帧关卡 = 物竞天择其十,2 节点(弱点名按官方元素图标定:环形的紫色图标是量子,尖形的是雷)
     assert len(view.nodes) == 2
     assert [n.node_idx for n in view.nodes] == [1, 2]
     assert view.nodes[0].weaknesses == ['虚数', '火']
-    assert view.nodes[1].weaknesses == ['量子', '冰']
+    assert view.nodes[1].weaknesses == ['雷', '冰']
     for node in view.nodes:
         for member in node.members:
             assert member.empty, f'空队伍帧不应识别出头像: {member}'
@@ -110,6 +110,6 @@ def test_applied_slots_filled(test_context: SrTestContext) -> None:
     assert [g.char for g in n1.members] == ['大丽花', '飞霄', '加拉赫', None]
     assert n1.members[3].empty
     assert [g.char for g in n2.members] == ['黑塔', '知更鸟', '布洛妮娅', '停云']
-    # 该帧关卡 = 物竞天择其一(弱点真值 2026-11-04 实机帧,视觉仲裁)
-    assert n1.weaknesses == ['雷']
+    # 该帧关卡 = 物竞天择其一(弱点名按官方元素图标定,同上)
+    assert n1.weaknesses == ['量子']
     assert n2.weaknesses == ['虚数', '物理']
