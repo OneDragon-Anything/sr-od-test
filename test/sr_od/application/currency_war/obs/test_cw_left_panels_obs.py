@@ -137,14 +137,14 @@ def _run_find_moon(name: str) -> tuple[float, int, int] | None:
 def _rail_tpl_missing() -> bool:
     from one_dragon.utils.file_utils import get_project_root
     p = (get_project_root() / 'assets' / 'template'
-         / 'cw_rail_shop_train' / 'cw_rail_shop_train' / 'raw.webp')
+         / 'cw_others' / 'rail_shop_train' / 'raw.webp')
     return not p.is_file()
 
 
 def _moon_tpl_missing() -> bool:
     from one_dragon.utils.file_utils import get_project_root
     p = (get_project_root() / 'assets' / 'template'
-         / 'cw_moon_game_panel' / 'cw_moon_game_panel' / 'raw.webp')
+         / 'cw_others' / 'moon_game_panel' / 'raw.webp')
     return not p.is_file()
 
 
@@ -157,7 +157,7 @@ needs_moon_tpl = pytest.mark.skipif(_moon_tpl_missing(), reason='幻月游戏面
 def _elation_tpl_missing() -> bool:
     from one_dragon.utils.file_utils import get_project_root
     p = (get_project_root() / 'assets' / 'template'
-         / 'cw_elation_banner' / 'cw_elation_banner' / 'raw.webp')
+         / 'cw_others' / 'elation_banner' / 'raw.webp')
     return not p.is_file()
 
 

@@ -82,12 +82,12 @@ def _frame(screen_dir: str, name: str) -> object:
 
 @cache
 def _ok_template() -> TemplateInfo:
-    return TemplateInfo(overlay_mod.OK_TEMPLATE_DIR, overlay_mod.OK_TEMPLATE_DIR)
+    return TemplateInfo(overlay_mod.MISC_TMPL_DIR, overlay_mod.OK_TEMPLATE_ID)
 
 
 @cache
 def _cancel_template() -> TemplateInfo:
-    return TemplateInfo(overlay_mod.CANCEL_TEMPLATE_DIR, overlay_mod.CANCEL_TEMPLATE_DIR)
+    return TemplateInfo(overlay_mod.MISC_TMPL_DIR, overlay_mod.CANCEL_TEMPLATE_ID)
 
 
 @cache

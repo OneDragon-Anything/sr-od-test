@@ -320,10 +320,10 @@ def _paste_buttons(frame: MatLike, ok_xy: tuple[int, int],
                    cancel_xy: tuple[int, int] | None = None) -> MatLike:
     """在内存里把按钮模板贴到帧上的指定左上角(只贴掩码内的像素),返回新帧。"""
     out = frame.copy()
-    jobs = [(TemplateInfo(overlay_mod.OK_TEMPLATE_DIR, overlay_mod.OK_TEMPLATE_DIR), ok_xy)]
+    jobs = [(TemplateInfo(overlay_mod.MISC_TMPL_DIR, overlay_mod.OK_TEMPLATE_ID), ok_xy)]
     if cancel_xy is not None:
-        jobs.append((TemplateInfo(overlay_mod.CANCEL_TEMPLATE_DIR,
-                                  overlay_mod.CANCEL_TEMPLATE_DIR), cancel_xy))
+        jobs.append((TemplateInfo(overlay_mod.MISC_TMPL_DIR,
+                                  overlay_mod.CANCEL_TEMPLATE_ID), cancel_xy))
     for template, (x, y) in jobs:
         keep = template.mask > 0
         region = out[y:y + template.raw.shape[0], x:x + template.raw.shape[1]]
