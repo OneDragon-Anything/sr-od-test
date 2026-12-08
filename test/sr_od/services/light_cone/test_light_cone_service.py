@@ -1,6 +1,6 @@
 """光锥数据的单测。
 
-锁的内容（assets/game_data/light_cone 下三份数据文件的契约；基准值与官方 wiki 快照一致，
+锁的内容（assets/game_data/light_cone 下两份数据文件的契约；基准值与官方 wiki 快照一致，
 不读本机易失快照件）：
 
 - 快照完整性：光锥列表恰 171 把、名称唯一、rarity ∈ {3,4,5}、

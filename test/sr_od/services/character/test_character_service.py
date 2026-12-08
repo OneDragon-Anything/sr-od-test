@@ -1,5 +1,5 @@
-"""角色数据的单测。四个旧测试文件并入这里（数据文件 character_details.json、character_ascension.json、
-character_trace_materials.json、character_trace_levelup_costs.json 各锁一块），数据从 CharacterService 取。
+"""角色数据的单测。三个旧测试文件并入这里（数据文件 character_details.json、character_ascension.json、
+character_trace_materials.json 各锁一块），数据从 CharacterService 取。
 
 行迹与星魂（基准值来自 wiki 抓取固化）：
 
@@ -15,9 +15,6 @@ character_trace_materials.json、character_trace_levelup_costs.json 各锁一块
 
 行迹材料归属表：结构锁,BWIKI 重生成后,查询接口的结构与锚点不变即应绿。锚点材料名是跨源实证
 （2026-11-15:官方材料词条「来源」+BWIKI 材料页「相关角色」+项目产出表三源交叉）。
-
-行迹升级数量表：结构锁,不锁具体材料数值,锁「段覆盖 + 合计锚点 + 查询语义」——锚点值来自实机
-晋阶界面交叉验证（固化时凭据,见生成器 generate_trace_cost_const.py 的文件头）。
 
 数据文件缺失或损坏时报错，不给空数据；文件里出现不认识的枚举常量名时报错。
 """
@@ -130,29 +127,6 @@ def test_find_supports_trailblazer_suffix_and_returns_none_for_unknown() -> None
     assert female == male  # 同形态材料与性别无关
     assert _SERVICE.find_trace_materials('不存在角色') is None
     assert _SERVICE.find_trace_materials('开拓者') is None  # 裸名多义,显式 None
-
-
-def test_all_nine_segments_covered() -> None:
-    """等级 1→10 共 9 段全在表内,每段材料非空且含信用点。"""
-    assert len(_SERVICE.trace_levelup_costs) == 9
-    for seg_name, mats in _SERVICE.trace_levelup_costs.items():
-        assert mats, f'{seg_name} 材料为空'
-        assert '信用点' in mats, f'{seg_name} 缺信用点'
-
-
-def test_total_cost_semantics() -> None:
-    """合计为半开区间:1→8 含 7→8 段不含 8→9 段(命运足迹属 8→9 起)。"""
-    total = _SERVICE.total_trace_cost(1, 8)
-    assert '命运的足迹' not in total
-    assert '信用点' in total and '永恒之花' in total
-    # 与 8→9 段的合计不含该段自身材料(结构语义锁,不锁数值)
-    seg89 = _SERVICE.trace_levelup_costs['8→9']
-    for name in seg89:
-        if name == '信用点':
-            continue
-        if name in total:
-            # 若两段有同名材料,合计值必须大于该段单独值(至少含前段)
-            assert total[name] >= seg89[name]
 
 
 def test_data_file_missing_or_broken_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
