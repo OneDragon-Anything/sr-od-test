@@ -331,7 +331,7 @@ def test_wait_click_limit_and_sixth_attempt(
     target_screen: str,
     target_area: str,
 ) -> None:
-    """锁四处带到达验证点击的 6 次连点上限(details/three-modes-blockers.md §1、§2.2、§9 第 1-4 行):
+    """锁 TlRewardClaimOp 四处带到达验证点击的 6 次连点上限(防 round_wait 清零节点重试计数导致死循环):
     1) 到达证据一直不出现时,点满 6 次转失败、不再点第 7 次;
     2) 第 6 次点完到达证据出现时,下一轮先验通过、不再点第 7 次。"""
     needed = {p['frame'] for p in fail_phases} | {p['frame'] for p in sixth_ok_phases}
