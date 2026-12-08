@@ -5,6 +5,8 @@
   战斗推进(TlAsBattleOp)为可独立 run_operation 的子 op,主 op 节点组合它们;
 - 入口多态:进入编队屏的三种返回(成功/BANNER_UP/BATTLE_ONGOING)各有一条
   唯一出边,分别流向 编队选人 / 战斗推进 / 战斗推进;
+- 首领信息页:入口认出它返回 BOSS_INFO 流向「首领信息翻页」,翻页节点到编队屏
+  才成功流向「编队选人」;两个翻页按钮是带到达验证的点击,各设连点上限;
 - 前往挑战的成功出边必须存在(到达简报/节点画面后由战斗推进接手);
 - 同 (from, status) 的重复边会被框架后注册覆盖(实机故障:default 边被
   战斗循环的冗余边覆盖,入口成功直跳战斗循环,跳过清队/填队/装配)。
@@ -17,10 +19,17 @@ from __future__ import annotations
 
 import pytest
 from test.conftest import SrTestContext
-from test.harness.fixture_controller import fast_sleep
+from test.harness.fixture_controller import (
+    FixtureController,
+    WatchdogOperationMixin,
+    enter_running_state,
+    fast_sleep,
+    reset_running_state,
+)
 
 from one_dragon.base.geometry.point import Point
 from one_dragon.base.geometry.rectangle import Rect
+from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.operation.operation_edge import OperationEdge
 from one_dragon.base.operation.operation_round_result import OperationRoundResultEnum
 from sr_od.application.treasures_lightward.obs.tl_team_obs import (
@@ -28,6 +37,7 @@ from sr_od.application.treasures_lightward.obs.tl_team_obs import (
     MemberGuess,
 )
 from sr_od.application.treasures_lightward.operations.apocalyptic_shadow.challenge import (
+    _BOSS_INFO_CLICK_LIMIT,
     TlApocalypticShadowChallengeOp,
     TlAsTeamFillOp,
 )
@@ -252,3 +262,230 @@ def test_arc_return_to_top_fixed_drags(
         f'到循环上限仍未钳住应失败而非静默继续:{res_fail}')
     assert len(drags_fail) == team_list_scroll.TOP_DRAG_COUNT * team_list_scroll.TOP_MAX_ROUNDS
     assert op_fail._need_top is True, '回顶失败不得清除回顶标记'
+
+
+# --------------------------------------------------------------------------
+# 首领信息页翻页(出处 = challenge.py「首领信息翻页」节点,
+# docs/game/screens/末日幻影-首领信息.md):两个翻页按钮是带到达验证的点击,各设连点上限。
+# --------------------------------------------------------------------------
+
+_BOSS_INFO_SCREEN = '末日幻影-首领信息'
+_TEAM_SCREEN = '末日幻影-编队'
+_BOSS_INFO_FRAME_1 = ('末日幻影-首领信息', '节点一')
+_BOSS_INFO_FRAME_2 = ('末日幻影-首领信息', '节点二')
+_AS_TEAM_FRAME = ('末日幻影-编队', '默认')
+_FILL_STUB_STATUS = '桩:编队选人'  #: 填人桩的返回状态:它一出现就说明流程走到了「编队选人」
+
+
+class _WatchedChallenge(WatchdogOperationMixin, TlApocalypticShadowChallengeOp):
+    """带看门狗 + 跳过游戏窗口前置节点(MockController 无 game_win)。
+
+    走真实构造函数,构造后关掉「检测游戏窗口」前置链。"""
+
+    watchdog_max_rounds: int = 40
+
+    def __init__(self, ctx, team_names: list[str]) -> None:
+        TlApocalypticShadowChallengeOp.__init__(self, ctx, team_names)
+        self.need_check_game_win = False
+
+
+@pytest.fixture()
+def fixture_controller(
+    test_context: SrTestContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> FixtureController:
+    ctrl = FixtureController(
+        ctx=test_context,
+        standard_width=test_context.project_config.screen_standard_width,
+        standard_height=test_context.project_config.screen_standard_height,
+    )
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    monkeypatch.setattr(ctrl, 'mouse_move', lambda pos: None, raising=False)
+    return ctrl
+
+
+def _run_execute(test_context: SrTestContext, op: object) -> object:
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            return op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+
+def _require_screens(test_context: SrTestContext, frames: list[tuple[str, str]]) -> None:
+    for frame in frames:
+        if not test_context.has_screen(*frame):
+            pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+
+
+def _clicks_in(
+    test_context: SrTestContext, ctrl: FixtureController,
+    screen_name: str, area_name: str,
+) -> int:
+    """记录过的点击里,落在指定 area 内的次数。"""
+    rect = test_context.screen_loader.get_area(screen_name, area_name).rect
+    return sum(
+        1 for pt in ctrl.recorded_clicks
+        if rect.x1 <= pt.x <= rect.x2 and rect.y1 <= pt.y <= rect.y2
+    )
+
+
+def _stub_fill_op(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """把填人子 op 换成桩:记下它被调用时剧本走到第几帧,并返回失败——「编队选人」
+    没有失败边,整个 op 就在这里停住(到了编队屏以后的填人、装配、战斗不在这些用例的范围)。"""
+    reached: list[int] = []
+
+    def fake_fill(self) -> OperationResult:
+        reached.append(self.ctx.controller.phase_idx)
+        return OperationResult(False, _FILL_STUB_STATUS)
+
+    monkeypatch.setattr(TlAsTeamFillOp, 'execute', fake_fill)
+    return reached
+
+
+def _stub_screen_check(
+    monkeypatch: pytest.MonkeyPatch, ctrl: FixtureController, phases: list[dict],
+) -> None:
+    """认画面打桩(不跑真识别):按剧本当前帧的画面名返回,这个画面名不在传进来的列表里
+    就返回 None(与框架认不出画面时一致)。"""
+
+    def _fake_check_screen(self, screen=None, screen_name_list=None, crop_first=False):
+        current = phases[ctrl.phase_idx]['frame'][0]
+        if screen_name_list is not None and current in screen_name_list:
+            return current
+        return None
+
+    monkeypatch.setattr(TlApocalypticShadowChallengeOp, 'check_and_update_current_screen',
+                        _fake_check_screen)
+
+
+def test_node_graph_boss_info_status_edge(test_context: SrTestContext) -> None:
+    """入口认出首领信息页返回的 BOSS_INFO:状态边唯一,流向「首领信息翻页」。
+    缺边 = 入口以 BOSS_INFO 静默成功结束,翻页节点永远不执行。"""
+    op = TlApocalypticShadowChallengeOp(test_context, _TEAM)
+    _, _, edges = op._analyse_node_annotations()
+    boss_edges = [e for e in edges
+                  if e.node_from.cn == '进入编队屏' and e.success and e.status == 'BOSS_INFO']
+    assert len(boss_edges) == 1, (
+        f'入口的 BOSS_INFO 状态边应唯一:{[e.node_to.cn for e in boss_edges]}')
+    assert boss_edges[0].node_to.cn == '首领信息翻页', (
+        f'BOSS_INFO 应流向首领信息翻页:{boss_edges[0].node_to.cn}')
+
+
+def test_node_graph_boss_info_turn_success_edge(test_context: SrTestContext) -> None:
+    """「首领信息翻页」的成功边唯一,流向「编队选人」。
+    缺边 = 翻到编队屏即 op 成功结束,跳过填人和装配。"""
+    op = TlApocalypticShadowChallengeOp(test_context, _TEAM)
+    _, _, edges = op._analyse_node_annotations()
+    turn_edges = [e for e in edges
+                  if e.node_from.cn == '首领信息翻页' and e.success]
+    assert len(turn_edges) == 1, (
+        f'首领信息翻页的成功边应唯一:{[e.node_to.cn for e in turn_edges]}')
+    assert turn_edges[0].node_to.cn == '编队选人', (
+        f'首领信息翻页应流向编队选人:{turn_edges[0].node_to.cn}')
+
+
+def test_boss_info_pages_turn_to_team_screen(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """首领信息页全链:节点一帧起跑,入口返回 BOSS_INFO → 点「按钮-下一步」 →
+    节点二帧点「按钮-前往编队」 → 编队屏帧,翻页节点才成功流向「编队选人」。
+    点「下一步」只翻页,不能提前算节点成功:填人桩要到编队屏帧(第 3 帧)才被调用。
+    认画面打桩;翻页按钮照存档帧真识别。"""
+    _require_screens(test_context, [_BOSS_INFO_FRAME_1, _BOSS_INFO_FRAME_2, _AS_TEAM_FRAME])
+    phases = [
+        # 节点一页:点「下一步」 → 节点二页
+        {'frame': _BOSS_INFO_FRAME_1,
+         'exit': ('on_click_in', _BOSS_INFO_SCREEN, '按钮-下一步')},
+        # 节点二页:点「前往编队」 → 编队屏
+        {'frame': _BOSS_INFO_FRAME_2,
+         'exit': ('on_click_in', _BOSS_INFO_SCREEN, '按钮-前往编队')},
+        {'frame': _AS_TEAM_FRAME},
+    ]
+    fixture_controller.set_phases(phases)
+    reached = _stub_fill_op(monkeypatch)
+    _stub_screen_check(monkeypatch, fixture_controller, phases)
+    op = _WatchedChallenge(test_context, _TEAM)
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert reached == [2], (
+        f'点「下一步」只翻页,不应提前算节点成功;翻页节点要到编队屏帧才成功流向编队选人:'
+        f'reached={reached} status={result.status!r} '
+        f'phase_idx={fixture_controller.phase_idx} '
+        f'clicks={fixture_controller.recorded_clicks}')
+    # 两个按钮的区域是同一个矩形,click_hit_area 分不出点的是哪一个。剧本前两帧都以
+    # 「点在这个矩形里」为推进条件:恰好两次点击、推得到编队屏帧 = 两次都落在区域里
+    assert len(fixture_controller.recorded_clicks) == 2, (
+        f'应恰好点两次翻页按钮:{fixture_controller.recorded_clicks}')
+    assert fixture_controller.click_hit_area(_BOSS_INFO_SCREEN, '按钮-下一步'), (
+        f'翻页点击缺失:{fixture_controller.recorded_clicks}')
+
+
+@pytest.mark.parametrize(
+    ('frame', 'area_name'),
+    [
+        (_BOSS_INFO_FRAME_1, '按钮-下一步'),
+        (_BOSS_INFO_FRAME_2, '按钮-前往编队'),
+    ],
+    ids=['下一步', '前往编队'],
+)
+def test_boss_info_click_capped_when_page_stays(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    frame: tuple[str, str],
+    area_name: str,
+) -> None:
+    """点了翻页按钮页面不动(「下一步」停在带下一步的页;「前往编队」编队屏没出现):
+    点到上限就失败,不再点第 7 次,也不进「编队选人」;失败消息写明点了什么、等的是什么。
+    本用例的认画面和找按钮都不打桩。首领信息页和编队屏左上都有「末日幻影」标题行,
+    到达证据靠「标题-编队行」区分;首领信息页若被当成编队屏,零点击就算到达,这里会红。"""
+    _require_screens(test_context, [frame])
+    fixture_controller.set_phases([{'frame': frame}])
+    reached = _stub_fill_op(monkeypatch)
+    op = _WatchedChallenge(test_context, _TEAM)
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    limit = _BOSS_INFO_CLICK_LIMIT
+    assert not result.success, (
+        f'{area_name}: 页面不动应转失败,实际 success=True status={result.status!r}')
+    assert f'{limit} 次 {area_name}' in (result.status or ''), (
+        f'{area_name}: 失败消息应写明点了几次哪个按钮:{result.status!r}')
+    assert '标题-编队行' in (result.status or ''), (
+        f'{area_name}: 失败消息应写明等的是哪条到达证据:{result.status!r}')
+    assert _clicks_in(test_context, fixture_controller, _BOSS_INFO_SCREEN, area_name) == limit, (
+        f'{area_name}: 应点满 {limit} 次即停,不再点第 {limit + 1} 次:'
+        f'{fixture_controller.recorded_clicks}')
+    assert len(fixture_controller.recorded_clicks) == limit, (
+        f'{area_name}: 不应点别处:{fixture_controller.recorded_clicks}')
+    assert reached == [], f'{area_name}: 没到编队屏不应进编队选人:reached={reached}'
+
+
+def test_boss_info_sixth_to_team_click_arrives(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """第 6 次点完「按钮-前往编队」编队屏才出现:翻页节点算成功、流向「编队选人」,
+    不再点第 7 次(上限判断若写在到达验证之前,第 6 次的结果就验不到)。"""
+    _require_screens(test_context, [_BOSS_INFO_FRAME_2, _AS_TEAM_FRAME])
+    limit = _BOSS_INFO_CLICK_LIMIT
+    fixture_controller.set_phases(
+        [{'frame': _BOSS_INFO_FRAME_2,
+          'exit': ('on_click_in', _BOSS_INFO_SCREEN, '按钮-前往编队')}] * limit
+        + [{'frame': _AS_TEAM_FRAME}])
+    reached = _stub_fill_op(monkeypatch)
+    op = _WatchedChallenge(test_context, _TEAM)
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert reached == [limit], (
+        f'第 {limit} 次点完到编队屏,翻页节点应算成功并流向编队选人:reached={reached} '
+        f'status={result.status!r} phase_idx={fixture_controller.phase_idx}')
+    assert len(fixture_controller.recorded_clicks) == limit, (
+        f'第 {limit} 次点完后不应再点第 {limit + 1} 次:{fixture_controller.recorded_clicks}')
