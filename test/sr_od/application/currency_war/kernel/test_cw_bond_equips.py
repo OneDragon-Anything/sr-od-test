@@ -22,7 +22,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from sr_od.application.currency_war.data.cw_traits_data import trait_by_name
 from sr_od.application.currency_war.kernel import cw_bond_equips
 from sr_od.application.currency_war.kernel.cw_bond_equips import (
     _recount_board,
@@ -33,7 +32,9 @@ from sr_od.application.currency_war.kernel.cw_bond_equips import (
     unit_bond_tags,
 )
 from sr_od.application.currency_war.kernel.cw_game_state import Unit
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
 
+_CW = CurrencyWarService()
 _GUILD = '千星商会'
 
 
@@ -138,7 +139,7 @@ def test_tagged_entry_matches_units_entry_and_skips_empty_slots() -> None:
 def test_achieved_tiers_against_registry_tiers() -> None:
     """激活到第几档对照注册表档位;不在注册表的羁绊一律 0;只数三星的羁绊到顶封顶。"""
     assert [achieved_tiers('击破', n) for n in (1, 2, 3, 8)] == [0, 1, 1, 4]
-    assert achieved_tiers(_GUILD, 7) == len(trait_by_name[_GUILD].tiers)
+    assert achieved_tiers(_GUILD, 7) == len(_CW.trait_by_name[_GUILD].tiers)
     assert achieved_tiers('注册表外羁绊', 9) == 0
     assert cw_bond_equips.counts_star3_only('注册表外羁绊') is False
 

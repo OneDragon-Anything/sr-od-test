@@ -43,6 +43,9 @@ from sr_od.application.currency_war.operations.cw_op.cw_move_unit_action import 
     CwActionMoveUnitOp,
 )
 from sr_od.application.currency_war.sim import cw_sim_ports
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
+_CW = CurrencyWarService()
 
 _PREP_SCREEN = '货币战争-备战'
 _OBS = ChannelSig(family='obs', actor='test')
@@ -309,9 +312,7 @@ def test_sim_shape_mechanical_silent_report_walks(move_ctx, monkeypatch
 def test_position_mismatch_blocked_unless_force(move_ctx, monkeypatch) -> None:
     """默认 force=False 时，仅前台角色拖到后台：构造 op 时抛 ValueError 且零拖拽；
     force=True 放行。"""
-    from sr_od.application.currency_war.data.cw_chars import CHARACTERS
-
-    front_only = next(c.name for c in CHARACTERS if c.position == 'front')
+    front_only = next(c.name for c in _CW.characters if c.position == 'front')
     gs = _attach_match_gs(
         move_ctx, monkeypatch,
         bench_slots=[BenchSlot(kind='unit', unit=_unit(front_only))]
@@ -347,9 +348,7 @@ def test_position_mismatch_bench_to_front_blocked(
     """只能站后排的角色从备战席拖到前排(不涉及后排格数):照样在构造 op 时被拒,
     文案含「站位不匹配」和角色名;零拖拽,对局状态不变
     (出处:skills/sr-od-dev-currency-war/references/flow/action-op.md §1「校验落点契约」)。"""
-    from sr_od.application.currency_war.data.cw_chars import CHARACTERS
-
-    back_only = next(c.name for c in CHARACTERS if c.position == 'back')
+    back_only = next(c.name for c in _CW.characters if c.position == 'back')
     gs = _attach_match_gs(
         move_ctx, monkeypatch,
         bench_slots=[BenchSlot(kind='unit', unit=_unit(back_only))]
@@ -369,10 +368,8 @@ def test_position_mismatch_bench_to_front_blocked(
 
 def test_position_mismatch_on_swap_blocked(move_ctx, monkeypatch) -> None:
     """互换时同时检查被换到另一排的角色：前排↔后排互换任一方违例即拦截。"""
-    from sr_od.application.currency_war.data.cw_chars import CHARACTERS
-
-    front_only = next(c.name for c in CHARACTERS if c.position == 'front')
-    common_char = next(c.name for c in CHARACTERS if c.position == 'common')
+    front_only = next(c.name for c in _CW.characters if c.position == 'front')
+    common_char = next(c.name for c in _CW.characters if c.position == 'common')
     gs = _attach_match_gs(
         move_ctx, monkeypatch,
         bench_slots=[BenchSlot(kind='empty')] * 9)

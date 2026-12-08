@@ -10,15 +10,17 @@
 """
 from __future__ import annotations
 
-from sr_od.application.currency_war.data.cw_spot_lights import SPOT_LIGHTS
 from sr_od.application.currency_war.knowledge.cw_aura_facts import (
     aura_team_size_cost,
 )
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
+_CW = CurrencyWarService()
 
 
 def test_only_proud_giant_costs_two() -> None:
     """注册表全量对账:代价 ≠ 1 的光环仅「高傲巨人」(= 2)。"""
-    names = [x.name for x in SPOT_LIGHTS]
+    names = [x.name for x in _CW.spot_lights]
     assert names, '注册表为空(生成器产物缺失)'
     off_default = {n: aura_team_size_cost(n) for n in names
                    if aura_team_size_cost(n) != 1}

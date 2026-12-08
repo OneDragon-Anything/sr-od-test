@@ -29,13 +29,6 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel
 
-from sr_od.application.currency_war.data.affix_effects_data import AFFIX_EFFECTS
-from sr_od.application.currency_war.data.cw_invest_data import (
-    PLAZA_AUGMENTS,
-    PLAZA_PORTALS,
-)
-from sr_od.application.currency_war.data.cw_item_data import ITEMS
-from sr_od.application.currency_war.data.cw_spot_lights import SPOT_LIGHTS
 from sr_od.backend.mcp.cw_lookup_tools import (
     lookup_cw_affix,
     lookup_cw_char,
@@ -46,6 +39,9 @@ from sr_od.backend.mcp.cw_lookup_tools import (
     lookup_cw_trait,
     register_cw_lookup_tools,
 )
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
+_CW = CurrencyWarService()
 
 
 def _registered_tools() -> dict[str, object]:
@@ -228,7 +224,7 @@ def test_equip_fuzzy_ambiguous_and_list_all() -> None:
 
 def test_item_exact_passes_registry_through() -> None:
     """道具精确命中透传注册表条目(效果原文与注册表一致);查无与空 query 均 not_found。"""
-    registry_effect = next(it.effect for it in ITEMS if it.name == '冶金炉')
+    registry_effect = next(it.effect for it in _CW.items if it.name == '冶金炉')
     result = lookup_cw_item('冶金炉')
     assert result.status == 'success'
     assert result.matches[0].effect == registry_effect
@@ -258,7 +254,7 @@ def test_item_fuzzy_ambiguous_and_list_all() -> None:
 
     consumables = lookup_cw_item(category='消耗品', list_all=True)
     assert consumables.status == 'success'
-    expected = [it for it in ITEMS if it.category == '消耗品']
+    expected = [it for it in _CW.items if it.category == '消耗品']
     assert len(consumables.matches) == len(expected)
     assert {m.name for m in consumables.matches} == {it.name for it in expected}
 
@@ -302,12 +298,12 @@ def test_invest_fuzzy_not_found_and_list_all() -> None:
 
     portals = lookup_cw_invest(kind_cn='投资环境', list_all=True)
     assert portals.status == 'success'
-    assert len(portals.matches) == len(PLAZA_PORTALS)
+    assert len(portals.matches) == len(_CW.plaza_portals)
     assert all(m.kind == '投资环境' and m.rarity == '' for m in portals.matches)
 
     augments = lookup_cw_invest(kind_cn='投资策略', list_all=True)
     assert augments.status == 'success'
-    assert len(augments.matches) == len(PLAZA_AUGMENTS)
+    assert len(augments.matches) == len(_CW.plaza_augments)
     assert all(m.kind == '投资策略' and m.rarity for m in augments.matches)
 
     try:
@@ -328,7 +324,7 @@ def test_invest_fuzzy_not_found_and_list_all() -> None:
 def test_spot_light_exact_passes_registry_through() -> None:
     """精确命中透传注册表原文;特殊羁绊授予型 desc = 官方半句 + 冒号后的正文(从师);
     查无与空 query not_found。"""
-    registry = next(s for s in SPOT_LIGHTS if s.name == '从师')
+    registry = next(s for s in _CW.spot_lights if s.name == '从师')
     result = lookup_cw_spot_light('从师')
     assert result.status == 'success'
     entry = result.matches[0]
@@ -348,7 +344,7 @@ def test_spot_light_fuzzy_and_list_all() -> None:
 
     everything = lookup_cw_spot_light(list_all=True)
     assert everything.status == 'success'
-    assert len(everything.matches) == len(SPOT_LIGHTS)
+    assert len(everything.matches) == len(_CW.spot_lights)
     assert all(m.desc for m in everything.matches)
 
 
@@ -356,7 +352,7 @@ def test_affix_exact_passes_registry_through() -> None:
     """精确命中透传注册表原文(皮糙肉厚);查无与空 query not_found。"""
     result = lookup_cw_affix('皮糙肉厚')
     assert result.status == 'success'
-    assert result.matches[0].effect == AFFIX_EFFECTS['皮糙肉厚']
+    assert result.matches[0].effect == _CW.affix_effects['皮糙肉厚']
 
     assert lookup_cw_affix('不存在的词缀').status == 'not_found'
     assert lookup_cw_affix('').status == 'not_found'
@@ -366,12 +362,12 @@ def test_affix_fuzzy_and_list_all() -> None:
     """「熄火」子串多命中 ambiguous(全族属性熄火);无过滤 list_all 键集=注册表。"""
     fuzzy = lookup_cw_affix('熄火')
     assert fuzzy.status == 'ambiguous'
-    assert {m.name for m in fuzzy.matches} == {k for k in AFFIX_EFFECTS if '熄火' in k}
+    assert {m.name for m in fuzzy.matches} == {k for k in _CW.affix_effects if '熄火' in k}
 
     everything = lookup_cw_affix(list_all=True)
     assert everything.status == 'success'
-    assert {m.name for m in everything.matches} == set(AFFIX_EFFECTS)
-    assert all(m.effect == AFFIX_EFFECTS[m.name] for m in everything.matches)
+    assert {m.name for m in everything.matches} == set(_CW.affix_effects)
+    assert all(m.effect == _CW.affix_effects[m.name] for m in everything.matches)
 
 
 def test_register_smoke_and_output_schema() -> None:

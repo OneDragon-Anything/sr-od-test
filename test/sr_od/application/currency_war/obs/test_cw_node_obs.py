@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
-from sr_od.application.currency_war.data.cw_chars import CHARACTERS
 from sr_od.application.currency_war.obs.cw_node_obs import (
     ENCOUNTER_REFRESH_BTN_DX,
     SUPPLY_ANCHOR_KIND_BOX,
@@ -36,6 +35,9 @@ from sr_od.application.currency_war.obs.cw_node_obs import (
     read_invest_refresh_counts,
     read_supply_options,
 )
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
+_CW = CurrencyWarService()
 
 if TYPE_CHECKING:
     from test.conftest import SrTestContext
@@ -48,7 +50,7 @@ def test_classify_anchor_text_three_kinds() -> None:
     变体分隔符「阿哈·简易武装箱」(中点)与真值表「阿哈•简易武装箱」(bullet)
     渲染不一,子串判别两者都命中箱卡。
     """
-    char_name = CHARACTERS[0].name
+    char_name = _CW.characters[0].name
     assert _classify_anchor_text(char_name) == (SUPPLY_ANCHOR_KIND_CHAR,
                                                 char_name)
     # 名字里的间隔号被读成圆点:换成规范间隔号以后查注册表,给的是注册表规范名。
@@ -108,7 +110,7 @@ def test_group_supply_columns_char_layout_regression() -> None:
     char 卡 → kind='char'、anchor_text 与 char 同值(roster 原文);
     char-only 列(人才储备类)→ equip=''、extra_equips=()。
     """
-    char_name = CHARACTERS[0].name
+    char_name = _CW.characters[0].name
     anchors = [(240, SUPPLY_ANCHOR_KIND_CHAR, char_name),
                (590, SUPPLY_ANCHOR_KIND_CHAR, char_name)]
     equips = [(262, 700, '光能电池')]

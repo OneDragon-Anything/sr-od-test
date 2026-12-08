@@ -45,6 +45,9 @@ from sr_od.application.currency_war.obs.cw_node_reader import (
     BOSS_SIFT_MIN_GOOD,
     match_boss_sift,
 )
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
+_CW = CurrencyWarService()
 
 _PD = '货币战争-位面详情'
 #: 新公司名(模板 stem = SIFT 命中返回名 = cw_enemy_data.BOSS_MECHANICS 规范名)
@@ -280,18 +283,17 @@ def test_boss_library_matches_boss_registry() -> None:
     齐全(raw = 识别消费 / mask = 透明通道掩码备后续忽略透明通道匹配 /
     src = 原始透明底素材存档)。
     """
-    from sr_od.application.currency_war.data.cw_enemy_data import BOSS_MECHANICS
     # 注册表已收录、头像模板库尚缺的公司(机制待实采;缺模板 = 节点条/位面
     # 详情大图标 SIFT 认不出该公司,简报读数链不受影响)。当前无缺库公司,
     # 名单留空占位——后续新公司先注册机制表、头像后补时在此登记。
     pending_templates: frozenset[str] = frozenset()
     base = get_project_root() / 'assets' / 'template' / 'cw_boss_avatar'
     tpls = _boss_templates()
-    assert set(tpls) | pending_templates == set(BOSS_MECHANICS), \
+    assert set(tpls) | pending_templates == set(_CW.boss_mechanics), \
         (f'库公司集 + 待补名单应覆盖 BOSS_MECHANICS 规范名集;'
-         f'缺 {set(BOSS_MECHANICS) - set(tpls) - pending_templates},'
+         f'缺 {set(_CW.boss_mechanics) - set(tpls) - pending_templates},'
          f'名单过期(库已有) {pending_templates & set(tpls)},'
-         f'库外未登记 {set(tpls) - set(BOSS_MECHANICS)}')
+         f'库外未登记 {set(tpls) - set(_CW.boss_mechanics)}')
     for company in tpls:
         for fname in ('raw.png', 'mask.png', 'src.png'):
             assert (base / company / fname).is_file(), \

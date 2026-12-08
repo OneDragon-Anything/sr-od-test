@@ -36,6 +36,9 @@ from one_dragon.base.geometry.rectangle import Rect
 from sr_od.application.currency_war.kernel.cw_game_state import Unit
 from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
 from sr_od.application.currency_war.obs.cw_identity_obs import find_ore_sights
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
+_CW = CurrencyWarService()
 
 _ORE_PANEL_RECT = Rect(1257, 140, 1662, 492)
 
@@ -316,7 +319,6 @@ def test_system_unit_multivariant_not_rejected_by_live_only() -> None:
     1. 全部 15 个特殊单位(含 11 位奇遇伙伴)加载后均有足够 SIFT 关键点;
     2. 系统单位不进 live_only 的 _full_variant_keys 拒收集,防止命中主档被误拒。
     """
-    from sr_od.application.currency_war.data.cw_chars import SYSTEM_UNIT_ROSTER
     from sr_od.application.currency_war.obs.cw_identity_obs import _full_variant_keys
 
     tmpls = _char_templates()
@@ -328,7 +330,7 @@ def test_system_unit_multivariant_not_rejected_by_live_only() -> None:
         assert desc is not None and len(kp) >= 30, f'{name} 关键点不足: {len(kp)}'
     assert '狸职狸狸#1' in tmpls and '狸职狸狸#2' in tmpls
     vkeys = _full_variant_keys(tmpls)
-    assert not (vkeys & SYSTEM_UNIT_ROSTER), f'系统单位不应进 live_only 拒收集: {vkeys & SYSTEM_UNIT_ROSTER}'
+    assert not (vkeys & _CW.system_unit_roster), f'系统单位不应进 live_only 拒收集: {vkeys & _CW.system_unit_roster}'
 
 
 # ===== 武装箱模板分型回归(find_armory_boxes_typed;特权箱/阿哈箱接入批) =====

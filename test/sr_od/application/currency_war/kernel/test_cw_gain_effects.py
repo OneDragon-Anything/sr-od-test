@@ -21,9 +21,6 @@ import random
 
 import pytest
 
-from sr_od.application.currency_war.data.cw_equipment_categories import (
-    CAT_HACKER_MOD,
-)
 from sr_od.application.currency_war.kernel import cw_gain_effects as ge
 from sr_od.application.currency_war.kernel.cw_game_state import (
     GAME_STATE_SCHEMA_VERSION,
@@ -33,6 +30,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
 from sr_od.application.currency_war.kernel.cw_investments import (
     equips_by_category,
 )
+from sr_od.services.currency_war.currency_war_def import CAT_HACKER_MOD
 
 _SIG = ChannelSig(family='logic_action', actor='test')
 

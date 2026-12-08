@@ -18,10 +18,8 @@
 
 import pytest
 
-from sr_od.application.currency_war.data.cw_equipment_categories import (
-    CAT_SIMPLE_EQUIP,
-)
 from sr_od.application.currency_war.kernel import cw_investments as inv
+from sr_od.services.currency_war.currency_war_def import CAT_SIMPLE_EQUIP
 
 # 换季修复锁定的两个登记词面:概念股族走派生类「简易装备」,劳务派遣
 # 合同走官方类「星徽」(依据与旧→新对应 = cw_investments 概念股族模板声明)。

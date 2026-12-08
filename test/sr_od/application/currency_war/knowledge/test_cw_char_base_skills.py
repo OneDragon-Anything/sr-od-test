@@ -7,11 +7,13 @@
   新角色、常规技能这边没跟上时,在这里报出(出处 = cw_char_base_skills 模块 docstring)。
 """
 
-from sr_od.application.currency_war.data.cw_chars import CHARACTERS
 from sr_od.application.currency_war.knowledge.cw_char_base_skills import (
     chars_declared_without_base_skills,
     get_char_base_skills,
 )
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
+_CW = CurrencyWarService()
 
 
 def test_base_skills_come_from_the_matching_form() -> None:
@@ -37,7 +39,7 @@ def test_every_cw_char_either_maps_or_is_declared() -> None:
     """取不到常规技能的货币战争角色,必须在模块里登记过(常规玩法里没有的、官方数据缺的)。"""
     declared = chars_declared_without_base_skills()
     undeclared = sorted(
-        name for name in {c.name for c in CHARACTERS}
+        name for name in {c.name for c in _CW.characters}
         if name not in declared and not get_char_base_skills(name)
     )
     assert undeclared == []
