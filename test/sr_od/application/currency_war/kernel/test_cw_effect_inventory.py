@@ -9,9 +9,6 @@
 """
 from __future__ import annotations
 
-from sr_od.application.currency_war.data.cw_equipment_categories import (
-    CAT_SIMPLE_EQUIP,
-)
 from sr_od.application.currency_war.kernel import cw_effect_inventory as eff
 from sr_od.application.currency_war.kernel.cw_game_state import (
     GAME_STATE_SCHEMA_VERSION,
@@ -22,13 +19,18 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     GameState,
     Unit,
 )
+from sr_od.services.currency_war.currency_war_def import CAT_SIMPLE_EQUIP
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
 
 _OBS = ChannelSig(family='obs', actor='test', mode='read')
 
 
+_CW = CurrencyWarService()
+
+
 def test_expiry_simple_pool_is_registry_category() -> None:
     """到期发放的简易装备池 = 注册表里全部简易装备（按名字排序），非空。"""
-    expected = sorted(name for name, eq in eff.EQUIPMENTS.items()
+    expected = sorted(name for name, eq in _CW.equipments.items()
                       if eq.category == CAT_SIMPLE_EQUIP)
     assert expected
     assert list(eff._EXPIRY_SIMPLE_EQUIP_POOL) == expected

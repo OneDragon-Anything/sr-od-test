@@ -35,6 +35,9 @@ from sr_od.application.currency_war.obs.cw_observe_full import (
     _shop_slots_to_json,
 )
 from sr_od.context.frame_source import offline_frame
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+
+_SVC = CurrencyWarService()
 
 #: screen_info「货币战争-备战-开商店」商店牌区 rect(建档坐标,fixture 全帧同坐标系)
 _RECTS = {
@@ -116,6 +119,7 @@ def _fake_ctx(frame: np.ndarray) -> types.SimpleNamespace:
         rect=types.SimpleNamespace(x1=1599, y1=967, x2=1646, y2=994))
     si = types.SimpleNamespace(area_list=[collapse])
     return types.SimpleNamespace(
+        currency_war_service=_SVC,
         screen_loader=types.SimpleNamespace(get_screen=lambda name: si),
         controller=types.SimpleNamespace(
             screenshot=lambda: (0.0, frame)))
@@ -418,6 +422,7 @@ def test_aha_equip_card_recognized(
                             x2=rects[name][2], y2=rects[name][3])
                         if name in rects else None)
     ctx = types.SimpleNamespace(
+        currency_war_service=_SVC,
         screen_loader=types.SimpleNamespace(get_screen=lambda name: si_none()),
         ocr_service=test_context.ocr_service)
     slots = obs.read_shop_cards(ctx, aha_frame, full_ocr=_FAKE_FULL_OCR)
@@ -556,6 +561,7 @@ def test_special_effect_card_recognized(
                             x2=rects[name][2], y2=rects[name][3])
                         if name in rects else None)
     ctx = types.SimpleNamespace(
+        currency_war_service=_SVC,
         screen_loader=types.SimpleNamespace(get_screen=lambda name: si_none()),
         ocr_service=test_context.ocr_service)
     slots = obs.read_shop_cards(ctx, special_frame, full_ocr=_FAKE_FULL_OCR)
@@ -667,7 +673,7 @@ def test_shop_badge_costs_out_param(monkeypatch, portrait_templates) -> None:
     _stub_read_chain(monkeypatch, portrait_templates)
     monkeypatch.setattr(obs, 'identify_character', lambda *a, **k: ('jingliu', 99))
     monkeypatch.setattr(obs, 'resolve_char_name', lambda _aid: '景元')
-    monkeypatch.setattr(obs, 'get_char',
+    monkeypatch.setattr(_SVC, 'get_char',
                         lambda _name: types.SimpleNamespace(cost=3, factions=['云上五骁']))
     monkeypatch.setattr(obs, 'read_shop_card_cost',
                         lambda ctx, scr, i: (3 if i == 1 else None))

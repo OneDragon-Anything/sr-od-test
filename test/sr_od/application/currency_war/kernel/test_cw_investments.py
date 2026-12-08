@@ -53,17 +53,17 @@ def test_validate_env_gifts_blocks_empty_category_pool(monkeypatch) -> None:
     """
     kept = {n: g for n, g in inv.ENV_GIFTS.items() if not g.equips_immediate}
     monkeypatch.setattr(inv, 'ENV_GIFTS', kept)
-    drifted = {n: e for n, e in inv.EQUIPMENTS.items()
+    drifted = {n: e for n, e in inv._CW.equipments.items()
                if e.category != '简易装备'}
-    monkeypatch.setattr(inv, 'EQUIPMENTS', drifted)
+    monkeypatch.setattr(inv._CW, 'equipments', drifted, raising=False)
     with pytest.raises(ValueError, match=r"随机装备池空.*'简易装备'"):
         inv._validate_env_gifts()
 
 
 def test_validate_env_gifts_blocks_unknown_equip_name(monkeypatch) -> None:
     """②哨:具名发放装备不在注册表时炸出漂移文案(红钻贵族 '红钻' 样本)。"""
-    drifted = {n: e for n, e in inv.EQUIPMENTS.items() if n != '红钻'}
-    monkeypatch.setattr(inv, 'EQUIPMENTS', drifted)
+    drifted = {n: e for n, e in inv._CW.equipments.items() if n != '红钻'}
+    monkeypatch.setattr(inv._CW, 'equipments', drifted, raising=False)
     with pytest.raises(ValueError, match=r"装备名漂移.*'红钻'"):
         inv._validate_env_gifts()
 
@@ -77,9 +77,9 @@ def test_validate_env_gifts_blocks_empty_star_pool(monkeypatch) -> None:
     kept = {n: g for n, g in inv.ENV_GIFTS.items()
             if not g.equips_random_immediate and not g.equips_immediate}
     monkeypatch.setattr(inv, 'ENV_GIFTS', kept)
-    drifted = {n: e for n, e in inv.EQUIPMENTS.items()
+    drifted = {n: e for n, e in inv._CW.equipments.items()
                if e.category != '星徽'}
-    monkeypatch.setattr(inv, 'EQUIPMENTS', drifted)
+    monkeypatch.setattr(inv._CW, 'equipments', drifted, raising=False)
     with pytest.raises(ValueError, match=r"类别池空:'星徽' 类别过滤后无装备"):
         inv._validate_env_gifts()
 
