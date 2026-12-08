@@ -16,6 +16,9 @@
 from __future__ import annotations
 
 import pytest
+from test.conftest import SrTestContext
+from test.harness.fixture_controller import fast_sleep
+
 from one_dragon.base.geometry.point import Point
 from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.operation.operation_edge import OperationEdge
@@ -24,10 +27,10 @@ from sr_od.application.treasures_lightward.obs.tl_team_obs import (
     AnchorCell,
     MemberGuess,
 )
-from sr_od.application.treasures_lightward.operations.apocalyptic_shadow.challenge import TlApocalypticShadowChallengeOp
-from sr_od.application.treasures_lightward.operations.apocalyptic_shadow.challenge import TlAsTeamFillOp
-from test.conftest import SrTestContext
-from test.harness.fixture_controller import fast_sleep
+from sr_od.application.treasures_lightward.operations.apocalyptic_shadow.challenge import (
+    TlApocalypticShadowChallengeOp,
+    TlAsTeamFillOp,
+)
 
 _TEAM = ['姬子•启行', '瓦尔特', '知更鸟', '丹恒•腾荒',
          '黄泉', '卡芙卡', '黑天鹅', '灵砂']
@@ -209,16 +212,43 @@ def test_arc_prefix_break_missing_head(
 
 def test_arc_return_to_top_fixed_drags(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """回顶 = 固定几次大幅快速上拖 + 停 1 秒,不验证到位(2026-11-06 定案)。"""
+    """回顶验证到位:循环快拖并扫页签,相邻两次非空页签相同(钳住)才停;
+    到循环上限仍未钳住时显式失败,不静默清除 _need_top。"""
+    from sr_od.application.treasures_lightward.operations import team_list_scroll
+
+    frame = ('忘却之庭-编队', '编队屏-角色列表')
+    if not test_context.has_screen(*frame):
+        pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    img = test_context.load_screen(*frame)
+
+    # 1) 正常回顶:真实存档帧识别页签,相邻两次页签相同即钳住停下
     op = TlAsTeamFillOp(test_context, _ARC_TEAM)
     op._need_top = True
     drags: list[tuple[Point, Point]] = []
     monkeypatch.setattr(op.ctx.controller, 'drag_to',
                         lambda end, start, duration=0.2: drags.append((start, end)))
+    monkeypatch.setattr(op.ctx.controller, 'screenshot', lambda: (0.0, img))
     with fast_sleep(op):
         result = op._return_to_top()
     assert result.result == OperationRoundResultEnum.WAIT
-    assert len(drags) >= 3, f'回顶拖动次数不足:{len(drags)}'
+    assert len(drags) == team_list_scroll.TOP_DRAG_COUNT * 2, (
+        f'页签首轮记录、次轮钳住,应恰好拖 2 轮({team_list_scroll.TOP_DRAG_COUNT * 2} 次):{len(drags)}')
     assert all(s.y < e.y for s, e in drags), (
         '回顶拖动方向错:手指应自上而下(上滑=向后翻页,反写会冲向列表尾)')
-    assert op._need_top is False, '回顶后应清除回顶标记'
+    assert op._need_top is False, '回顶验证到位后应清除回顶标记'
+
+    # 2) 到循环上限仍不在顶:页签持续变化,不静默成功,返回 FAIL 且保留 _need_top
+    op_fail = TlAsTeamFillOp(test_context, _ARC_TEAM)
+    op_fail._need_top = True
+    drags_fail: list[tuple[Point, Point]] = []
+    seq = iter(f'页签{i}' for i in range(team_list_scroll.TOP_MAX_ROUNDS + 2))
+    monkeypatch.setattr(op_fail.ctx.controller, 'drag_to',
+                        lambda end, start, duration=0.2: drags_fail.append((start, end)))
+    monkeypatch.setattr(op_fail.ctx.controller, 'screenshot', lambda: (0.0, img))
+    monkeypatch.setattr(team_list_scroll, 'scan_page_sig', lambda ctx, image: next(seq))
+    with fast_sleep(op_fail):
+        res_fail = op_fail._return_to_top()
+    assert res_fail.result == OperationRoundResultEnum.FAIL, (
+        f'到循环上限仍未钳住应失败而非静默继续:{res_fail}')
+    assert len(drags_fail) == team_list_scroll.TOP_DRAG_COUNT * team_list_scroll.TOP_MAX_ROUNDS
+    assert op_fail._need_top is True, '回顶失败不得清除回顶标记'

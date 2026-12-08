@@ -205,3 +205,51 @@ def test_start_click_capped_when_team_screen_stays(
     assert _clicks_in(fixture_controller, _TEAM_SCREEN, '按钮-最终开始') == limit, (
         f'「最终开始」应恰好点到上限 {limit} 次:{fixture_controller.recorded_clicks}')
     assert calls['battle'] == 0, f'没离开编队屏不应进战斗:{calls}'
+
+
+def test_fh_return_to_top_verified(
+    test_context: SrTestContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TlFhTeamFillOp 回顶验证到位:循环快拖并扫页签,相邻两次非空页签相同(钳住)才停;
+    到循环上限仍未钳住时显式失败,不静默清除 _need_top。"""
+    from one_dragon.base.geometry.point import Point
+    from one_dragon.base.operation.operation_round_result import (
+        OperationRoundResultEnum,
+    )
+    from sr_od.application.treasures_lightward.operations import team_list_scroll
+
+    _require_screens(test_context, [_TEAM_FRAME])
+    img = test_context.load_screen(*_TEAM_FRAME)
+
+    # 1) 正常回顶:真实存档帧识别页签,相邻两次页签相同即钳住停下
+    op = TlFhTeamFillOp(test_context, _eight_names(test_context))
+    op._need_top = True
+    drags: list[tuple[Point, Point]] = []
+    monkeypatch.setattr(op.ctx.controller, 'drag_to',
+                        lambda end, start, duration=0.2: drags.append((start, end)))
+    monkeypatch.setattr(op.ctx.controller, 'screenshot', lambda: (0.0, img))
+    with fast_sleep(op):
+        result = op._return_to_top()
+    assert result.result == OperationRoundResultEnum.WAIT
+    assert len(drags) == team_list_scroll.TOP_DRAG_COUNT * 2, (
+        f'页签首轮记录、次轮钳住,应恰好拖 2 轮({team_list_scroll.TOP_DRAG_COUNT * 2} 次):{len(drags)}')
+    assert all(s.y < e.y for s, e in drags), (
+        '回顶拖动方向错:手指应自上而下')
+    assert op._need_top is False, '回顶验证到位后应清除回顶标记'
+
+    # 2) 到循环上限仍不在顶:页签持续变化,返回 FAIL 且保留 _need_top
+    op_fail = TlFhTeamFillOp(test_context, _eight_names(test_context))
+    op_fail._need_top = True
+    drags_fail: list[tuple[Point, Point]] = []
+    seq = iter(f'页签{i}' for i in range(team_list_scroll.TOP_MAX_ROUNDS + 2))
+    monkeypatch.setattr(op_fail.ctx.controller, 'drag_to',
+                        lambda end, start, duration=0.2: drags_fail.append((start, end)))
+    monkeypatch.setattr(op_fail.ctx.controller, 'screenshot', lambda: (0.0, img))
+    monkeypatch.setattr(team_list_scroll, 'scan_page_sig', lambda ctx, image: next(seq))
+    with fast_sleep(op_fail):
+        res_fail = op_fail._return_to_top()
+    assert res_fail.result == OperationRoundResultEnum.FAIL, (
+        f'到循环上限仍未钳住应失败而非静默继续:{res_fail}')
+    assert len(drags_fail) == team_list_scroll.TOP_DRAG_COUNT * team_list_scroll.TOP_MAX_ROUNDS
+    assert op_fail._need_top is True, '回顶失败不得清除回顶标记'
