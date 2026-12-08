@@ -1,7 +1,7 @@
 """SelectBagRelicOp(背包遗器选件导航)流程与守卫测试。
 
 锁的内容(出处 src/sr_od/operations/select_bag_relic.py):
-- 构造守卫:部位越界 / 套装名不在常量表 / 套装无该部位件 / main_stat 未实现
+- 构造守卫:部位越界 / 套装名不在遗器数据文件 / 套装无该部位件 / main_stat 未实现
   显式失败;
 - 全链流程(fixture 剧本):部位筛选点击 → 漏斗开面板 → 套装选择开弹窗 →
   扫描滚动后 OCR 命中套装行点行文本中心 → 确认关弹窗 → 网格选卡件名核对
@@ -88,7 +88,7 @@ def test_construction_guards(test_context: SrTestContext) -> None:
     表内意图解析出单件名(set+pos 唯一确定)。"""
     with pytest.raises(ValueError, match='超出 1-6'):
         SelectBagRelicOp(test_context, pos=0)
-    with pytest.raises(ValueError, match='不在常量表'):
+    with pytest.raises(ValueError, match='不在遗器数据文件'):
         SelectBagRelicOp(test_context, pos=1, set_name='不存在的套装')
     with pytest.raises(ValueError, match='无部位'):
         SelectBagRelicOp(test_context, pos=5, set_name='晨昏交界的翔鹰')

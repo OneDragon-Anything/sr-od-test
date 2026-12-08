@@ -725,7 +725,7 @@ def test_relic_set_name_resolved_and_set_effects_two_tier_activation(tmp_path: P
     反查正确（件名 → 套装官方全名，relics/ornaments 同规则）；set_effects
     两条目按 piece_count 降序——快枪手（cavern）4 件套 2/4 两档激活（pieces
     为实际佩戴件名、佩戴序 = 响应数组顺序），繁星竞技场（ornament）2 件档
-    激活；效果文案与套装常量表逐字一致（官方原文透传）。"""
+    激活；效果文案与遗器数据文件逐字一致（官方原文透传）。"""
     sr, _ = _detail_stack(tmp_path)
     first = sr.get_characters_detail()[0]
 
@@ -756,7 +756,7 @@ def test_relic_set_name_resolved_and_set_effects_two_tier_activation(tmp_path: P
 def test_unknown_piece_name_falls_back_with_single_warning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """未知件名形态（新版本套装未入常量）：甲一件遗器件名改自造名 →
+    """未知件名形态（新版本套装未入遗器数据文件）：甲一件遗器件名改自造名 →
     set_name 落「未知套装」字面量、resolve 层 warning 恰一次（映射层逐件
     反查触发、build 层静默跳过不重复告警）；set_effects 不含「未知套装」
     条目，快枪手剩 3 件只激活 2 件档（不足 4 无 4 件档）。"""

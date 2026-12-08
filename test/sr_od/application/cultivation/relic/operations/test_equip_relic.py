@@ -57,7 +57,7 @@ class _NoWindowEquipRelic(EquipRelicOp):
 
 def test_construction_guard(test_context: SrTestContext) -> None:
     """件名守卫:表外件名构造期显式失败;表内解析出套装与部位。"""
-    with pytest.raises(ValueError, match='不在常量表'):
+    with pytest.raises(ValueError, match='不在遗器数据文件'):
         _NoWindowEquipRelic(test_context, piece_name='不存在的遗器件名')
 
     op = _NoWindowEquipRelic(test_context, piece_name='先驱的绝热围壳')
