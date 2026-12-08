@@ -27,6 +27,7 @@ from test.harness.fixture_controller import (
 )
 
 from sr_od.application.treasures_lightward.operations.apocalyptic_shadow.reward_claim import (
+    _WAIT_CLICK_LIMIT,
     TlRewardClaimOp,
 )
 
@@ -234,3 +235,130 @@ def test_fh_full_claim_chain(
         '回忆馈赠页签切换点击缺失'
     assert fixture_controller.click_hit_area(_FH_GIFT_SCREEN, '按钮-关闭X'), \
         '关闭X 点击缺失'
+
+
+def _count_clicks_in_area(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    screen_name: str,
+    area_name: str,
+) -> int:
+    area = test_context.screen_loader.get_area(screen_name, area_name)
+    rect = area.rect
+    return sum(
+        1 for pt in fixture_controller.recorded_clicks
+        if rect.x1 <= pt.x <= rect.x2 and rect.y1 <= pt.y <= rect.y2
+    )
+
+
+@pytest.mark.parametrize(
+    ('case_id', 'fail_phases', 'sixth_ok_phases', 'target_screen', 'target_area'),
+    [
+        (
+            'entry',
+            [{'frame': _FH_SELECT_FRAME}],
+            [
+                {'frame': _FH_SELECT_FRAME,
+                 'exit': ('on_click_in', '逐光捡金', '按钮-星芒礼包')},
+            ] * _WAIT_CLICK_LIMIT + [
+                {'frame': _FH_CLAIMED_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, 'tab-回忆馈赠')},
+                {'frame': _FH_RECALL_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-关闭X')},
+                {'frame': _FH_SELECT_FRAME},
+            ],
+            '逐光捡金',
+            '按钮-星芒礼包',
+        ),
+        (
+            'tab2',
+            [{'frame': _FH_CLAIMED_FRAME}],
+            [
+                {'frame': _FH_CLAIMED_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, 'tab-回忆馈赠')},
+            ] * _WAIT_CLICK_LIMIT + [
+                {'frame': _FH_RECALL_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-关闭X')},
+                {'frame': _FH_SELECT_FRAME},
+            ],
+            _FH_GIFT_SCREEN,
+            'tab-回忆馈赠',
+        ),
+        (
+            'close_obtained',
+            [
+                {'frame': _FH_CLAIMABLE_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-领取')},
+                {'frame': _OBTAINED_FRAME},
+            ],
+            [
+                {'frame': _FH_CLAIMABLE_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-领取')},
+            ] + [
+                {'frame': _OBTAINED_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-点击空白处关闭')},
+            ] * _WAIT_CLICK_LIMIT + [
+                {'frame': _FH_CLAIMED_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, 'tab-回忆馈赠')},
+                {'frame': _FH_RECALL_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-关闭X')},
+                {'frame': _FH_SELECT_FRAME},
+            ],
+            _FH_GIFT_SCREEN,
+            '按钮-点击空白处关闭',
+        ),
+        (
+            'exit',
+            [{'frame': _FH_RECALL_FRAME}],
+            [
+                {'frame': _FH_RECALL_FRAME,
+                 'exit': ('on_click_in', _FH_GIFT_SCREEN, '按钮-关闭X')},
+            ] * _WAIT_CLICK_LIMIT + [
+                {'frame': _FH_SELECT_FRAME},
+            ],
+            _FH_GIFT_SCREEN,
+            '按钮-关闭X',
+        ),
+    ],
+    ids=['entry', 'tab2', 'close_obtained', 'exit'],
+)
+def test_wait_click_limit_and_sixth_attempt(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    case_id: str,
+    fail_phases: list[dict],
+    sixth_ok_phases: list[dict],
+    target_screen: str,
+    target_area: str,
+) -> None:
+    """锁四处带到达验证点击的 6 次连点上限(details/three-modes-blockers.md §1、§2.2、§9 第 1-4 行):
+    1) 到达证据一直不出现时,点满 6 次转失败、不再点第 7 次;
+    2) 第 6 次点完到达证据出现时,下一轮先验通过、不再点第 7 次。"""
+    needed = {p['frame'] for p in fail_phases} | {p['frame'] for p in sixth_ok_phases}
+    _require_screens(test_context, list(needed))
+
+    # 1) 到达证据始终不出现 → 点满上限转失败,不再点第 7 次
+    fixture_controller.set_phases(fail_phases)
+    op_fail = _WatchedClaim(test_context, mode='forgotten_hall')
+    op_fail._init_watchdog()
+    res_fail = _run_execute(test_context, op_fail)
+    fail_clicks = _count_clicks_in_area(
+        test_context, fixture_controller, target_screen, target_area)
+    assert not res_fail.success, (
+        f'{case_id}: 到达证据不出现应转失败,实际 success=True')
+    assert fail_clicks == _WAIT_CLICK_LIMIT, (
+        f'{case_id}: 应点满 {_WAIT_CLICK_LIMIT} 次即停,实际={fail_clicks}')
+
+    # 2) 第 6 次点完到达证据出现 → 验得到并成功,不再点第 7 次
+    fixture_controller.recorded_clicks.clear()
+    fixture_controller.set_phases(sixth_ok_phases)
+    op_ok = _WatchedClaim(test_context, mode='forgotten_hall')
+    op_ok._init_watchdog()
+    res_ok = _run_execute(test_context, op_ok)
+    ok_clicks = _count_clicks_in_area(
+        test_context, fixture_controller, target_screen, target_area)
+    assert res_ok.success, (
+        f'{case_id}: 第 {_WAIT_CLICK_LIMIT} 次点完切帧应成功,实际 status={res_ok.status!r}')
+    assert ok_clicks == _WAIT_CLICK_LIMIT, (
+        f'{case_id}: 第 {_WAIT_CLICK_LIMIT} 次点完后不应再点第 7 次,实际={ok_clicks}')
+
