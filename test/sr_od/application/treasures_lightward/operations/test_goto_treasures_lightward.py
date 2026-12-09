@@ -2,9 +2,9 @@
 
 锁设计约定(见 src/sr_od/application/treasures_lightward/operations/goto_treasures_lightward.py 模块 docstring):
 - 前置链共用:判定节点分流;大世界起走全链(大世界→手机菜单→指南→分类页→选关);
-- 已在分类页(含面板选中态与目标不符)→ 显式点目标分类后进入;
+- 已在分类页且目标已选中→ 零点击直取;选中别的玩法→ 显式点目标分类后进入;
 - 已在选关(混沌回忆视图干净态)→ 零点击直成功;
-- 末日幻影全链:分类页选中→传送→开场介绍页(已更新+前往挑战双锚,点前往挑战)→选关成功。
+- 末日幻影全链:分类页零点击选中→传送→开场介绍页(已更新+前往挑战双锚,点前往挑战)→选关成功。
 
 OFF_PATH 分支(委托 BackToNormalWorldPlus)内部分支依赖多画面 area,fixture
 剧本难覆盖,由实机 run_operation 验证(编队屏起跑即命中该分支),本文件不测。
@@ -17,7 +17,9 @@ OFF_PATH 分支(委托 BackToNormalWorldPlus)内部分支依赖多画面 area,fi
 - 退出节点和入口链上四处等待循环的点击:画面不动点满 6 次转失败、不再点,第 6 次点完到达算成功。
 这些用例的认画面打桩(不跑真识别),桩按剧本当前帧的画面名应答;找按钮和到达证据照存档帧真识别。
 - 目标忘却之庭、起点在紊流弹窗或回忆视图:「选关收尾」真的点掉弹窗、切回混沌回忆;画面不动时点满节点的重试预算后失败;
-- 大世界打开菜单:控制器报告没点成的点击不计数;mode 传枚举的成员名时报错里列出可用值。
+- 分类页选目标:第一下点分类没被游戏受理时,证据(左侧目标分类的选中标记)仍为假,不会接着点传送进错玩法;
+- 收尾节点的点击没点成时,失败带着真实原因返回,不再空转;大世界打开菜单:控制器报告没点成的点击不计数;
+- mode 只收四个值字符串:成员名和枚举成员都报错,消息里列出可用值。
 """
 
 from __future__ import annotations
@@ -51,6 +53,7 @@ _CATEGORY_AA_FRAME = ('指南-逐光捡金', '分类页-异相仲裁选中')
 _CATEGORY_AS_FRAME = ('指南-逐光捡金', '分类页-末日幻影选中')
 _SELECT_FRAME = ('逐光捡金', '忘却之庭选关')
 _AS_INTRO_FRAME = ('末日幻影-开场', '新期介绍')
+_PF_INTRO_FRAME = ('虚构叙事-开场', '新期介绍')
 _AS_SELECT_FRAME = ('末日幻影-选关', '默认')
 
 
@@ -100,7 +103,9 @@ def test_fh_from_world(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """大世界起走全链:手机菜单→指南→分类页(点目标分类)→传送→选关干净态收尾成功。"""
+    """大世界起走全链:手机菜单→指南→分类页→传送→选关干净态收尾成功。
+    落到的分类页恰好已选中目标(指南记住上次的 tab):选中标记在,零点击直取传送,
+    不再点一遍已经选中的分类。"""
     frames = [_WORLD_FRAME, _MENU_FRAME, _GUIDE_FRAME, _CATEGORY_FH_FRAME, _SELECT_FRAME]
     _require_screens(test_context, frames)
     fixture_controller.set_phases([
@@ -126,8 +131,6 @@ def test_fh_from_world(
         '菜单指南入口点击缺失'
     assert fixture_controller.click_hit_area('星际和平指南', 'TAB-逐光捡金'), \
         'tab 点击缺失'
-    assert fixture_controller.click_hit_area('指南-逐光捡金', '分类-忘却之庭'), \
-        '目标分类点击缺失(显式选分类,不依赖默认态)'
     assert fixture_controller.click_hit_area('指南-逐光捡金', '按钮-传送-卡片式'), \
         '卡片式传送点击缺失'
 
@@ -181,8 +184,8 @@ def test_as_from_category_success(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """末日幻影全链(分类页起):选中→传送→开场介绍页双锚(已更新+前往挑战)→
-    点前往挑战→选关双锚(标题+难度)成功。
+    """末日幻影全链(分类页起):分类页已选中目标,零点击直取→传送→开场介绍页
+    双锚(已更新+前往挑战)→点前往挑战→选关双锚(标题+难度)成功。
 
     开场页双锚是防误点关键:开场页整屏无标题文本(纯美术字),选关页有前往
     挑战按钮但无已更新标签——单前往挑战锚会把选关误判成开场页无限点空按钮。"""
@@ -203,8 +206,6 @@ def test_as_from_category_success(
         f'clicks={fixture_controller.recorded_clicks}')
     assert fixture_controller.phase_idx == 2, (
         f'应推进到选关帧:phase_idx={fixture_controller.phase_idx}')
-    assert fixture_controller.click_hit_area('指南-逐光捡金', '分类-末日幻影'), \
-        '目标分类点击缺失(显式选分类,不依赖默认态)'
     assert fixture_controller.click_hit_area('指南-逐光捡金', '按钮-传送-卡片式'), \
         '卡片式传送点击缺失'
     assert fixture_controller.click_hit_area('末日幻影-开场', '按钮-前往挑战'), \
@@ -522,7 +523,8 @@ def test_exit_step_click_capped(
 
 #: 入口链上原有的四处等待循环:(用例名, 目标玩法, 每帧点一下的步骤, 终点帧, 结局, 结束时停在的节点)。
 #: 「上限」= 画面一直不动,点满 6 次转失败;「第6次」= 第 6 次点完才切到落点,算成功;
-#: 「首轮必点」= 起点的右面板上已经有到达证据「按钮-传送-卡片式」,第一下仍点左侧的目标分类
+#: 「传送已显示」= 起点的右面板上已经显示「按钮-传送-卡片式」(旧证据会误判成选中的形态),
+#: 选中标记没亮就仍点左侧的目标分类
 _ENTRY_CHAIN_CASES: list[
     tuple[str, TLMode, list[_Step], tuple[str, str] | None, str, str]
 ] = [
@@ -537,10 +539,10 @@ _ENTRY_CHAIN_CASES: list[
      None, '上限', '指南切逐光捡金tab'),
     ('分类页选目标-上限', TLMode.PURE_FICTION,
      [(_CATEGORY_AA_FRAME, _PF_CATEGORY, '分类页选目标')], None, '上限', '分类页选目标'),
-    ('分类页选目标-首轮必点', TLMode.PURE_FICTION,
+    ('分类页选目标-右面板已有传送仍点分类', TLMode.PURE_FICTION,
      [(_CATEGORY_FH_FRAME, _PF_CATEGORY, '分类页选目标'),
       (_CATEGORY_PF_FRAME, _TRANSFER, '虚构叙事进入')],
-     _PF_SELECT_FRAME, '首轮必点', '虚构叙事收尾'),
+     _PF_SELECT_FRAME, '传送已显示', '虚构叙事收尾'),
 ]
 
 
@@ -564,16 +566,17 @@ def test_entry_chain_click_capped(
     画面一直不动:点满 6 次转失败,不再点第 7 次,失败消息写明点了 6 次哪个区域。
     编队返回选关的第 6 次边界:第 6 次点完返回箭头才回到选关页,算成功(上限判断若写在
     到达验证之前,第 6 次的结果就验不到)。
-    分类页选目标首轮必点:忘却之庭、虚构叙事、末日幻影共用右面板的「按钮-传送-卡片式」,
-    起点的右面板已经是忘却之庭时这个按钮已经在画面上,第一下仍要点左侧的「分类-虚构叙事」;
-    先验证据再点的话会零点击判成选中,传送进了忘却之庭。"""
-    if kind == '首轮必点':
-        # 前提:起点这一帧(忘却之庭选中的分类页)的右面板上,到达证据确实已经显示着
+    分类页选目标「右面板已有传送仍点分类」:起点的右面板已经显示着「按钮-传送-卡片式」
+    (忘却之庭选中态),但那是别的玩法的入口,到达证据是左侧目标分类的选中标记、此时为假——
+    第一下仍要点左侧的「分类-虚构叙事」;旧证据(右面板按钮)会把这一形态零点击误判成选中。"""
+    if kind == '传送已显示':
+        # 前提:起点这一帧(忘却之庭选中的分类页)的右面板上,「按钮-传送-卡片式」确实已显示着
+        # (旧证据在这一帧就为真、会误判的形态)
         start_image = test_context.load_screen(*steps[0][0])
         found = find_area(
             ctx=test_context, screen=start_image, screen_name=_TRANSFER[0], area_name=_TRANSFER[1])
         assert found == FindAreaResultEnum.TRUE, (
-            f'起点帧 {steps[0][0]} 的右面板上应已有 {_TRANSFER[1]},否则测不到「首轮必点」')
+            f'起点帧 {steps[0][0]} 的右面板上应已有 {_TRANSFER[1]},否则测不到「右面板已有传送仍点分类」')
 
     if last is None:
         phases = [{'frame': steps[0][0]}]
@@ -596,7 +599,7 @@ def test_entry_chain_click_capped(
     assert run.result.success, (
         f'应成功:status={run.result.status!r} phase_idx={fixture_controller.phase_idx} clicks={run.clicks}')
     assert fixture_controller.phase_idx == len(steps), '应推进到终点帧'
-    if kind == '首轮必点':
+    if kind == '传送已显示':
         # 单独断言:右面板已有传送按钮,左侧的目标分类仍被点,而且是第一次点击
         assert run.clicks[0][0] == 0 and _in_area(test_context, _PF_CATEGORY, run.clicks[0][2]), (
             f'右面板已有传送按钮时,第一下仍要点左侧的 {_PF_CATEGORY[1]}:{run.clicks}')
@@ -691,8 +694,9 @@ def test_menu_click_not_delivered_not_counted(
 
 
 def test_mode_rejects_member_name_and_lists_valid_values(test_context: SrTestContext) -> None:
-    """mode 传枚举的成员名不认:构造时抛 ValueError,消息里列出四个可用值,调用方照着能自纠;
-    传枚举的值(字符串)都能构造。"""
+    """mode 只收枚举的四个值(字符串):成员名和枚举成员都不认,构造时抛 ValueError,
+    消息里列出四个可用值,调用方照着能自纠;传值字符串都能构造。
+    (MCP 可运行单元的传参契约:领域枚举只收 JSON 直传字符串,构造内转换。)"""
     with pytest.raises(ValueError) as exc_info:
         GotoTreasuresLightward(test_context, 'FORGOTTEN_HALL')
 
@@ -701,3 +705,112 @@ def test_mode_rejects_member_name_and_lists_valid_values(test_context: SrTestCon
     for value in _MODE_VALUES:
         assert value in message, f'报错里缺可用值 {value}:{message}'
         assert GotoTreasuresLightward(test_context, value).mode is TLMode(value)
+
+    with pytest.raises(ValueError) as member_exc_info:
+        GotoTreasuresLightward(test_context, TLMode.FORGOTTEN_HALL)
+    for value in _MODE_VALUES:
+        assert value in str(member_exc_info.value), (
+            f'传枚举成员的报错里也应有可用值 {value}:{member_exc_info.value}')
+
+
+@pytest.mark.parametrize(
+    ('mode', 'frame', 'stub_screen', 'expected_status', 'end_node'),
+    [
+        (TLMode.FORGOTTEN_HALL, _POPUP_FRAME, None, '点击失败 NODE_FIRST_CLICK_EMPTY', '选关收尾'),
+        (TLMode.FORGOTTEN_HALL, _RECALL_FRAME, None, '点击失败 切换器-混沌回忆', '选关收尾'),
+        (TLMode.PURE_FICTION, _PF_INTRO_FRAME, '虚构叙事-选关', '点击失败 按钮-开启故事', '虚构叙事收尾'),
+        (TLMode.APOCALYPTIC_SHADOW, _AS_INTRO_FRAME, '末日幻影-选关', '点击失败 按钮-前往挑战', '末日幻影收尾'),
+    ],
+    ids=['紊流弹窗', '回忆视图', '虚构叙事开场页', '末日幻影开场页'],
+)
+def test_settle_click_not_delivered_reports_cause(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: TLMode,
+    frame: tuple[str, str],
+    stub_screen: str | None,
+    expected_status: str,
+    end_node: str,
+) -> None:
+    """收尾节点的点击没点成(控制器报告点击失败)时,点击调用返回的失败原样返回:节点按重试
+    预算失败,终态消息带着真实原因「点击失败 <区域>」。旧代码把返回值丢掉,同样点满预算
+    才失败,但终态只写「选关-紊流弹窗」这类分支名,看不出点没点成、查不出真因。
+    紊流弹窗、回忆视图两个起点走入口宽松判定(真识别);两个开场页没有精准识别档,
+    认画面桩固定认成对应选关页直接进收尾,开场页判定锚照存档帧真识别。"""
+    _require_screens(test_context, [frame])
+    ctrl = fixture_controller
+    ctrl.set_phases([{'frame': frame}])
+    if stub_screen is None:
+        _stub_screen_check(monkeypatch, ctrl, [{'frame': frame}])
+    else:
+        def _fixed_check_screen(self, screen=None, screen_name_list=None, crop_first=False):
+            return stub_screen
+
+        monkeypatch.setattr(GotoTreasuresLightward, 'check_and_update_current_screen',
+                            _fixed_check_screen)
+
+    def _fail_click(pos=None, press_time=0, pc_alt=False, gamepad_key=None) -> bool:
+        return False
+
+    monkeypatch.setattr(ctrl, 'click', _fail_click)
+    op = _WatchedGoto(test_context, mode)
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'点击全没点成应失败:{result.status!r}'
+    assert expected_status in (result.status or ''), (
+        f'终态消息应带着点击没点成的真实原因 {expected_status}:{result.status!r}')
+    assert op._current_node.cn == end_node, f'应停在 {end_node}:{op._current_node.cn}'
+    assert not ctrl.recorded_clicks, f'控制器没点成不应有点击落账:{ctrl.recorded_clicks}'
+
+
+def test_category_select_first_click_ignored_then_arrives(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """起点在忘却之庭选中的分类页(右面板已显示着它的「按钮-传送-卡片式」)、目标虚构叙事:
+    第一下点「分类-虚构叙事」没被游戏受理(点击发出去了,画面停在原帧),到达证据
+    「分类-虚构叙事-选中」仍为假——再点一次,第二下选中后才点传送、进对玩法。
+    旧证据(右面板「按钮-传送-卡片式」)在这一帧就为真:第一下没生效时会零点击误判选中,
+    接着点传送进的是面板上那个别的玩法(忘却之庭),然后收尾节点重试到上限失败。
+    异相仲裁选中的帧右面板是「前往挑战」、没有传送按钮,分辨不出新旧证据,不用它当起点。"""
+    ctrl = fixture_controller
+    phases = [
+        {'frame': _CATEGORY_FH_FRAME, 'exit': ('on_click_in', *_PF_CATEGORY)},
+        {'frame': _CATEGORY_PF_FRAME, 'exit': ('on_click_in', *_TRANSFER)},
+        {'frame': _PF_SELECT_FRAME},
+    ]
+    _require_screens(test_context, [phase['frame'] for phase in phases])
+    ctrl.set_phases(phases)
+    _stub_screen_check(monkeypatch, ctrl, phases)
+    # 第一次点击游戏没受理:控制器层面点出去了,画面不动
+    orig_advance = ctrl._maybe_advance_on_click
+    ignored = 1
+
+    def _advance_with_first_ignored(pos) -> None:
+        nonlocal ignored
+        if pos is not None and ignored > 0:
+            ignored -= 1
+            return
+        orig_advance(pos)
+
+    monkeypatch.setattr(ctrl, '_maybe_advance_on_click', _advance_with_first_ignored)
+    op = _WatchedGoto(test_context, TLMode.PURE_FICTION)
+    op._init_watchdog()
+    trace = _click_trace(
+        ctrl, monkeypatch,
+        lambda: op._current_node.cn if op._current_node is not None else '')
+    result = _run_execute(test_context, op)
+
+    assert result.success, (
+        f'第二下点分类生效后应走通:status={result.status!r} '
+        f'phase_idx={ctrl.phase_idx} clicks={trace}')
+    assert ctrl.phase_idx == 2, f'应推进到虚构叙事选关帧:phase_idx={ctrl.phase_idx}'
+    assert op._current_node.cn == '虚构叙事收尾', f'应走到虚构叙事收尾:{op._current_node.cn}'
+    _assert_click_trace(test_context, trace, [
+        (0, '分类页选目标', _PF_CATEGORY),
+        (0, '分类页选目标', _PF_CATEGORY),
+        (1, '虚构叙事进入', _TRANSFER),
+    ])
