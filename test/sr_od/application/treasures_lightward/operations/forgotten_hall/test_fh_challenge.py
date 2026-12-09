@@ -2,11 +2,12 @@
 
 锁设计约定(见 src/sr_od/application/treasures_lightward/operations/forgotten_hall/challenge.py 类 docstring):
 - 名单必须恰好 8 人:少了、或 12 人(子 op 都接受,但那是没适配的星启布局)在构造时拒绝;
-- 入口只认忘却之庭-编队:不在编队屏显式失败、零点击,消息写明前置(先点目标关卡的水晶);
+- 入口只认忘却之庭-编队:不在编队屏显式失败、零点击,消息写明前置(跑进关操作单元
+  TlFhEnterStage);
 - 全链:认出编队屏 → 填人 → 点「按钮-最终开始」并验证编队屏标题行消失 → 战斗;
   子 op 的返回状态原样透传成整个 op 的结果,名单按前 4 人/后 4 人切成两个节点交给战斗 op;
-- 点了「最终开始」编队屏不走:点击数到上限就失败,不会无限点下去(带到达验证的点击在
-  验证不过时是等待,不计节点重试预算,封顶要节点自己设)。
+- 点「最终开始」走三步统一写法:先验编队屏标题行消失、再查连点上限 6、最后才点
+  (不传 until);编队屏不走点到上限就失败,找不到按钮的重试轮不计入点击计数。
 
 填人和战斗两个子 op 是已实机验证的独立 op,这里替换成桩,只测本 op 的入口判定、串联、
 点击与透传。
@@ -133,7 +134,7 @@ def test_not_on_team_screen_fails_without_click(
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """起点在选关屏(调用方忘了点水晶):入口认不出编队屏,显式失败且零点击。"""
+    """起点在选关屏(调用方没跑进关操作单元):入口认不出编队屏,显式失败且零点击。"""
     _require_screens(test_context, [_SELECT_FRAME])
     fixture_controller.set_phases([{'frame': _SELECT_FRAME}])
     op = _WatchedChallenge(test_context, _eight_names(test_context))
@@ -143,8 +144,8 @@ def test_not_on_team_screen_fails_without_click(
     assert not result.success, '不在编队屏应显式失败而非假装成功'
     assert not fixture_controller.recorded_clicks, (
         f'不在编队屏不应有任何点击:{fixture_controller.recorded_clicks}')
-    assert '水晶' in (result.status or ''), (
-        f'失败消息应写明前置(先点目标关卡的水晶):{result.status!r}')
+    assert 'TlFhEnterStage' in (result.status or ''), (
+        f'失败消息应指向进关操作单元 TlFhEnterStage:{result.status!r}')
 
 
 def test_full_chain_passes_sub_op_results_through(
@@ -205,6 +206,68 @@ def test_start_click_capped_when_team_screen_stays(
     assert _clicks_in(fixture_controller, _TEAM_SCREEN, '按钮-最终开始') == limit, (
         f'「最终开始」应恰好点到上限 {limit} 次:{fixture_controller.recorded_clicks}')
     assert calls['battle'] == 0, f'没离开编队屏不应进战斗:{calls}'
+
+
+def test_start_sixth_click_leaving_team_screen_arrives(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """第 6 次点完「最终开始」编队屏才离开:节点算成功、流向「节点战斗」,
+    不再点第 7 次(上限判断若写在到达验证之前,第 6 次的结果就验不到)。"""
+    _require_screens(test_context, [_TEAM_FRAME, _SELECT_FRAME])
+    limit = TlForgottenHallChallenge._START_CLICK_LIMIT
+    fixture_controller.set_phases(
+        [{'frame': _TEAM_FRAME,
+          'exit': ('on_click_in', _TEAM_SCREEN, '按钮-最终开始')}] * limit
+        + [{'frame': _SELECT_FRAME}])
+    calls = _stub_sub_ops(monkeypatch)
+    op = _WatchedChallenge(test_context, _eight_names(test_context))
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert result.success, (
+        f'第 {limit} 次点完编队屏离开应算成功:status={result.status!r} '
+        f'phase_idx={fixture_controller.phase_idx}')
+    assert result.status == TlFhBattleOp.STATUS_SUCCESS, (
+        f'成功后应照常流向节点战斗并透传其结果:{result.status!r}')
+    assert calls['battle'] == 1, f'编队屏离开后应进战斗:{calls}'
+    assert _clicks_in(fixture_controller, _TEAM_SCREEN, '按钮-最终开始') == limit, (
+        f'第 {limit} 次点完后不应再点第 {limit + 1} 次:{fixture_controller.recorded_clicks}')
+    assert fixture_controller.phase_idx == limit, (
+        f'应推进到编队屏离开后的帧:phase_idx={fixture_controller.phase_idx}')
+
+
+def test_start_not_found_retries_not_counted_as_clicks(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """找不到「按钮-最终开始」的重试轮不计入点击计数:重试到节点上限转失败时,
+    点击计数仍是 0、一次都没点过,失败状态是「未找到」而不是连点上限的文案。"""
+    _require_screens(test_context, [_TEAM_FRAME])
+    fixture_controller.set_phases([{'frame': _TEAM_FRAME}])
+    calls = _stub_sub_ops(monkeypatch)
+
+    def fake_find_and_click_area(self, screen=None, screen_name=None, area_name=None, **kwargs):
+        return self.round_retry(f'未找到 {area_name}', wait=2)
+
+    monkeypatch.setattr(
+        TlForgottenHallChallenge, 'round_by_find_and_click_area', fake_find_and_click_area)
+    op = _WatchedChallenge(test_context, _eight_names(test_context))
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert not result.success, '找不到按钮重试到上限应失败'
+    assert '未找到' in (result.status or ''), (
+        f'失败状态应是重试文案(未找到按钮):{result.status!r}')
+    assert '编队屏没有消失' not in (result.status or ''), (
+        f'找不到按钮的重试轮不计入点击计数,不应触达连点上限的失败文案:{result.status!r}')
+    assert op._start_clicks == 0, (
+        f'找不到按钮的重试轮不应计入点击计数:_start_clicks={op._start_clicks}')
+    assert not fixture_controller.recorded_clicks, (
+        f'找不到按钮不应有任何点击:{fixture_controller.recorded_clicks}')
+    assert calls['battle'] == 0, f'没发起挑战不应进战斗:{calls}'
 
 
 def test_fh_return_to_top_verified(
