@@ -8,14 +8,22 @@
 
 OFF_PATH 分支(委托 BackToNormalWorldPlus)内部分支依赖多画面 area,fixture
 剧本难覆盖,由实机 run_operation 验证(编队屏起跑即命中该分支),本文件不测。
+
+入口先走框架认画面、带到达验证的点击不传 until 且各设连点上限(出处 = 同文件
+「识别当前画面」「逐光捡金内退出一步」两个节点和离开表 _LEAVE_TABLE;文件下半部分):
+- 入口认出目标玩法自己的选关页:经边流向收尾节点,零点击成功(漏接边 = 以入口状态静默成功);
+- 忘却之庭编队屏起跑:经 AT_TEAM 点返回箭头回选关,不零点击误进选关收尾;
+- 起点在别的玩法的画面:退出节点按离开表点出口退一步(退到大世界也算走通),再走完菜单链;
+- 退出节点和入口链上四处等待循环的点击:画面不动点满 6 次转失败、不再点,第 6 次点完到达算成功。
+这些用例的认画面打桩(不跑真识别),桩按剧本当前帧的画面名应答;找按钮和到达证据照存档帧真识别。
 """
 
 from __future__ import annotations
 
-import pytest
+from collections.abc import Callable
+from types import SimpleNamespace
 
-from sr_od.application.treasures_lightward.operations.goto_treasures_lightward import GotoTreasuresLightward, TLMode
-from sr_od.operations.sr_operation import SrOperation
+import pytest
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import (
     FixtureController,
@@ -24,6 +32,14 @@ from test.harness.fixture_controller import (
     fast_sleep,
     reset_running_state,
 )
+
+from one_dragon.base.geometry.point import Point
+from one_dragon.base.screen.screen_utils import FindAreaResultEnum, find_area
+from sr_od.application.treasures_lightward.operations.goto_treasures_lightward import (
+    GotoTreasuresLightward,
+    TLMode,
+)
+from sr_od.operations.sr_operation import SrOperation
 
 _WORLD_FRAME = ('大世界', '普通')
 _MENU_FRAME = ('菜单', '菜单-无邮件红点')
@@ -191,3 +207,392 @@ def test_as_from_category_success(
         '卡片式传送点击缺失'
     assert fixture_controller.click_hit_area('末日幻影-开场', '按钮-前往挑战'), \
         '开场页前往挑战点击缺失'
+
+
+# ---------------------------------------------------------------------------
+# 入口先走框架认画面、带到达验证的点击各设连点上限(出处 = goto_treasures_lightward.py 的
+# 「识别当前画面」「逐光捡金内退出一步」两个节点和离开表 _LEAVE_TABLE)。
+# 这些用例的认画面打桩;找按钮和到达证据照存档帧真识别。
+# ---------------------------------------------------------------------------
+
+_CLICK_LIMIT = 6  #: 设计定的连点上限。故意写死、不从被测代码的常量取:常量被改时上限用例要变红
+
+_PF_SELECT_FRAME = ('虚构叙事-选关', '默认')
+_AS_SELECTING_FRAME = ('末日幻影-选关', '难度03进行中')
+_TEAM_FRAME = ('忘却之庭-编队', '编队屏-角色列表')
+_POPUP_FRAME = ('逐光捡金-紊流弹窗', '弹窗')
+_RECALL_FRAME = ('逐光捡金-回忆视图', '回忆视图-天艟求仙迷航录')
+_CATEGORY_PF_FRAME = ('指南-逐光捡金', '分类页-虚构叙事选中')
+
+_EXIT_NODE = '逐光捡金内退出一步'
+_BACK_ARROW = ('忘却之庭-编队', '按钮-返回箭头')
+_TL_CLOSE_X = ('逐光捡金', '按钮-关闭X')
+_AS_CLOSE_X = ('末日幻影-选关', '按钮-关闭X')
+_POPUP_BLANK = ('逐光捡金', 'NODE_FIRST_CLICK_EMPTY')
+_PF_CATEGORY = ('指南-逐光捡金', '分类-虚构叙事')
+_TRANSFER = ('指南-逐光捡金', '按钮-传送-卡片式')
+
+# 一步 = (帧, 在这一帧上点了会切到下一帧的区域, 发出这次点击的节点);帧在剧本里的次序就是它的下标
+_Step = tuple[tuple[str, str], tuple[str, str], str]
+
+#: 大世界走到虚构叙事选关要点的那几步
+_WORLD_TO_PF: list[_Step] = [
+    (_WORLD_FRAME, ('大世界-普通', '左上图标-菜单'), '大世界打开菜单'),
+    (_MENU_FRAME, ('菜单', '入口-指南'), '菜单进指南'),
+    (_GUIDE_FRAME, ('星际和平指南', 'TAB-逐光捡金'), '指南切逐光捡金tab'),
+    (_CATEGORY_FH_FRAME, _PF_CATEGORY, '分类页选目标'),
+    (_CATEGORY_PF_FRAME, _TRANSFER, '虚构叙事进入'),
+]
+
+
+def _phases_from(steps: list[_Step], last: tuple[str, str]) -> list[dict]:
+    """每帧点一下的步骤加上终点帧 → 剧本。"""
+    return [{'frame': frame, 'exit': ('on_click_in', *area)} for frame, area, _ in steps] + [
+        {'frame': last}]
+
+
+def _expected(steps: list[_Step]) -> list[tuple[int, str, tuple[str, str]]]:
+    """每帧点一下的步骤 → 期望的点击轨迹:第 i 次点击发生在第 i 帧、由发出它的那个节点点、
+    落在那一帧要点的区域里。"""
+    return [(i, node, area) for i, (_, area, node) in enumerate(steps)]
+
+
+def _stub_screen_check(
+    monkeypatch: pytest.MonkeyPatch, ctrl: FixtureController, phases: list[dict],
+) -> list[list[str] | None]:
+    """认画面打桩(不跑真识别):按剧本当前帧的画面名返回,这个画面名不在传进来的列表里就返回 None
+    (与框架认不出画面时一致)。返回它记下的每一次调用传进来的列表。"""
+    seen: list[list[str] | None] = []
+
+    def _fake_check_screen(self, screen=None, screen_name_list=None, crop_first=False):
+        seen.append(list(screen_name_list) if screen_name_list is not None else None)
+        current = phases[ctrl.phase_idx]['frame'][0]
+        if screen_name_list is not None and current in screen_name_list:
+            return current
+        return None
+
+    monkeypatch.setattr(GotoTreasuresLightward, 'check_and_update_current_screen',
+                        _fake_check_screen)
+    return seen
+
+
+def _click_trace(
+    ctrl: FixtureController, monkeypatch: pytest.MonkeyPatch, current_node: Callable[[], str],
+) -> list[tuple[int, str, Point]]:
+    """记下每次点击:点击时剧本停在第几帧、当时在哪个节点、点在哪。三个关闭叉和返回箭头的
+    矩形互相重叠,只看点击位置分不出点的是哪个画面上的区域;同一个出口又可能由不同的节点点,
+    所以帧、节点、位置三样要一起对。"""
+    trace: list[tuple[int, str, Point]] = []
+    orig_click = ctrl.click
+
+    def _click(pos=None, press_time=0, pc_alt=False, gamepad_key=None) -> bool:
+        if pos is not None:
+            trace.append((ctrl.phase_idx, current_node(), Point(int(pos.x), int(pos.y))))
+        return orig_click(pos, press_time=press_time, pc_alt=pc_alt, gamepad_key=gamepad_key)
+
+    monkeypatch.setattr(ctrl, 'click', _click)
+    return trace
+
+
+def _run_goto(
+    test_context: SrTestContext,
+    ctrl: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    phases: list[dict],
+    mode: TLMode,
+) -> SimpleNamespace:
+    """按剧本跑一遍导航操作单元:认画面打桩,点击连同时停在哪一帧、在哪个节点一起记。
+    返回 op / result / candidate_lists(认画面桩记下的候选列表)/ clicks(点击轨迹)。"""
+    _require_screens(test_context, [phase['frame'] for phase in phases])
+    ctrl.set_phases(phases)
+    seen = _stub_screen_check(monkeypatch, ctrl, phases)
+    op = _WatchedGoto(test_context, mode)
+    op._init_watchdog()
+    trace = _click_trace(
+        ctrl, monkeypatch,
+        lambda: op._current_node.cn if op._current_node is not None else '')
+    result = _run_execute(test_context, op)
+    return SimpleNamespace(op=op, result=result, candidate_lists=seen, clicks=trace)
+
+
+def _in_area(test_context: SrTestContext, area: tuple[str, str], pt: Point) -> bool:
+    """点击位置是否落在建档区域里。"""
+    rect = test_context.screen_loader.get_area(*area).rect
+    return rect.x1 <= pt.x <= rect.x2 and rect.y1 <= pt.y <= rect.y2
+
+
+def _assert_click_trace(
+    test_context: SrTestContext,
+    clicks: list[tuple[int, str, Point]],
+    expected: list[tuple[int, str, tuple[str, str]]],
+) -> None:
+    """点击轨迹与 expected 一一对应:第 i 次点击发生在剧本第 expected[i][0] 帧、由节点
+    expected[i][1] 发出、落在区域 expected[i][2] 里。点了几次也由它定住。"""
+    assert [(idx, node) for idx, node, _ in clicks] == [(idx, node) for idx, node, _ in expected], (
+        f'点击发生的帧和节点的序列不对(含点了几次):{[(idx, node) for idx, node, _ in clicks]},'
+        f'期望 {[(idx, node) for idx, node, _ in expected]}')
+    for i, (_, _, area) in enumerate(expected):
+        assert _in_area(test_context, area, clicks[i][2]), (
+            f'第 {i + 1} 次点击应落在 {area},实际 {clicks[i][2]}')
+
+
+def _assert_intro_screen_never_candidate(candidate_lists: list[list[str] | None]) -> None:
+    """认画面的候选列表里永远没有「末日幻影-开场」:它的判定锚「前往挑战」在异相仲裁选中的
+    分类页上也会对上,放进列表会把分类页认成开场页。"""
+    assert candidate_lists, '没有调过认画面'
+    assert all(names is not None and '末日幻影-开场' not in names for names in candidate_lists), (
+        candidate_lists)
+
+
+def _assert_zero_click_arrived(
+    test_context: SrTestContext,
+    ctrl: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    frame: tuple[str, str],
+    mode: TLMode,
+    entry_status: str,
+    settle_node: str,
+) -> None:
+    run = _run_goto(test_context, ctrl, monkeypatch, [{'frame': frame}], mode)
+
+    assert run.result.success, f'应直接成功:status={run.result.status!r}'
+    assert run.result.status != entry_status, (
+        f'入口返回 {entry_status} 以后整个操作单元就结束了,没有经边流向「{settle_node}」'
+        f'(漏接这条边 = 以入口状态静默成功)')
+    assert run.op._current_node.cn == settle_node, (
+        f'入口的 {entry_status} 应流向「{settle_node}」,实际停在 {run.op._current_node.cn}')
+    assert not run.clicks, f'已经在终点应零点击:{run.clicks}'
+    assert ctrl.phase_idx == 0, '不应有帧推进'
+    _assert_intro_screen_never_candidate(run.candidate_lists)
+
+
+def test_pf_from_pf_select_zero_click(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """起点已经在虚构叙事选关、目标虚构叙事:零点击直接成功。入口认出选关页返回 AT_PF_SELECT,
+    要经边流向「虚构叙事收尾」收口——漏接这条边时,入口一返回整个操作单元就以 AT_PF_SELECT
+    成功结束(静默假成功)。"""
+    _assert_zero_click_arrived(test_context, fixture_controller, monkeypatch,
+                               _PF_SELECT_FRAME, TLMode.PURE_FICTION, 'AT_PF_SELECT', '虚构叙事收尾')
+
+
+def test_as_from_as_select_zero_click(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """起点在末日幻影选关的「难度进行中」状态、目标末日幻影:零点击直接成功(不用切难度)。
+    入口认出选关页返回 AT_AS_SELECT,要经边流向「末日幻影收尾」收口;收尾节点自己的成功条件
+    在这一帧上对得上,开场页那一组条件对不上。"""
+    _assert_zero_click_arrived(test_context, fixture_controller, monkeypatch,
+                               _AS_SELECTING_FRAME, TLMode.APOCALYPTIC_SHADOW,
+                               'AT_AS_SELECT', '末日幻影收尾')
+
+
+def test_fh_from_team_back_to_select(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """起点在忘却之庭编队屏、目标忘却之庭:入口认出编队屏(认画面打桩)返回 AT_TEAM,由
+    「编队返回选关」点「按钮-返回箭头」回到选关页,「选关收尾」成功,点击落在返回箭头上。
+    编队屏左上的「忘却之庭」和选关页同位同文,不能按这一个字样把编队屏当成选关页、零点击
+    放进选关收尾。到达证据照存档帧真识别:编队屏上 FH_TITLE 命中、但「标题-编队行」也命中,
+    不算到达。"""
+    run = _run_goto(test_context, fixture_controller, monkeypatch, [
+        {'frame': _TEAM_FRAME, 'exit': ('on_click_in', *_BACK_ARROW)},
+        {'frame': _SELECT_FRAME},
+    ], TLMode.FORGOTTEN_HALL)
+
+    assert run.result.success, (
+        f'编队屏起跑应回选关成功:status={run.result.status!r} clicks={run.clicks}')
+    assert run.op._current_node.cn == '选关收尾', f'应经「编队返回选关」到选关收尾:{run.op._current_node.cn}'
+    assert fixture_controller.phase_idx == 1, '应推进到选关帧'
+    _assert_click_trace(test_context, run.clicks, [(0, '编队返回选关', _BACK_ARROW)])
+
+
+@pytest.mark.parametrize(
+    'start_steps',
+    [
+        [(_AS_SELECT_FRAME, _AS_CLOSE_X, _EXIT_NODE)],
+        [(_TEAM_FRAME, _BACK_ARROW, _EXIT_NODE)] * _CLICK_LIMIT
+        + [(_SELECT_FRAME, _TL_CLOSE_X, _EXIT_NODE)],
+    ],
+    ids=['末日幻影选关起', '忘却之庭编队起'],
+)
+def test_cross_mode_exit_then_full_chain(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    start_steps: list[_Step],
+) -> None:
+    """起点在别的玩法的画面、目标虚构叙事:退出节点按离开表点出口退一步,落在大世界由
+    开头的判定收口返回 AT_WORLD,再走完菜单链到虚构叙事选关。
+    编队屏起的一组:返回箭头点了 6 次才切到逐光捡金选关,选关页还要再点一次关闭叉——
+    换屏时连点计数不清零的话,这时已经到上限,选关页一下都点不了。
+    入口节点和退出节点调认画面传的候选列表里都不能有「末日幻影-开场」。"""
+    steps = start_steps + _WORLD_TO_PF
+    run = _run_goto(test_context, fixture_controller, monkeypatch,
+                    _phases_from(steps, _PF_SELECT_FRAME), TLMode.PURE_FICTION)
+
+    assert run.result.success, (
+        f'跨玩法退出再走全链应成功:status={run.result.status!r} '
+        f'phase_idx={fixture_controller.phase_idx} clicks={run.clicks}')
+    assert run.result.status != 'AT_PF_SELECT', (
+        '退出节点返回 AT_PF_SELECT 以后整个操作单元就结束了,没有经边流向「虚构叙事收尾」')
+    assert run.op._current_node.cn == '虚构叙事收尾', (
+        f'应走到虚构叙事收尾:{run.op._current_node.cn}')
+    assert fixture_controller.phase_idx == len(steps), '应推进到虚构叙事选关帧'
+    _assert_click_trace(test_context, run.clicks, _expected(steps))
+    _assert_intro_screen_never_candidate(run.candidate_lists)
+
+
+#: 「逐光捡金内退出一步」的出口族:(名字, 走法, 失败消息里写的停留画面, 失败消息里写的到达证据)。
+#: 走法的第一步是这个出口族自己,后面是点完它落到的画面再往外走的步骤
+_EXIT_FAMILIES: list[tuple[str, list[_Step], str, str]] = [
+    ('逐光捡金选关', [(_SELECT_FRAME, _TL_CLOSE_X, _EXIT_NODE)], '逐光捡金', '角色图标'),
+    ('末日幻影选关', [(_AS_SELECT_FRAME, _AS_CLOSE_X, _EXIT_NODE)], '末日幻影-选关', '角色图标'),
+    ('忘却之庭编队',
+     [(_TEAM_FRAME, _BACK_ARROW, _EXIT_NODE), (_SELECT_FRAME, _TL_CLOSE_X, _EXIT_NODE)],
+     '忘却之庭-编队', '标题-编队行 消失'),
+    ('紊流弹窗',
+     [(_POPUP_FRAME, _POPUP_BLANK, _EXIT_NODE), (_SELECT_FRAME, _TL_CLOSE_X, _EXIT_NODE)],
+     '逐光捡金-紊流弹窗', '弹窗未关闭'),
+    ('回忆视图', [(_RECALL_FRAME, _TL_CLOSE_X, _EXIT_NODE)], '逐光捡金', '没退到大世界'),
+]
+
+
+@pytest.mark.parametrize('sixth_lands', [False, True], ids=['画面不变', '第6次点完切到落点'])
+@pytest.mark.parametrize(
+    ('family', 'steps', 'stop_screen', 'evidence'),
+    _EXIT_FAMILIES,
+    ids=[family[0] for family in _EXIT_FAMILIES],
+)
+def test_exit_step_click_capped(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    family: str,
+    steps: list[_Step],
+    stop_screen: str,
+    evidence: str,
+    sixth_lands: bool,
+) -> None:
+    """「逐光捡金内退出一步」的连点上限和第 6 次边界,目标都是虚构叙事,覆盖离开表的三个出口
+    (逐光捡金、忘却之庭编队、末日幻影选关)和忘却之庭两个没有精准识别档的子态(紊流弹窗、回忆视图)。
+    画面不变:同一个出口点满 6 次转失败,不再点第 7 次;失败消息写明停在哪个画面、点了哪个区域、
+    等的是哪条到达证据。到达证据在起始画面上必须为假,否则零点击就算到达、这里到不了失败。
+    第 6 次点完才切到落点(大世界,或先回逐光捡金选关再退到大世界):算成功,走完菜单链到
+    虚构叙事选关。编队屏、弹窗两组的前一屏把 6 次预算用满,换屏时计数不清零的话选关页点不了。"""
+    first, *rest = steps
+    if sixth_lands:
+        all_steps = [first] * _CLICK_LIMIT + rest + _WORLD_TO_PF
+        phases = _phases_from(all_steps, _PF_SELECT_FRAME)
+        expected = _expected(all_steps)
+    else:
+        phases = [{'frame': first[0]}]
+        expected = [(0, _EXIT_NODE, first[1])] * _CLICK_LIMIT
+    run = _run_goto(test_context, fixture_controller, monkeypatch, phases, TLMode.PURE_FICTION)
+
+    _assert_click_trace(test_context, run.clicks, expected)
+    if sixth_lands:
+        assert run.result.success, (
+            f'{family}: 第 {_CLICK_LIMIT} 次点完切到落点应算成功:status={run.result.status!r} '
+            f'phase_idx={fixture_controller.phase_idx} clicks={run.clicks}')
+        assert run.op._current_node.cn == '虚构叙事收尾', (
+            f'{family}: 应走完菜单链到虚构叙事收尾:{run.op._current_node.cn}')
+        assert fixture_controller.phase_idx == len(all_steps), '应推进到虚构叙事选关帧'
+        return
+
+    assert not run.result.success, (
+        f'{family}: 画面不变应在点满 {_CLICK_LIMIT} 次后转失败:status={run.result.status!r}')
+    assert run.op._current_node.cn == _EXIT_NODE, (
+        f'{family}: 应停在退出节点:{run.op._current_node.cn}')
+    status = run.result.status or ''
+    assert f'在{stop_screen}点了 {_CLICK_LIMIT} 次{first[1][1]}' in status, (
+        f'{family}: 失败消息应写明停在哪个画面、点了几次哪个区域:{status!r}')
+    assert evidence in status, f'{family}: 失败消息应写明等的是哪条到达证据:{status!r}'
+
+
+#: 入口链上原有的四处等待循环:(用例名, 目标玩法, 每帧点一下的步骤, 终点帧, 结局, 结束时停在的节点)。
+#: 「上限」= 画面一直不动,点满 6 次转失败;「第6次」= 第 6 次点完才切到落点,算成功;
+#: 「首轮必点」= 起点的右面板上已经有到达证据「按钮-传送-卡片式」,第一下仍点左侧的目标分类
+_ENTRY_CHAIN_CASES: list[
+    tuple[str, TLMode, list[_Step], tuple[str, str] | None, str, str]
+] = [
+    ('编队返回选关-上限', TLMode.FORGOTTEN_HALL,
+     [(_TEAM_FRAME, _BACK_ARROW, '编队返回选关')], None, '上限', '编队返回选关'),
+    ('编队返回选关-第6次', TLMode.FORGOTTEN_HALL,
+     [(_TEAM_FRAME, _BACK_ARROW, '编队返回选关')] * _CLICK_LIMIT, _SELECT_FRAME, '第6次', '选关收尾'),
+    ('大世界打开菜单-上限', TLMode.FORGOTTEN_HALL,
+     [(_WORLD_FRAME, ('大世界-普通', '左上图标-菜单'), '大世界打开菜单')], None, '上限', '大世界打开菜单'),
+    ('指南切逐光捡金tab-上限', TLMode.FORGOTTEN_HALL,
+     [(_GUIDE_FRAME, ('星际和平指南', 'TAB-逐光捡金'), '指南切逐光捡金tab')],
+     None, '上限', '指南切逐光捡金tab'),
+    ('分类页选目标-上限', TLMode.PURE_FICTION,
+     [(_CATEGORY_AA_FRAME, _PF_CATEGORY, '分类页选目标')], None, '上限', '分类页选目标'),
+    ('分类页选目标-首轮必点', TLMode.PURE_FICTION,
+     [(_CATEGORY_FH_FRAME, _PF_CATEGORY, '分类页选目标'),
+      (_CATEGORY_PF_FRAME, _TRANSFER, '虚构叙事进入')],
+     _PF_SELECT_FRAME, '首轮必点', '虚构叙事收尾'),
+]
+
+
+@pytest.mark.parametrize(
+    ('mode', 'steps', 'last', 'kind', 'end_node'),
+    [case[1:] for case in _ENTRY_CHAIN_CASES],
+    ids=[case[0] for case in _ENTRY_CHAIN_CASES],
+)
+def test_entry_chain_click_capped(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: TLMode,
+    steps: list[_Step],
+    last: tuple[str, str] | None,
+    kind: str,
+    end_node: str,
+) -> None:
+    """入口链上四处带到达验证的点击各设 6 次连点上限:编队返回选关(点返回箭头)、大世界打开菜单
+    (点手机图标)、指南切逐光捡金tab(点页签)、分类页选目标(点左侧目标分类)。
+    画面一直不动:点满 6 次转失败,不再点第 7 次,失败消息写明点了 6 次哪个区域。
+    编队返回选关的第 6 次边界:第 6 次点完返回箭头才回到选关页,算成功(上限判断若写在
+    到达验证之前,第 6 次的结果就验不到)。
+    分类页选目标首轮必点:忘却之庭、虚构叙事、末日幻影共用右面板的「按钮-传送-卡片式」,
+    起点的右面板已经是忘却之庭时这个按钮已经在画面上,第一下仍要点左侧的「分类-虚构叙事」;
+    先验证据再点的话会零点击判成选中,传送进了忘却之庭。"""
+    if kind == '首轮必点':
+        # 前提:起点这一帧(忘却之庭选中的分类页)的右面板上,到达证据确实已经显示着
+        start_image = test_context.load_screen(*steps[0][0])
+        found = find_area(
+            ctx=test_context, screen=start_image, screen_name=_TRANSFER[0], area_name=_TRANSFER[1])
+        assert found == FindAreaResultEnum.TRUE, (
+            f'起点帧 {steps[0][0]} 的右面板上应已有 {_TRANSFER[1]},否则测不到「首轮必点」')
+
+    if last is None:
+        phases = [{'frame': steps[0][0]}]
+        expected = [(0, steps[0][2], steps[0][1])] * _CLICK_LIMIT
+    else:
+        phases = _phases_from(steps, last)
+        expected = _expected(steps)
+    run = _run_goto(test_context, fixture_controller, monkeypatch, phases, mode)
+
+    _assert_click_trace(test_context, run.clicks, expected)
+    assert run.op._current_node.cn == end_node, (
+        f'结束时应停在「{end_node}」:{run.op._current_node.cn}')
+    if kind == '上限':
+        assert not run.result.success, (
+            f'画面不动应在点满 {_CLICK_LIMIT} 次后转失败:status={run.result.status!r}')
+        assert f'点了 {_CLICK_LIMIT} 次 {steps[0][1][1]}' in (run.result.status or ''), (
+            f'失败消息应写明点了 {_CLICK_LIMIT} 次哪个区域:{run.result.status!r}')
+        return
+
+    assert run.result.success, (
+        f'应成功:status={run.result.status!r} phase_idx={fixture_controller.phase_idx} clicks={run.clicks}')
+    assert fixture_controller.phase_idx == len(steps), '应推进到终点帧'
+    if kind == '首轮必点':
+        # 单独断言:右面板已有传送按钮,左侧的目标分类仍被点,而且是第一次点击
+        assert run.clicks[0][0] == 0 and _in_area(test_context, _PF_CATEGORY, run.clicks[0][2]), (
+            f'右面板已有传送按钮时,第一下仍要点左侧的 {_PF_CATEGORY[1]}:{run.clicks}')
