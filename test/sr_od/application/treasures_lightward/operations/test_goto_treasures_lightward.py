@@ -16,6 +16,8 @@ OFF_PATH 分支(委托 BackToNormalWorldPlus)内部分支依赖多画面 area,fi
 - 起点在别的玩法的画面:退出节点按离开表点出口退一步(退到大世界也算走通),再走完菜单链;
 - 退出节点和入口链上四处等待循环的点击:画面不动点满 6 次转失败、不再点,第 6 次点完到达算成功。
 这些用例的认画面打桩(不跑真识别),桩按剧本当前帧的画面名应答;找按钮和到达证据照存档帧真识别。
+- 目标忘却之庭、起点在紊流弹窗或回忆视图:「选关收尾」真的点掉弹窗、切回混沌回忆;画面不动时点满节点的重试预算后失败;
+- 大世界打开菜单:控制器报告没点成的点击不计数;mode 传枚举的成员名时报错里列出可用值。
 """
 
 from __future__ import annotations
@@ -235,9 +237,11 @@ _TRANSFER = ('指南-逐光捡金', '按钮-传送-卡片式')
 # 一步 = (帧, 在这一帧上点了会切到下一帧的区域, 发出这次点击的节点);帧在剧本里的次序就是它的下标
 _Step = tuple[tuple[str, str], tuple[str, str], str]
 
+_MENU_ICON = ('大世界-普通', '左上图标-菜单')
+
 #: 大世界走到虚构叙事选关要点的那几步
 _WORLD_TO_PF: list[_Step] = [
-    (_WORLD_FRAME, ('大世界-普通', '左上图标-菜单'), '大世界打开菜单'),
+    (_WORLD_FRAME, _MENU_ICON, '大世界打开菜单'),
     (_MENU_FRAME, ('菜单', '入口-指南'), '菜单进指南'),
     (_GUIDE_FRAME, ('星际和平指南', 'TAB-逐光捡金'), '指南切逐光捡金tab'),
     (_CATEGORY_FH_FRAME, _PF_CATEGORY, '分类页选目标'),
@@ -511,7 +515,7 @@ def test_exit_step_click_capped(
     assert run.op._current_node.cn == _EXIT_NODE, (
         f'{family}: 应停在退出节点:{run.op._current_node.cn}')
     status = run.result.status or ''
-    assert f'在{stop_screen}点了 {_CLICK_LIMIT} 次{first[1][1]}' in status, (
+    assert f'在{stop_screen}点了 {_CLICK_LIMIT} 次 {first[1][1]}' in status, (
         f'{family}: 失败消息应写明停在哪个画面、点了几次哪个区域:{status!r}')
     assert evidence in status, f'{family}: 失败消息应写明等的是哪条到达证据:{status!r}'
 
@@ -596,3 +600,104 @@ def test_entry_chain_click_capped(
         # 单独断言:右面板已有传送按钮,左侧的目标分类仍被点,而且是第一次点击
         assert run.clicks[0][0] == 0 and _in_area(test_context, _PF_CATEGORY, run.clicks[0][2]), (
             f'右面板已有传送按钮时,第一下仍要点左侧的 {_PF_CATEGORY[1]}:{run.clicks}')
+
+
+#: 「选关收尾」处理忘却之庭两个子态时点的地方:(起点帧, 在这一帧上点了会切到混沌回忆选关帧的区域)
+_SETTLE_STARTS: list[tuple[tuple[str, str], tuple[str, str]]] = [
+    (_POPUP_FRAME, _POPUP_BLANK),
+    (_RECALL_FRAME, ('逐光捡金', '切换器-混沌回忆')),
+]
+
+#: 「选关收尾」一轮点一下并返回重试,节点的重试上限是 12 次,加上首轮一共这么多轮,点满转失败。
+#: 故意写死、不读被测代码:重试上限变了这条用例要变红
+_SETTLE_ROUNDS = 13
+
+#: mode 的四个合法值(枚举 TLMode 的值)
+_MODE_VALUES = ('forgotten_hall', 'pure_fiction', 'apocalyptic_shadow', 'anomaly_arbitration')
+
+
+@pytest.mark.parametrize(('frame', 'area'), _SETTLE_STARTS, ids=['紊流弹窗', '回忆视图'])
+def test_fh_from_popup_or_recall_to_chaos_select(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    frame: tuple[str, str],
+    area: tuple[str, str],
+) -> None:
+    """目标忘却之庭、起点在紊流弹窗或回忆视图:入口宽松判出是自己的选关页,经 AT_TREASURES 进「选关收尾」,
+    由它点掉弹窗、或切回混沌回忆,到混沌回忆选关帧成功。断言这一下真的点了、落在建档区域里:
+    这两下点不下去时节点零点击空转,重试到上限后失败。"""
+    run = _run_goto(test_context, fixture_controller, monkeypatch, [
+        {'frame': frame, 'exit': ('on_click_in', *area)},
+        {'frame': _SELECT_FRAME},
+    ], TLMode.FORGOTTEN_HALL)
+
+    assert run.result.success, (
+        f'{frame} 起跑应回到混沌回忆选关:status={run.result.status!r} clicks={run.clicks}')
+    assert run.op._current_node.cn == '选关收尾', f'应由选关收尾收口:{run.op._current_node.cn}'
+    assert fixture_controller.phase_idx == 1, '应推进到混沌回忆选关帧'
+    _assert_click_trace(test_context, run.clicks, [(0, '选关收尾', area)])
+
+
+@pytest.mark.parametrize(('frame', 'area'), _SETTLE_STARTS, ids=['紊流弹窗', '回忆视图'])
+def test_settle_click_bounded_by_node_retries(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    frame: tuple[str, str],
+    area: tuple[str, str],
+) -> None:
+    """画面一直停在紊流弹窗或回忆视图:「选关收尾」每轮点一下并返回重试,点满节点的重试预算后失败,
+    不会无限点下去。"""
+    run = _run_goto(test_context, fixture_controller, monkeypatch, [{'frame': frame}], TLMode.FORGOTTEN_HALL)
+
+    assert not run.result.success, (
+        f'画面不动应在点满 {_SETTLE_ROUNDS} 轮后转失败:status={run.result.status!r}')
+    assert run.op._current_node.cn == '选关收尾', f'应停在选关收尾:{run.op._current_node.cn}'
+    assert [(idx, node) for idx, node, _ in run.clicks] == [(0, '选关收尾')] * _SETTLE_ROUNDS, (
+        f'应点 {_SETTLE_ROUNDS} 下就停,实际 {len(run.clicks)} 下:{run.clicks}')
+    assert all(_in_area(test_context, area, pt) for _, _, pt in run.clicks), f'每一下都应落在 {area}:{run.clicks}'
+
+
+def test_menu_click_not_delivered_not_counted(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """大世界打开菜单:控制器报告没点成的点击不计数,返回重试;没点成的不占 6 次连点上限。
+    前 6 下都没点成、第 7 下才点成:仍然走得通。计数不看返回值的话,第 7 轮已经到上限,一下都点不了。"""
+    orig_click = fixture_controller.click
+    undelivered = _CLICK_LIMIT
+
+    def _click(pos=None, press_time=0, pc_alt=False, gamepad_key=None) -> bool:
+        nonlocal undelivered
+        if pos is not None and undelivered > 0:
+            undelivered -= 1
+            return False
+        return orig_click(pos, press_time=press_time, pc_alt=pc_alt, gamepad_key=gamepad_key)
+
+    monkeypatch.setattr(fixture_controller, 'click', _click)
+    run = _run_goto(test_context, fixture_controller, monkeypatch,
+                    _phases_from(_WORLD_TO_PF, _PF_SELECT_FRAME), TLMode.PURE_FICTION)
+
+    assert run.result.success, (
+        f'没点成的点击不占上限,第 {_CLICK_LIMIT + 1} 下点成应走得通:status={run.result.status!r} '
+        f'phase_idx={fixture_controller.phase_idx} clicks={run.clicks}')
+    assert run.op._current_node.cn == '虚构叙事收尾', (
+        f'应走到虚构叙事收尾:{run.op._current_node.cn}')
+    _assert_click_trace(
+        test_context, run.clicks,
+        [(0, '大世界打开菜单', _MENU_ICON)] * _CLICK_LIMIT + _expected(_WORLD_TO_PF))
+
+
+def test_mode_rejects_member_name_and_lists_valid_values(test_context: SrTestContext) -> None:
+    """mode 传枚举的成员名不认:构造时抛 ValueError,消息里列出四个可用值,调用方照着能自纠;
+    传枚举的值(字符串)都能构造。"""
+    with pytest.raises(ValueError) as exc_info:
+        GotoTreasuresLightward(test_context, 'FORGOTTEN_HALL')
+
+    message = str(exc_info.value)
+    assert "'FORGOTTEN_HALL'" in message, f'报错应写明传错的是哪个值:{message}'
+    for value in _MODE_VALUES:
+        assert value in message, f'报错里缺可用值 {value}:{message}'
+        assert GotoTreasuresLightward(test_context, value).mode is TLMode(value)
