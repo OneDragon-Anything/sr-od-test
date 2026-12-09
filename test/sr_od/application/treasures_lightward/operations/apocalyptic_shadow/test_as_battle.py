@@ -1,4 +1,4 @@
-"""TlAsBattleOp 流程测试(fixture 剧本,不连真游戏;施放秘技子 op 打桩)。
+"""TlAsBattleOp(末日幻影)流程测试(fixture 剧本,不连真游戏;施放秘技子 op 打桩)。
 
 锁行为(出处 = battle.py「战斗循环」节点在节点画面待命面板上的两支):
 - 已施秘技后的开战 = 前进 2 秒 + 框架标准开战(不带 Alt 的普通左键点击画面中心)。
@@ -44,7 +44,7 @@ _ATTACK_LIMIT = 4  #: 设计定的发起攻击次数上限。故意写死、不�
 _SCREEN_CENTER = (960, 540)  # 1920×1080 的画面中心,框架 initiate_attack 的点击位
 
 
-class _WatchedBattle(WatchdogOperationMixin, TlAsBattleOp):
+class _WatchedAsBattle(WatchdogOperationMixin, TlAsBattleOp):
     """带看门狗 + 跳过游戏窗口前置节点(MockController 无 game_win)。
 
     走真实构造函数,构造后关掉「检测游戏窗口」前置链。"""
@@ -158,7 +158,7 @@ def test_attack_is_plain_click_at_screen_center(
     moves = _stub_move(fixture_controller, monkeypatch)
     _use_real_initiate_attack(fixture_controller, monkeypatch)
     tech_phases = _stub_technique(monkeypatch)
-    op = _WatchedBattle(test_context)
+    op = _WatchedAsBattle(test_context)
     op._init_watchdog()
     result = _run_execute(test_context, op)
 
@@ -196,7 +196,7 @@ def test_attack_limit_fails_when_battle_never_starts(
     _stub_move(fixture_controller, monkeypatch)
     _use_real_initiate_attack(fixture_controller, monkeypatch)
     tech_phases = _stub_technique(monkeypatch)
-    op = _WatchedBattle(test_context)
+    op = _WatchedAsBattle(test_context)
     op._init_watchdog()
     result = _run_execute(test_context, op)
 
