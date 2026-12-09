@@ -4,7 +4,9 @@
 - 前置链共用:判定节点分流;大世界起走全链(大世界→手机菜单→指南→分类页→选关);
 - 已在分类页且目标已选中→ 零点击直取;选中别的玩法→ 显式点目标分类后进入;
 - 已在选关(混沌回忆视图干净态)→ 零点击直成功;
-- 末日幻影全链:分类页零点击选中→传送→开场介绍页(已更新+前往挑战双锚,点前往挑战)→选关成功。
+- 末日幻影全链:分类页零点击选中→传送→开场介绍页(已更新+前往挑战双锚,点前往挑战)→选关成功;
+- 异相仲裁全链:分类页零点击选中(选中标记在两张期的帧上都命中)→点前往挑战→开场页点接受试炼
+  /选关零点击(参数化起点)→「异相仲裁收尾」双锚收口;起点在异相仲裁编队/选关按离开表退出。
 
 OFF_PATH 分支(委托 BackToNormalWorldPlus)内部分支依赖多画面 area,fixture
 剧本难覆盖,由实机 run_operation 验证(编队屏起跑即命中该分支),本文件不测。
@@ -50,11 +52,13 @@ _MENU_FRAME = ('菜单', '菜单-无邮件红点')
 _GUIDE_FRAME = ('星际和平指南', '每日实训')
 _CATEGORY_FH_FRAME = ('指南-逐光捡金', '分类页-忘却之庭总览')
 _CATEGORY_AA_FRAME = ('指南-逐光捡金', '分类页-异相仲裁选中')
+_CATEGORY_AA_LIVE_FRAME = ('指南-逐光捡金', '分类页-异相仲裁选中-隐藏关卡')
 _CATEGORY_AS_FRAME = ('指南-逐光捡金', '分类页-末日幻影选中')
 _SELECT_FRAME = ('逐光捡金', '忘却之庭选关')
 _AS_INTRO_FRAME = ('末日幻影-开场', '新期介绍')
 _PF_INTRO_FRAME = ('虚构叙事-开场', '新期介绍')
 _AS_SELECT_FRAME = ('末日幻影-选关', '默认')
+_AA_SELECT_FRAME = ('异相仲裁-选关', '默认')
 
 
 class _WatchedGoto(WatchdogOperationMixin, GotoTreasuresLightward):
@@ -212,6 +216,43 @@ def test_as_from_category_success(
         '开场页前往挑战点击缺失'
 
 
+@pytest.mark.parametrize('category_frame', [_CATEGORY_AA_FRAME, _CATEGORY_AA_LIVE_FRAME],
+                         ids=['存档帧', '实机回归帧'])
+def test_aa_from_category_success(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    category_frame: tuple[str, str],
+) -> None:
+    """异相仲裁全链(分类页起):分类页已选中异相仲裁,零点击直取→点右面板「按钮-前往挑战-异相仲裁」
+    →选关双锚(标题-异相仲裁行+战绩回顾)成功。
+    参数化覆盖两张异相仲裁选中的帧:旧期存档帧与本机实机回归帧(隐藏关卡期)。实机回归帧的金色
+    标题比存档帧更亮(最集中簇 RGB (255,229,166),G 通道超出旧色域上界 225),旧色域把字芯滤成
+    空白导致证据读不出、导航点满 6 次失败(2026-12-09 实机);此用例锁「选中证据在两张帧上都命中」,
+    色域再变窄或再漏帧时变红。"""
+    frames = [category_frame, _AA_SELECT_FRAME]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': category_frame, 'exit': ('on_click_in', '指南-逐光捡金', '按钮-前往挑战-异相仲裁')},
+        {'frame': _AA_SELECT_FRAME},
+    ])
+    op = _WatchedGoto(test_context, TLMode.ANOMALY_ARBITRATION)
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert result.success, (
+        f'异相仲裁全链未成功:status={result.status!r} '
+        f'phase_idx={fixture_controller.phase_idx} '
+        f'clicks={fixture_controller.recorded_clicks}')
+    assert fixture_controller.phase_idx == 1, (
+        f'应推进到选关帧:phase_idx={fixture_controller.phase_idx}')
+    assert not fixture_controller.click_hit_area('指南-逐光捡金', '分类-异相仲裁'), \
+        '分类页已选中目标,不应再点左侧分类'
+    assert fixture_controller.click_hit_area('指南-逐光捡金', '按钮-前往挑战-异相仲裁'), \
+        '前往挑战点击缺失'
+    assert op._current_node.cn == '异相仲裁收尾', \
+        f'应走到异相仲裁收尾:{op._current_node.cn}'
+
+
 # ---------------------------------------------------------------------------
 # 入口先走框架认画面、带到达验证的点击各设连点上限(出处 = goto_treasures_lightward.py 的
 # 「识别当前画面」「逐光捡金内退出一步」两个节点和离开表 _LEAVE_TABLE)。
@@ -223,6 +264,8 @@ _CLICK_LIMIT = 6  #: 设计定的连点上限。故意写死、不从被测代�
 _PF_SELECT_FRAME = ('虚构叙事-选关', '默认')
 _AS_SELECTING_FRAME = ('末日幻影-选关', '难度03进行中')
 _TEAM_FRAME = ('忘却之庭-编队', '编队屏-角色列表')
+_AA_INTRO_FRAME = ('异相仲裁-开场', '新期介绍')
+_AA_TEAM_FRAME = ('异相仲裁-编队', '未填人')
 _POPUP_FRAME = ('逐光捡金-紊流弹窗', '弹窗')
 _RECALL_FRAME = ('逐光捡金-回忆视图', '回忆视图-天艟求仙迷航录')
 _CATEGORY_PF_FRAME = ('指南-逐光捡金', '分类页-虚构叙事选中')
@@ -231,6 +274,8 @@ _EXIT_NODE = '逐光捡金内退出一步'
 _BACK_ARROW = ('忘却之庭-编队', '按钮-返回箭头')
 _TL_CLOSE_X = ('逐光捡金', '按钮-关闭X')
 _AS_CLOSE_X = ('末日幻影-选关', '按钮-关闭X')
+_AA_CLOSE_X = ('异相仲裁-选关', '按钮-关闭X')
+_AA_BACK_ARROW = ('异相仲裁-编队', '按钮-返回箭头')
 _POPUP_BLANK = ('逐光捡金', 'NODE_FIRST_CLICK_EMPTY')
 _PF_CATEGORY = ('指南-逐光捡金', '分类-虚构叙事')
 _TRANSFER = ('指南-逐光捡金', '按钮-传送-卡片式')
@@ -396,6 +441,44 @@ def test_as_from_as_select_zero_click(
                                'AT_AS_SELECT', '末日幻影收尾')
 
 
+@pytest.mark.parametrize(
+    'start_steps',
+    [
+        [(_AA_INTRO_FRAME, ('异相仲裁-开场', '按钮-接受试炼'), '异相仲裁收尾')],
+        [],
+    ],
+    ids=['开场起点点接受试炼', '选关起点零点击'],
+)
+def test_aa_start_arrives_via_settle(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    start_steps: list[_Step],
+) -> None:
+    """起点已在异相仲裁的开场页/选关页、目标异相仲裁:入口返回 AT_AA_ENTRY 要经边流向
+    「异相仲裁收尾」收口(漏接边 = 以入口状态静默成功)。开场页起点由收尾节点点「接受试炼」
+    到选关(本期开场页接受过以后不再出、点分类页前往挑战直接落选关,见 reports/aa-flow-live.md
+    2.2;开场页路径照设计写,开场双锚防把选关误判成开场页无限点空按钮);选关页起点零点击。
+    两个起点的最终返回状态都不是 'AT_AA_ENTRY'。"""
+    last = _AA_SELECT_FRAME
+    phases = _phases_from(start_steps, last) if start_steps else [{'frame': last}]
+    run = _run_goto(test_context, fixture_controller, monkeypatch, phases, TLMode.ANOMALY_ARBITRATION)
+
+    assert run.result.success, (
+        f'异相仲裁起点应经收尾节点成功:status={run.result.status!r} clicks={run.clicks}')
+    assert run.result.status != 'AT_AA_ENTRY', (
+        '入口返回 AT_AA_ENTRY 以后整个操作单元就结束了,没有经边流向「异相仲裁收尾」'
+        '(漏接这条边 = 以入口状态静默成功)')
+    assert run.op._current_node.cn == '异相仲裁收尾', (
+        f'AT_AA_ENTRY 应流向「异相仲裁收尾」,实际停在 {run.op._current_node.cn}')
+    if start_steps:
+        _assert_click_trace(test_context, run.clicks, _expected(start_steps))
+        assert fixture_controller.phase_idx == len(start_steps), '应推进到选关帧'
+    else:
+        assert not run.clicks, f'已在终点应零点击:{run.clicks}'
+        assert fixture_controller.phase_idx == 0, '不应有帧推进'
+
+
 def test_fh_from_team_back_to_select(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
@@ -459,6 +542,10 @@ def test_cross_mode_exit_then_full_chain(
 _EXIT_FAMILIES: list[tuple[str, list[_Step], str, str]] = [
     ('逐光捡金选关', [(_SELECT_FRAME, _TL_CLOSE_X, _EXIT_NODE)], '逐光捡金', '角色图标'),
     ('末日幻影选关', [(_AS_SELECT_FRAME, _AS_CLOSE_X, _EXIT_NODE)], '末日幻影-选关', '角色图标'),
+    ('异相仲裁选关', [(_AA_SELECT_FRAME, _AA_CLOSE_X, _EXIT_NODE)], '异相仲裁-选关', '角色图标'),
+    ('异相仲裁编队',
+     [(_AA_TEAM_FRAME, _AA_BACK_ARROW, _EXIT_NODE), (_AA_SELECT_FRAME, _AA_CLOSE_X, _EXIT_NODE)],
+     '异相仲裁-编队', '标题-异相仲裁行 和 按钮-战绩回顾'),
     ('忘却之庭编队',
      [(_TEAM_FRAME, _BACK_ARROW, _EXIT_NODE), (_SELECT_FRAME, _TL_CLOSE_X, _EXIT_NODE)],
      '忘却之庭-编队', '标题-编队行 消失'),
@@ -485,8 +572,11 @@ def test_exit_step_click_capped(
     evidence: str,
     sixth_lands: bool,
 ) -> None:
-    """「逐光捡金内退出一步」的连点上限和第 6 次边界,目标都是虚构叙事,覆盖离开表的三个出口
-    (逐光捡金、忘却之庭编队、末日幻影选关)和忘却之庭两个没有精准识别档的子态(紊流弹窗、回忆视图)。
+    """「逐光捡金内退出一步」的连点上限和第 6 次边界,目标都是虚构叙事,覆盖离开表的五个出口
+    (逐光捡金、忘却之庭编队、末日幻影选关、异相仲裁选关、异相仲裁编队)和忘却之庭两个
+    没有精准识别档的子态(紊流弹窗、回忆视图)。
+    异相仲裁编队起的一组是异相仲裁内的多步退出:编队点返回箭头→选关→点关闭叉→大世界——
+    编队把 6 次预算用满、切到选关屏时计数清零,选关屏才点得动关闭叉。
     画面不变:同一个出口点满 6 次转失败,不再点第 7 次;失败消息写明停在哪个画面、点了哪个区域、
     等的是哪条到达证据。到达证据在起始画面上必须为假,否则零点击就算到达、这里到不了失败。
     第 6 次点完才切到落点(大世界,或先回逐光捡金选关再退到大世界):算成功,走完菜单链到
