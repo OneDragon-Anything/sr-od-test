@@ -328,3 +328,39 @@ def test_fill_round_no_click_when_row_full(
         f'四槽全有人不应点击(移除风险):{fixture_controller.recorded_clicks}')
     assert all(r.result == OperationRoundResultEnum.RETRY for r in results), (
         f'四槽全有人应逐轮重读不转成功/失败:{[(str(r.result), r.status) for r in results]}')
+
+
+_AS_ARC_FULL_FRAME = ('末日幻影-编队', '编队屏-星启满编')
+_AS_TRASH_AREA = '04-垃圾桶'
+
+
+def test_clear_guard_precedes_row_select(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """清空防线前置锁:未清空验证、列表展开、画面有「队伍N」标记时,这一轮
+    只重按垃圾桶,没有任何点击落在槽位区域上(点有人的槽 = 移出队伍,实机
+    证实)——防线若挪回行选中之后,这一轮会先点槽位,本用例红。
+    星启满编帧真识别:列表展开、12 个队伍标记、行1四槽全有人。"""
+    _require_screens(test_context, [_AS_ARC_FULL_FRAME])
+    fixture_controller.set_phases([{'frame': _AS_ARC_FULL_FRAME}])
+    op = TlAsTeamFillOp(test_context, _ARC_TEAM)
+    with fast_sleep(op):
+        results = _drive_fill_round(op, max_rounds=1)
+
+    trash_rect = test_context.screen_loader.get_area(
+        '末日幻影-编队', _AS_TRASH_AREA).rect
+    slot_rect = test_context.screen_loader.get_area(
+        '末日幻影-编队', _AS_ROW_SLOT_AREA).rect
+    clicks = fixture_controller.recorded_clicks
+    assert len(results) == 1 and results[0].result == OperationRoundResultEnum.RETRY, (
+        f'未清空应重按垃圾桶返回重试:{[(str(r.result), r.status) for r in results]}')
+    assert '编队未清空' in (results[0].status or ''), (
+        f'重试消息应写明编队未清空:{results[0].status!r}')
+    assert len(clicks) == 1, f'这一轮应只点一次垃圾桶:{clicks}'
+    assert trash_rect.x1 <= clicks[0].x <= trash_rect.x2 and (
+        trash_rect.y1 <= clicks[0].y <= trash_rect.y2), (
+        f'这一轮的点击应落在垃圾桶:{clicks}')
+    assert not any(
+        slot_rect.x1 <= p.x <= slot_rect.x2 and slot_rect.y1 <= p.y <= slot_rect.y2
+        for p in clicks), f'清空验证前不得点槽位:{clicks}'
