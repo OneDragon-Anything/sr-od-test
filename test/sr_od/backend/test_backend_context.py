@@ -969,3 +969,87 @@ def test_goto_from_normal_select_keeps_base_crane(
     assert result.steps == [
         f'虚构叙事-选关 --纸鹤-关卡01--> {_GOTO_TARGET}'
     ], f'步骤记录应从基础画面出发:{result.steps}'
+
+
+# ---------- 忘却之庭的布局变体消歧(任务 1.7)----------
+#
+# 背景:混沌回忆选关屏拖到最右头的停位有两种布局(第 11 关是否通关,通关后右边多出
+# 「星启模式」面板),水晶区域已整体挪进「逐光捡金-通关后」画面档;通关后帧上两档
+# id_mark 同帧全命中。消歧表登记「逐光捡金」->「逐光捡金-通关后」后,goto 编队屏的
+# 落点 = 通关后屏里排在前面登记的水晶(水晶-关卡11)中心;没有面板的帧解析不出
+# 通关后画面,停在基础画面「逐光捡金」——它已没有通向编队屏的水晶边,报无路径。
+
+_FH_GOTO_TARGET = '忘却之庭-编队'
+_FH_CLEARED_FRAME = ('逐光捡金-通关后', '选关屏-物竞天择-水晶带最右')
+_FH_NO_PANEL_FRAME = ('逐光捡金', '选关屏-物竞天择-其十一零星')
+_FH_TEAM_FRAME = ('忘却之庭-编队', '编队屏-角色列表')
+
+
+@pytest.mark.parametrize(
+    'forced_match',
+    ['逐光捡金', '逐光捡金-通关后'],
+    ids=['加载序认成基础画面', '加载序认成通关后画面'],
+)
+def test_goto_fh_from_cleared_select_lands_on_first_crystal(
+    test_context,
+    goto_fixture_controller,
+    monkeypatch: pytest.MonkeyPatch,
+    forced_match: str,
+) -> None:
+    """忘却之庭通关后选关屏 goto 编队:无论匹配器认成哪个档,落点都是「逐光捡金-通关后」
+    里排在前面登记的水晶(水晶-关卡11)中心。"""
+    for frame in (_FH_CLEARED_FRAME, _FH_TEAM_FRAME):
+        if not test_context.has_screen(*frame):
+            pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    goto_fixture_controller.set_phases([
+        {'frame': _FH_CLEARED_FRAME,
+         'exit': ('on_click_in', '逐光捡金-通关后', '水晶-关卡11')},
+        {'frame': _FH_TEAM_FRAME},
+    ])
+    _force_first_frame_match(monkeypatch, goto_fixture_controller.current_frame, forced_match)
+    backend = SrBackendContext(test_context)
+
+    result = backend.goto_screen(_FH_GOTO_TARGET)
+
+    assert result.arrived, (
+        f'应到达 {_FH_GOTO_TARGET}:reason={result.reason!r} current={result.current_screen!r} '
+        f'steps={result.steps} clicks={goto_fixture_controller.recorded_clicks}')
+    expected = _goto_area_center(test_context, '逐光捡金-通关后', '水晶-关卡11')
+    assert [(p.x, p.y) for p in goto_fixture_controller.recorded_clicks] == [expected], (
+        f'应恰好点一次通关后屏排在前面登记的水晶中心 {expected}:'
+        f'{goto_fixture_controller.recorded_clicks}')
+    assert result.steps == [
+        f'逐光捡金-通关后 --水晶-关卡11--> {_FH_GOTO_TARGET}'
+    ], f'步骤记录应以消歧后的画面出发:{result.steps}'
+
+
+def test_goto_fh_from_no_panel_select_stays_on_base_screen(
+    test_context,
+    goto_fixture_controller,
+) -> None:
+    """没有星启面板的选关帧(末关未解锁布局):消歧探测不命中,识别结果保持基础画面
+    「逐光捡金」——导航不按「逐光捡金-通关后」的水晶区域走(那两个矩形在这种布局下
+    不在水晶上,点下去会点错位置)。
+
+    注:设计预期该帧 goto 编队屏报「无路径」;实际画面档路由图里存在一条与本次消歧
+    改动无关的历史多跳路(逐光捡金→商店→末日幻影-选关→末日幻影-编队→逐光捡金-通关
+    阵容推荐→忘却之庭-编队,末跳经通关阵容推荐弹窗「关闭X」指向两个编队屏的双目标
+    边)。本用例不锁那条路由,只锁消歧不变量:不出通关后画面、不点通关后画面的水晶
+    区域;多跳路由是否收窄归路由治理,见任务 1.7 交付说明。"""
+    if not test_context.has_screen(*_FH_NO_PANEL_FRAME):
+        pytest.skip(f'存档截图缺失:screens/{_FH_NO_PANEL_FRAME[0]}/{_FH_NO_PANEL_FRAME[1]}.webp')
+    goto_fixture_controller.set_phases([{'frame': _FH_NO_PANEL_FRAME}])
+    backend = SrBackendContext(test_context)
+
+    result = backend.goto_screen(_FH_GOTO_TARGET, max_steps=3)
+
+    assert not result.arrived, f'无面板帧去编队屏应中断而非到达:{result}'
+    assert result.current_screen == '逐光捡金', (
+        f'消歧探测不命中应停在基础画面,不得解析成通关后画面:{result.current_screen!r}')
+    cleared_rects = [
+        test_context.screen_loader.get_area('逐光捡金-通关后', area).pc_rect
+        for area in ('水晶-关卡11', '水晶-关卡10')
+    ]
+    bad = [p for p in goto_fixture_controller.recorded_clicks
+           if any(r.x1 <= p.x <= r.x2 and r.y1 <= p.y <= r.y2 for r in cleared_rects)]
+    assert not bad, f'不得点通关后画面的水晶区域:{bad}'
