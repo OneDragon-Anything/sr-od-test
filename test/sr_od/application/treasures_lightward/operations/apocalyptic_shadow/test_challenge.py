@@ -27,17 +27,11 @@ from test.harness.fixture_controller import (
     reset_running_state,
 )
 
-from one_dragon.base.geometry.point import Point
-from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.operation.operation_edge import OperationEdge
 from one_dragon.base.operation.operation_round_result import (
     OperationRoundResult,
     OperationRoundResultEnum,
-)
-from sr_od.application.treasures_lightward.obs.tl_team_obs import (
-    AnchorCell,
-    MemberGuess,
 )
 from sr_od.application.treasures_lightward.operations.apocalyptic_shadow.challenge import (
     TlApocalypticShadowChallengeOp,
@@ -119,156 +113,9 @@ def test_sub_ops_independent_start(test_context: SrTestContext) -> None:
 
 
 # --------------------------------------------------------------------------
-# 星启填人单卡判定(约定锁,机制出处 = tl_as_challenge 星启交互注释块):
-# 列表卡点击是加/移开关——点已入队角色的卡会把人移出队伍,所以找卡绝不点击
-# 带「队伍N」标记的卡;落位复验只认被点那张卡上的标记(与翻页无关)。
-# --------------------------------------------------------------------------
-
-_ARC_TEAM = ['海瑟音', '波提欧', '花火', '灵砂',
-             '姬子•启行', '瓦尔特', '知更鸟', '丹恒•腾荒',
-             '千冶•刃', '风堇', '长夜月', '椒丘']
-
-
-def _mk_cell(x: int, y: int, guess: MemberGuess) -> AnchorCell:
-    """测试格:头像区 90x95(真实验标几何),中心即点击中心。"""
-    return AnchorCell(
-        center=Point(x, y), guess=guess,
-        rect=Rect(x - 45, y - 47, x + 45, y + 48))
-
-
-def test_arc_fill_skips_badged_cell(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """批量点卡不点带标记的卡:列表卡点击是加/移开关,点已入队卡 = 拆队。"""
-    op = TlAsTeamFillOp(test_context, _ARC_TEAM)
-    op._need_top = False
-    op._char_idx = 2  # 行 1 目标 = [花火, 灵砂]
-    badged = _mk_cell(300, 300, MemberGuess('花火', True, [('花火', 0.9)]))
-    unbadged = _mk_cell(600, 300, MemberGuess(None, False, [('花火', 0.8)]))
-    clicks: list[Point] = []
-    paged: list[str] = []
-    monkeypatch.setattr(op, '_team_tag_boxes', lambda image: [badged.rect.center])
-    monkeypatch.setattr(op.ctx.controller, 'click',
-                        lambda point, press_time=0.1: clicks.append(point))
-    monkeypatch.setattr(op, '_page_down',
-                        lambda cells, target, row_no: paged.append(target))
-    with fast_sleep(op):
-        result = op._arc_fill_round(None, [badged, unbadged], 1)
-    assert result.result == OperationRoundResultEnum.WAIT
-    assert clicks == [unbadged.center], f'点了带标记的卡:{clicks}'
-    assert op._char_idx == 3, '点完花火应推进到灵砂'
-
-
-def test_arc_fill_only_badged_skips_cursor(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """队首目标只剩带标记命中 = 已入队(重复生效的点击),跳过游标不点。"""
-    op = TlAsTeamFillOp(test_context, _ARC_TEAM)
-    op._need_top = False
-    op._char_idx = 2
-    badged = _mk_cell(300, 300, MemberGuess('花火', True, [('花火', 0.9)]))
-    clicks: list[Point] = []
-    paged: list[str] = []
-    monkeypatch.setattr(op, '_team_tag_boxes', lambda image: [badged.rect.center])
-    monkeypatch.setattr(op.ctx.controller, 'click',
-                        lambda point, press_time=0.1: clicks.append(point))
-    monkeypatch.setattr(op, '_page_down',
-                        lambda cells, target, row_no: paged.append(target))
-    with fast_sleep(op):
-        op._arc_fill_round(None, [badged], 1)
-        op._arc_fill_round(None, [badged], 1)
-    assert clicks == [], '点了带标记的卡(拆队行为)'
-    assert op._char_idx == 3, '队首已带标记应跳过游标'
-    assert paged == ['灵砂'], '跳过后应继续找下一目标'
-
-
-def test_arc_batch_clicks_in_row_order(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """整页批量点卡必须按队伍顺序(列表卡点击落进选中行首个空槽,
-    跳名点击会错槽):页面出现顺序与队伍顺序无关。"""
-    op = TlAsTeamFillOp(test_context, _ARC_TEAM)
-    op._need_top = False
-    # 页面位置:波提欧在上、海瑟音在下(与队伍顺序相反)
-    bo = _mk_cell(300, 200, MemberGuess('波提欧', True, [('波提欧', 0.9)]))
-    hai = _mk_cell(300, 400, MemberGuess('海瑟音', True, [('海瑟音', 0.9)]))
-    clicks: list[Point] = []
-    monkeypatch.setattr(op, '_team_tag_boxes', lambda image: [])
-    monkeypatch.setattr(op.ctx.controller, 'click',
-                        lambda point, press_time=0.1: clicks.append(point))
-    with fast_sleep(op):
-        result = op._arc_fill_round(None, [bo, hai], 1)
-    assert result.result == OperationRoundResultEnum.WAIT
-    assert clicks == [hai.center, bo.center], f'点击顺序错:{clicks}'
-    assert op._char_idx == 2, '应推进两个目标'
-    assert op._need_top, '点完应回顶继续'
-
-
-def test_arc_prefix_break_missing_head(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """队首目标不在本页时,后面的目标再可见也不点(保槽位顺序),转翻页。"""
-    op = TlAsTeamFillOp(test_context, _ARC_TEAM)
-    op._need_top = False
-    bo = _mk_cell(300, 200, MemberGuess('波提欧', True, [('波提欧', 0.9)]))
-    clicks: list[Point] = []
-    paged: list[str] = []
-    monkeypatch.setattr(op, '_team_tag_boxes', lambda image: [])
-    monkeypatch.setattr(op.ctx.controller, 'click',
-                        lambda point, press_time=0.1: clicks.append(point))
-    monkeypatch.setattr(op, '_page_down',
-                        lambda cells, target, row_no: paged.append(target))
-    with fast_sleep(op):
-        # 首见页先重扫一轮(多帧合并语义),第二帧仍无目标才翻页
-        op._arc_fill_round(None, [bo], 1)
-        op._arc_fill_round(None, [bo], 1)
-    assert clicks == [], '队首缺席时不得点后续目标'
-    assert paged == ['海瑟音'], '应翻页找队首'
-
-
-def test_arc_return_to_top_fixed_drags(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """回顶验证到位:循环快拖并扫页签,相邻两次非空页签相同(钳住)才停;
-    到循环上限仍未钳住时显式失败,不静默清除 _need_top。"""
-    from sr_od.application.treasures_lightward.operations import team_list_scroll
-
-    frame = ('忘却之庭-编队', '编队屏-角色列表')
-    if not test_context.has_screen(*frame):
-        pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
-    img = test_context.load_screen(*frame)
-
-    # 1) 正常回顶:真实存档帧识别页签,相邻两次页签相同即钳住停下
-    op = TlAsTeamFillOp(test_context, _ARC_TEAM)
-    op._need_top = True
-    drags: list[tuple[Point, Point]] = []
-    monkeypatch.setattr(op.ctx.controller, 'drag_to',
-                        lambda end, start, duration=0.2: drags.append((start, end)))
-    monkeypatch.setattr(op.ctx.controller, 'screenshot', lambda: (0.0, img))
-    with fast_sleep(op):
-        result = op._return_to_top()
-    assert result.result == OperationRoundResultEnum.WAIT
-    assert len(drags) == team_list_scroll.TOP_DRAG_COUNT * 2, (
-        f'页签首轮记录、次轮钳住,应恰好拖 2 轮({team_list_scroll.TOP_DRAG_COUNT * 2} 次):{len(drags)}')
-    assert all(s.y < e.y for s, e in drags), (
-        '回顶拖动方向错:手指应自上而下(上滑=向后翻页,反写会冲向列表尾)')
-    assert op._need_top is False, '回顶验证到位后应清除回顶标记'
-
-    # 2) 到循环上限仍不在顶:页签持续变化,不静默成功,返回 FAIL 且保留 _need_top
-    op_fail = TlAsTeamFillOp(test_context, _ARC_TEAM)
-    op_fail._need_top = True
-    drags_fail: list[tuple[Point, Point]] = []
-    seq = iter(f'页签{i}' for i in range(team_list_scroll.TOP_MAX_ROUNDS + 2))
-    monkeypatch.setattr(op_fail.ctx.controller, 'drag_to',
-                        lambda end, start, duration=0.2: drags_fail.append((start, end)))
-    monkeypatch.setattr(op_fail.ctx.controller, 'screenshot', lambda: (0.0, img))
-    monkeypatch.setattr(team_list_scroll, 'scan_page_sig', lambda ctx, image: next(seq))
-    with fast_sleep(op_fail):
-        res_fail = op_fail._return_to_top()
-    assert res_fail.result == OperationRoundResultEnum.FAIL, (
-        f'到循环上限仍未钳住应失败而非静默继续:{res_fail}')
-    assert len(drags_fail) == team_list_scroll.TOP_DRAG_COUNT * team_list_scroll.TOP_MAX_ROUNDS
-    assert op_fail._need_top is True, '回顶失败不得清除回顶标记'
-
-
-# --------------------------------------------------------------------------
 # 首领信息页翻页(出处 = challenge.py「首领信息翻页」节点,
 # docs/game/screens/末日幻影-首领信息.md):两个翻页按钮是带到达验证的点击,各设连点上限。
+# 星启填人做法的五条刻画测试已随公共件抽取搬到 operations/test_row_slot_fill.py(任务 6.4)。
 # --------------------------------------------------------------------------
 
 _BOSS_INFO_SCREEN = '末日幻影-首领信息'
