@@ -104,11 +104,16 @@ def test_canonicalize_affix_per_item() -> None:
 
 
 def test_non_encounter_moc_frame(test_context: SrTestContext) -> None:
-    """非遭遇敌人信息浮层(逐光捡金帧):无底部栏(难度 None、词缀空)、选敌「身陷樊笼的往昔」。"""
+    """非遭遇敌人信息浮层(逐光捡金帧):无底部栏(难度 None、词缀空)、选敌「身陷樊笼的往昔」。
+
+    该帧是忘却之庭编队入口的敌方信息弹窗(同组件非遭遇形态,画面档共用),
+    归档在 screens/忘却之庭-编队/ 下(按帧的宿主画面归档)。
+    """
     state = '敌方信息-逐光捡金物竞天择其十'
-    if not test_context.has_screen(ENEMY_INFO_SCREEN, state):
-        pytest.skip(f'存档截图缺失:screens/{ENEMY_INFO_SCREEN}/{state}.webp')
-    moc_screen = test_context.load_screen(ENEMY_INFO_SCREEN, state)
+    frame_screen = '忘却之庭-编队'
+    if not test_context.has_screen(frame_screen, state):
+        pytest.skip(f'存档截图缺失:screens/{frame_screen}/{state}.webp')
+    moc_screen = test_context.load_screen(frame_screen, state)
     moc_reading = read_enemy_info_frame(test_context, moc_screen, screen_name=ENEMY_INFO_SCREEN)
     assert moc_reading.areas_missing == []
     assert moc_reading.tabs == []
