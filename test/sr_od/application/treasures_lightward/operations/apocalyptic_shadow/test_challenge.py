@@ -31,7 +31,10 @@ from one_dragon.base.geometry.point import Point
 from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.operation.operation_edge import OperationEdge
-from one_dragon.base.operation.operation_round_result import OperationRoundResultEnum
+from one_dragon.base.operation.operation_round_result import (
+    OperationRoundResult,
+    OperationRoundResultEnum,
+)
 from sr_od.application.treasures_lightward.obs.tl_team_obs import (
     AnchorCell,
     MemberGuess,
@@ -530,3 +533,109 @@ def test_boss_info_no_click_when_page_not_recognized(
     assert not result.success and reached == [], (
         f'认不出首领信息页应重试到上限转失败、不进编队选人:'
         f'status={result.status!r} reached={reached}')
+
+
+# --------------------------------------------------------------------------
+# 限时通关勋章页(出处 = challenge.py「返回选关」节点,
+# docs/game/screens/末日幻影-限时通关勋章.md):星启模式首次通关后,战斗推进
+# 点「返回末日幻影」时游戏先弹这一页盖在最终结算页上;返回选关节点先认出它、
+# 点面板外空白关掉(三步统一写法,连点上限写死于用例),再走等返回按钮的原逻辑。
+# --------------------------------------------------------------------------
+
+_MEDAL_SCREEN = '末日幻影-限时通关勋章'
+_RESULT_SCREEN = '末日幻影-节点结算'
+_MEDAL_FRAME = ('末日幻影-限时通关勋章', '默认')
+_AS_RESULT_FRAME = ('末日幻影-节点结算', '最终结算')
+_AS_SELECT_FRAME = ('末日幻影-选关', '默认')
+_MEDAL_CLOSE_LIMIT = 6  #: 设计定的连点上限。故意写死、不从被测代码的常量取:常量被改时上限用例要变红
+
+
+def _refresh_frame(op: TlApocalypticShadowChallengeOp) -> None:
+    """手动驱动节点前刷新 last_screenshot(框架 execute 循环每轮开头做的事)。"""
+    op.last_screenshot_time, op.last_screenshot = op.ctx.controller.screenshot()
+
+
+def _drive_click_back(
+    op: TlApocalypticShadowChallengeOp, max_rounds: int,
+) -> list[OperationRoundResult]:
+    """手动驱动「返回选关」节点:模拟框架节点循环,每轮从函数第一行重入,
+    直到 SUCCESS/FAIL 或轮数上限。"""
+    results = []
+    for _ in range(max_rounds):
+        _refresh_frame(op)
+        r = op._click_back()
+        results.append(r)
+        if r.result in (OperationRoundResultEnum.SUCCESS, OperationRoundResultEnum.FAIL):
+            break
+    return results
+
+
+def test_medal_page_closed_before_back_click(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """最终结算页上叠着勋章页 → 先点面板外空白关掉勋章页 → 勋章页消失后才点
+    「按钮-返回末日幻影」 → 到选关屏算成功。
+    剧本:勋章页帧(点进空白区推进) → 最终结算页帧(点进返回按钮推进) → 选关屏帧。
+    找区域和点击后识别照存档帧真跑,不打桩。"""
+    _require_screens(test_context, [_MEDAL_FRAME, _AS_RESULT_FRAME, _AS_SELECT_FRAME])
+    fixture_controller.set_phases([
+        {'frame': _MEDAL_FRAME,
+         'exit': ('on_click_in', _MEDAL_SCREEN, '区域-面板外空白点击')},
+        {'frame': _AS_RESULT_FRAME,
+         'exit': ('on_click_in', _RESULT_SCREEN, '按钮-返回末日幻影')},
+        {'frame': _AS_SELECT_FRAME},
+    ])
+    op = _WatchedChallenge(test_context, _TEAM)
+    with fast_sleep(op):
+        results = _drive_click_back(op, max_rounds=10)
+
+    medal_rect = test_context.screen_loader.get_area(
+        _MEDAL_SCREEN, '区域-面板外空白点击').rect
+    back_rect = test_context.screen_loader.get_area(
+        _RESULT_SCREEN, '按钮-返回末日幻影').rect
+    clicks = fixture_controller.recorded_clicks
+
+    last = results[-1]
+    assert last.result == OperationRoundResultEnum.SUCCESS, (
+        f'关掉勋章页、点返回按钮后应到选关屏成功:'
+        f'results={[(str(r.result), r.status) for r in results]}')
+    assert last.status == TlApocalypticShadowChallengeOp.STATUS_SUCCESS, (
+        f'成功状态应为挑战成功:{last.status!r}')
+    assert len(clicks) == 2, (
+        f'应恰好两次点击(先关勋章页、再点返回按钮):{clicks}')
+    assert medal_rect.x1 <= clicks[0].x <= medal_rect.x2 and (
+        medal_rect.y1 <= clicks[0].y <= medal_rect.y2), (
+        f'第 1 次点击应落在勋章页面板外空白区:{clicks}')
+    assert back_rect.x1 <= clicks[1].x <= back_rect.x2 and (
+        back_rect.y1 <= clicks[1].y <= back_rect.y2), (
+        f'第 2 次点击才应落在「按钮-返回末日幻影」:{clicks}')
+
+
+def test_medal_page_close_capped_when_page_stays(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """勋章页一直在(点空白没关掉):点满 6 次就失败,不再点第 7 次;
+    失败消息写明点了什么、等的是什么证据(勋章页的识别标志消失)。"""
+    _require_screens(test_context, [_MEDAL_FRAME])
+    fixture_controller.set_phases([{'frame': _MEDAL_FRAME}])
+    op = _WatchedChallenge(test_context, _TEAM)
+    with fast_sleep(op):
+        results = _drive_click_back(op, max_rounds=12)
+
+    limit = _MEDAL_CLOSE_LIMIT
+    last = results[-1]
+    assert last.result == OperationRoundResultEnum.FAIL, (
+        f'页面不动点满 {limit} 次应转失败:'
+        f'results={[(str(r.result), r.status) for r in results]}')
+    assert f'{limit} 次 区域-面板外空白点击' in (last.status or ''), (
+        f'失败消息应写明点了 {limit} 次什么:{last.status!r}')
+    assert '文本-获得限时通关勋章' in (last.status or ''), (
+        f'失败消息应写明等的是哪条到达证据:{last.status!r}')
+    assert _clicks_in(test_context, fixture_controller,
+                      _MEDAL_SCREEN, '区域-面板外空白点击') == limit, (
+        f'应点满 {limit} 次即停,不再点第 {limit + 1} 次:'
+        f'{fixture_controller.recorded_clicks}')
+    assert len(fixture_controller.recorded_clicks) == limit, (
+        f'不应点别处:{fixture_controller.recorded_clicks}')
