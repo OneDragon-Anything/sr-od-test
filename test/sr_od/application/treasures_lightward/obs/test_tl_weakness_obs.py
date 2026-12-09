@@ -10,6 +10,9 @@ from collections.abc import Callable
 import pytest
 from test.conftest import SrTestContext
 
+from sr_od.application.treasures_lightward.obs.recognizers.tl_as_team_recognizer import (
+    TlAsTeamRecognizer,
+)
 from sr_od.application.treasures_lightward.obs.tl_team_common import NodeInfo
 from sr_od.application.treasures_lightward.obs.tl_weakness_obs import read_team_nodes
 
@@ -28,6 +31,14 @@ _AS_ROWS = [
     ('编队屏-有队伍', 2, ['虚数', '雷', '火', '物理']),
     ('默认', 1, ['虚数', '风', '火', '物理']),
     ('默认', 2, ['虚数', '雷', '火', '物理']),
+    ('难度01-列表收起', 1, ['虚数', '量子', '火', '物理']),
+    ('难度01-列表收起', 2, ['虚数', '量子', '风', '冰']),
+    ('难度01-列表展开', 1, ['虚数', '量子', '火', '物理']),
+    ('难度01-列表展开', 2, ['虚数', '量子', '风', '冰']),
+    ('难度02-列表收起', 1, ['虚数', '量子', '火', '物理']),
+    ('难度02-列表收起', 2, ['虚数', '量子', '风', '冰']),
+    ('难度02-列表展开', 1, ['虚数', '量子', '火', '物理']),
+    ('难度02-列表展开', 2, ['虚数', '量子', '风', '冰']),
 ]
 
 
@@ -76,3 +87,24 @@ def test_three_rows_members_by_constants(as_nodes: Callable[[str], list[NodeInfo
     assert len(nodes) == 3
     assert [len(n.members) for n in nodes] == [4, 4, 4]
     assert any(m.char for n in nodes for m in n.members)
+
+
+@pytest.mark.parametrize(('state', 'expected_difficulty', 'expected_list_open'), [
+    ('难度01-列表收起', '难度01', False),
+    ('难度01-列表展开', None, True),
+    ('难度02-列表收起', '难度02', False),
+    ('难度02-列表展开', None, True),
+])
+def test_difficulty_badge(test_context: SrTestContext, state: str,
+                          expected_difficulty: str | None,
+                          expected_list_open: bool) -> None:
+    """难度徽章与列表展开态(经画面识别器整体读数):01-04 徽章区域都在画面档,
+    收起态读得出难度,展开态列表面板遮住徽章读不出(见识别器 extras_doc)。"""
+    if not test_context.has_screen(_AS_SCREEN, state):
+        pytest.skip(f'存档截图缺失:screens/{_AS_SCREEN}/{state}.webp')
+    view = TlAsTeamRecognizer().recognize(
+        test_context, test_context.load_screen(_AS_SCREEN, state),
+        test_context.screen_loader.screen_info_map[_AS_SCREEN],
+    )
+    assert view['difficulty'] == expected_difficulty
+    assert view['list_open'] is expected_list_open
