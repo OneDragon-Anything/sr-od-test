@@ -37,15 +37,11 @@ def test_stage_and_level(king_view: dict) -> None:
 
 
 def test_weaknesses_and_traits(king_view: dict) -> None:
-    """敌人特性读得出至少一行。弱点期望「火、风、虚数」(任务行 6.7)当前读不出:
-    火图标离 inline 搜索区底边仅 2 像素、不足贴边门槛 3(_WEAKNESS_EDGE_MARGIN),
-    被按任务 4.1 的「贴边丢掉」规则丢弃——修法要动 tl_weakness_obs.py 的标定,
-    超出本任务文件权限,已报回编排者裁定,裁定前 skip(见 reports/impl-6.7.md 第 4 节)。"""
-    if king_view['weaknesses'] != ['火', '风', '虚数']:
-        pytest.skip(
-            f'王棋帧弱点读数 {king_view["weaknesses"]!r} 与任务行期望 '
-            f'["火", "风", "虚数"] 不符(火图标贴边被丢,已报回)')
-    assert king_view['weaknesses'] == ['火', '风', '虚数']
+    """弱点依次是火、风、虚数;敌人特性读得出至少一行。
+    (「火」曾因离 inline 搜索区下边线 2 像素、不足贴边门槛 3 被丢,搜索区
+    下扩加深到 16 后读全,见 reports/impl-6.7.md 的修复节。)"""
+    assert king_view['weaknesses'] == ['火', '风', '虚数'], (
+        f'弱点读数:{king_view["weaknesses"]!r}')
     assert king_view['traits'], f'敌人特性应读得出:{king_view["traits"]!r}'
 
 
