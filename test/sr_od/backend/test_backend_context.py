@@ -824,3 +824,148 @@ def test_switch_refused_while_running() -> None:
     with pytest.raises(InstanceSwitchError, match='已有运行'):
         backend.switch_instance(2)
     backend.ctx.switch_instance.assert_not_called()
+
+
+# ---------- goto_screen 布局变体消歧(任务 5.16)----------
+#
+# 背景:虚构叙事选关屏有未通关/通关后两种整页布局(两个画面档),通关后帧上两档
+# id_mark 同帧全命中,get_match_screen_name 按画面档加载顺序取先命中者 → 路由点击
+# 落点不确定(reports/review-batch-6.md 3.2)。修法 = goto_screen 在点击前按布局消歧表
+# (backend_context._LAYOUT_REFINEMENT)探测通关后屏 id_mark(文本-星启模式)在场与否,
+# 解析成实际布局画面——不依赖加载顺序。
+#
+# 用法真帧真路由(真实 screen_loader 的路由图与 area 坐标 + 存档帧真识别的消歧探测),
+# 只桩画面匹配的返回值:参数化两种「加载序 winners」(认成基础画面 / 认成通关后画面),
+# 两者落点必须一致 = 通关后屏的纸鹤中心。
+
+_GOTO_TARGET = '虚构叙事-编队'
+_CLEARED_SELECT_FRAME = ('虚构叙事-选关-通关后', '三星通关后')
+_NORMAL_SELECT_FRAME = ('虚构叙事-选关', '默认')
+_GOTO_TEAM_FRAME = ('虚构叙事-编队', '常规态')
+
+
+def _goto_area_center(test_context, screen_name: str, area_name: str) -> tuple[int, int]:
+    area = test_context.screen_loader.get_area(screen_name, area_name)
+    assert area is not None, f'{screen_name}.{area_name} 未建档'
+    rect = area.pc_rect
+    return (rect.x1 + rect.x2) // 2, (rect.y1 + rect.y2) // 2
+
+
+@pytest.fixture()
+def goto_fixture_controller(
+    test_context,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """goto_screen 流程测试的假控制器 + backend 前置:真 screen_loader、真帧、零真睡。"""
+    import time as time_module
+
+    from test.harness.fixture_controller import FixtureController, _NoSleepTimeProxy
+
+    import sr_od.backend.backend_context as bc
+
+    ctrl = FixtureController(
+        ctx=test_context,
+        standard_width=test_context.project_config.screen_standard_width,
+        standard_height=test_context.project_config.screen_standard_height,
+    )
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    monkeypatch.setattr(test_context, 'ready_for_application', True, raising=False)
+    # goto_screen 步间 1.5s 转场等待是真机等待,测试零睡
+    monkeypatch.setattr(bc, 'time', _NoSleepTimeProxy(time_module, []))
+    return ctrl
+
+
+def _force_first_frame_match(monkeypatch: pytest.MonkeyPatch, frame: object,
+                             forced_screen: str) -> None:
+    """把画面匹配桩成「首帧(选关帧)恒认成 forced_screen」,其余帧走真匹配。
+
+    forced_screen 参数化了「加载顺序两种可能的中签者」——消歧表必须把两种结局
+    都拉回同一个落点。首帧按对象身份判定(FixtureController 按 (画面,态) 缓存
+    解帧,同帧恒同对象);转场后的帧走真匹配(从已更新的当前画面 BFS,一次命中)。
+    """
+    import sr_od.backend.backend_context as bc
+
+    real_match = bc.screen_utils.get_match_screen_name
+
+    def fake_match(ctx, image, screen_name_list=None, crop_first=False):
+        if image is frame:
+            return forced_screen
+        return real_match(ctx, image)
+
+    monkeypatch.setattr(bc.screen_utils, 'get_match_screen_name', fake_match)
+
+
+@pytest.mark.parametrize(
+    'forced_match',
+    ['虚构叙事-选关', '虚构叙事-选关-通关后'],
+    ids=['加载序认成基础画面', '加载序认成通关后画面'],
+)
+def test_goto_from_cleared_select_lands_on_cleared_crane(
+    test_context,
+    goto_fixture_controller,
+    monkeypatch: pytest.MonkeyPatch,
+    forced_match: str,
+) -> None:
+    """通关后选关屏 goto 编队:无论匹配器认成哪个档,落点都是通关后屏纸鹤中心。
+
+    通关后帧上两档 id_mark 同帧全命中,加载顺序决定 get_match_screen_name 认哪个;
+    消歧表按「文本-星启模式」在场把基础画面解析成通关后画面 → 两种加载序下
+    点击坐标与步骤记录完全一致。变异检查:去掉消歧(恒用识别结果)时,
+    「认成基础画面」参数变红(点 (890,630) 空档,推进不了)。
+    """
+    for frame in (_CLEARED_SELECT_FRAME, _GOTO_TEAM_FRAME):
+        if not test_context.has_screen(*frame):
+            pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    goto_fixture_controller.set_phases([
+        {'frame': _CLEARED_SELECT_FRAME,
+         'exit': ('on_click_in', '虚构叙事-选关-通关后', '纸鹤-关卡01')},
+        {'frame': _GOTO_TEAM_FRAME},
+    ])
+    _force_first_frame_match(monkeypatch, goto_fixture_controller.current_frame, forced_match)
+    backend = SrBackendContext(test_context)
+
+    result = backend.goto_screen(_GOTO_TARGET)
+
+    assert result.arrived, (
+        f'应到达 {_GOTO_TARGET}:reason={result.reason!r} current={result.current_screen!r} '
+        f'steps={result.steps} clicks={goto_fixture_controller.recorded_clicks}')
+    expected = _goto_area_center(test_context, '虚构叙事-选关-通关后', '纸鹤-关卡01')
+    assert [(p.x, p.y) for p in goto_fixture_controller.recorded_clicks] == [expected], (
+        f'应恰好点一次通关后屏纸鹤中心 {expected}:{goto_fixture_controller.recorded_clicks}')
+    base_center = _goto_area_center(test_context, '虚构叙事-选关', '纸鹤-关卡01')
+    assert all(
+        (p.x, p.y) != base_center for p in goto_fixture_controller.recorded_clicks
+    ), f'不该点基础画面同位区域 {base_center}(通关后布局是空档)'
+    assert result.steps == [
+        f'虚构叙事-选关-通关后 --纸鹤-关卡01--> {_GOTO_TARGET}'
+    ], f'步骤记录应以消歧后的画面出发:{result.steps}'
+
+
+def test_goto_from_normal_select_keeps_base_crane(
+    test_context,
+    goto_fixture_controller,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """未通关选关屏 goto 编队:消歧探测不命中(星启面板不在场),照旧点基础画面纸鹤。"""
+    for frame in (_NORMAL_SELECT_FRAME, _GOTO_TEAM_FRAME):
+        if not test_context.has_screen(*frame):
+            pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    goto_fixture_controller.set_phases([
+        {'frame': _NORMAL_SELECT_FRAME,
+         'exit': ('on_click_in', '虚构叙事-选关', '纸鹤-关卡01')},
+        {'frame': _GOTO_TEAM_FRAME},
+    ])
+    _force_first_frame_match(monkeypatch, goto_fixture_controller.current_frame, '虚构叙事-选关')
+    backend = SrBackendContext(test_context)
+
+    result = backend.goto_screen(_GOTO_TARGET)
+
+    assert result.arrived, (
+        f'应到达 {_GOTO_TARGET}:reason={result.reason!r} current={result.current_screen!r} '
+        f'steps={result.steps} clicks={goto_fixture_controller.recorded_clicks}')
+    expected = _goto_area_center(test_context, '虚构叙事-选关', '纸鹤-关卡01')
+    assert [(p.x, p.y) for p in goto_fixture_controller.recorded_clicks] == [expected], (
+        f'未通关布局应点基础画面纸鹤中心 {expected}:{goto_fixture_controller.recorded_clicks}')
+    assert result.steps == [
+        f'虚构叙事-选关 --纸鹤-关卡01--> {_GOTO_TARGET}'
+    ], f'步骤记录应从基础画面出发:{result.steps}'

@@ -210,3 +210,41 @@ def test_empty_reads_fail_after_cap(
         f'失败消息应写明空识别:{result.status!r}')
     assert drags == [], f'空识别帧不应翻页:{drags}'
     assert len(reads) == 4, f'重读到上限即停:{reads}'
+
+
+def test_empty_reads_reset_on_progress(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """空识别计数是「连续」口径:先空 3 帧,恢复一帧(点卡命中),再空 1 帧,
+    不得触发「列表连续多帧识别为空」(review-batch-6 1.2:点卡命中/落位回验的
+    轮次没清零会把计数变成累计)。变异检查:还原成累计口径时本用例变红。"""
+    op = _mk_op(test_context)
+    target = op.teams[0][0]
+    hit = _mk_cell(101, 246, MemberGuess(target, True, [(target, 0.9)]))
+    monkeypatch.setattr(pf_team_fill, 'read_team_nodes',
+                        lambda ctx, image, screen_name=None: [])
+    reads = _patch_read(monkeypatch, op, [[], [], [], [hit], []])
+    clicks: list[Point] = []
+    drags: list[tuple[Point, Point]] = []
+    monkeypatch.setattr(op.ctx.controller, 'click',
+                        lambda point, press_time=0.1: clicks.append(point))
+    monkeypatch.setattr(op.ctx.controller, 'drag_to',
+                        lambda end, start, duration=0.2: drags.append((start, end)))
+    _prime_search_state(op)
+
+    statuses: list[str] = []
+    with fast_sleep(op):
+        result = None
+        for _ in range(5):
+            result = op._fill_loop()
+            statuses.append(f'{result.result.name}:{result.status!r}')
+
+    assert result.result == OperationRoundResultEnum.WAIT, (
+        f'恢复后再遇单帧空识别应重读而非失败:{statuses}')
+    assert '列表连续多帧识别为空' not in ''.join(statuses), (
+        f'恢复帧应清零连续计数,不该累计触发失败:{statuses}')
+    assert '点击' in statuses[3], f'第 4 轮应点中目标(恢复帧):{statuses}'
+    assert clicks == [hit.center], f'恢复帧应恰好点一次目标卡:{clicks}'
+    assert drags == [], f'恢复帧不该触发翻页:{drags}'
+    assert len(reads) == 5, f'五轮应恰好读五帧(3 空 + 恢复 + 1 空):{reads}'
+    assert op._empty_reads == 1, (
+        f'恢复后再遇 1 帧空识别,连续计数应为 1:{op._empty_reads}')
