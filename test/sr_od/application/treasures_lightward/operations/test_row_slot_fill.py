@@ -172,9 +172,10 @@ def test_arc_return_to_top_fixed_drags(
 
 
 # --------------------------------------------------------------------------
-# 公共件「选中目标行」「展开选人列表」的 6 次连点上限与切行清零
-# (details/three-modes-blockers.md §9 第 15、16 行):点击后返回的等待不计
-# 节点重试预算,列表一直展开不了时点满 6 次转失败、不再点第 7 次。
+# 公共件「清空防线展开」「选中目标行」「展开选人列表」三处的 6 次连点上限
+# 与切行清零(details/three-modes-blockers.md §9 第 15、16 行 + 审查 r2 的
+# 清空防线前置):点击后返回的等待不计节点重试预算,列表一直展开不了时
+# 点满 6 次转失败、不再点第 7 次;选行/展开恒点第一个空槽。
 # --------------------------------------------------------------------------
 
 _AS_ARC_EMPTY_FRAME = ('末日幻影-编队', '编队屏-星启空编')
@@ -234,27 +235,32 @@ def _drive_fill_round(op: TlAsTeamFillOp, max_rounds: int) -> list[OperationRoun
 
 
 @pytest.mark.parametrize(
-    ('preset', 'preset_setup'),
+    ('preset', 'cleared', 'row_selected'),
     [
-        ('select_row', False),
-        ('expand_list', True),
+        ('expand_for_clear', False, False),
+        ('select_row', True, False),
+        ('expand_list', True, True),
     ],
-    ids=['选中目标行', '展开选人列表'],
+    ids=['清空防线展开', '选中目标行', '展开选人列表'],
 )
 def test_row_slot_click_capped_when_list_never_opens(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
     preset: str,
-    preset_setup: bool,
+    cleared: bool,
+    row_selected: bool,
 ) -> None:
-    """列表一直展开不了(帧停在列表收起态):两处点击各点满 6 次转失败、
+    """列表一直展开不了(帧停在列表收起态):三处点击各点满 6 次转失败、
     不再点第 7 次,失败消息写明点了什么、等的是什么证据。
-    「选中目标行」首轮必点一次 + 重试 5 次 = 6 次;「展开选人列表」
-    预置行已选中后逐轮点满 6 次。"""
+    「清空防线展开」未清空验证时先点空槽展开列表才能数标记;
+    「选中目标行」预置清空已验证后首轮必点一次 + 重试 5 次 = 6 次;
+    「展开选人列表」预置行已选中后逐轮点满 6 次。星启空编帧三行全空,
+    第一个空槽 = 槽位 1,三处点击都落在「04-行1槽位1」。"""
     _require_screens(test_context, [_AS_ARC_EMPTY_FRAME])
     fixture_controller.set_phases([{'frame': _AS_ARC_EMPTY_FRAME}])
     op = TlAsTeamFillOp(test_context, _ARC_TEAM)
-    if preset_setup:
+    op._slot_cleared = cleared  # 白盒预置:跳过/进入清空防线,锁定各自的点击处
+    if row_selected:
         op._row_selected = True  # 预置行已选中,直接走「展开选人列表」守卫
     with fast_sleep(op):
         results = _drive_fill_round(op, max_rounds=12)
@@ -290,3 +296,35 @@ def test_advance_row_resets_both_click_counts(
     assert op._select_row_clicks == 0, '切行应清零「选中目标行」计数'
     assert op._expand_clicks == 0, '切行应清零「展开选人列表」计数'
     assert op._row_idx == 1 and not op._row_selected, '切行后游标进下一行、行选中复位'
+
+
+def test_fill_round_no_click_when_row_full(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """目标行四槽全有人(与已验证清空矛盾 = 标记漏读态):不点任何槽
+    (点有人的槽 = 移出队伍,实机证实),转重读,受节点重试上限封顶。
+    预置清空已验证,锁的是空槽判定这一段;锚行数据打桩给一行四人。"""
+    from one_dragon.base.operation.operation_round_result import (
+        OperationRoundResultEnum,
+    )
+    from sr_od.application.treasures_lightward.obs.tl_team_common import NodeInfo
+    from sr_od.application.treasures_lightward.operations import row_slot_fill
+
+    fixture_controller.set_phases([{'frame': _AS_ARC_EMPTY_FRAME}])
+    op = TlAsTeamFillOp(test_context, _ARC_TEAM)
+    op._slot_cleared = True
+    full = MemberGuess('花火', True, [('花火', 0.9)])
+    monkeypatch.setattr(
+        row_slot_fill, 'read_team_nodes',
+        lambda ctx, image, screen_name=None: [
+            NodeInfo(node_idx=i, weaknesses=[], members=[full] * 4)
+            for i in (1, 2, 3)])
+    with fast_sleep(op):
+        results = _drive_fill_round(op, max_rounds=4)
+
+    assert fixture_controller.recorded_clicks == [], (
+        f'四槽全有人不应点击(移除风险):{fixture_controller.recorded_clicks}')
+    assert all(r.result == OperationRoundResultEnum.RETRY for r in results), (
+        f'四槽全有人应逐轮重读不转成功/失败:{[(str(r.result), r.status) for r in results]}')
