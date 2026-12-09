@@ -8,7 +8,13 @@ docs/game/screens/末日幻影-祭礼奖励.md 建档):
 - 已领完态(无可领)直接推进不误点;
 - 不在选关屏/弹窗 → 显式失败,不盲点;
 - 忘却之庭全链(mode='forgotten_hall'):选关屏点星芒礼包 → 印记馈赠点「领取」→ 获得物品页点空白
-  → 印记馈赠无可领 → 切回忆馈赠(右页签选中态验证)→ 回忆馈赠无可领 → 关闭X 回选关。
+  → 印记馈赠无可领 → 切回忆馈赠(右页签选中态验证)→ 回忆馈赠无可领 → 关闭X 回选关;
+- 异相仲裁全链(mode='anomaly_arbitration'):选关屏点天秤馈赠入口 → 天秤馈赠无可领(零领取点击)
+  → 切衡镜馈赠(右页签选中态验证)→ 衡镜馈赠无可领 → 关闭X 回选关。
+
+异相仲裁两个页签的存档帧都是无可领态(各档位「进行中」),领取与获得物品页关闭的
+6 次连点上限由共享的 _claim_round 逻辑保证,可领路径由上面两条全链的可领段覆盖,
+不重复造帧。
 
 终局 tab 可领态未归档(当前账号终局无可领):终局领取与永劫领取共用
 _claim_round 逻辑,由全链用例的永劫可领段覆盖,不重复造帧。
@@ -43,6 +49,11 @@ _FH_CLAIMABLE_FRAME = ('忘却之庭-星芒礼包', '印记馈赠-可领')
 _FH_CLAIMED_FRAME = ('忘却之庭-星芒礼包', '印记馈赠')
 _FH_RECALL_FRAME = ('忘却之庭-星芒礼包', '回忆馈赠')
 _FH_GIFT_SCREEN = '忘却之庭-星芒礼包'
+
+_AA_SELECT_FRAME = ('异相仲裁-选关', '默认')
+_AA_TAB1_FRAME = ('异相仲裁-天秤馈赠', '天秤馈赠')
+_AA_TAB2_FRAME = ('异相仲裁-天秤馈赠', '衡镜馈赠')
+_AA_GIFT_SCREEN = '异相仲裁-天秤馈赠'
 
 
 class _WatchedClaim(WatchdogOperationMixin, TlRewardClaimOp):
@@ -235,6 +246,52 @@ def test_fh_full_claim_chain(
         '回忆馈赠页签切换点击缺失'
     assert fixture_controller.click_hit_area(_FH_GIFT_SCREEN, '按钮-关闭X'), \
         '关闭X 点击缺失'
+
+
+def test_aa_full_claim_chain(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """异相仲裁全链(mode='anomaly_arbitration'):选关点天秤馈赠入口 → 天秤馈赠无可领
+    → 切衡镜馈赠(右页签选中态验证)→ 衡镜馈赠无可领 → 关闭X 回选关。
+
+    两页签存档帧都是无可领态:领取循环应以「无可领项」收口,全程零「领取」点击、
+    零获得物品页关闭点击;切页签的到达证据是画面档的「tab-衡镜馈赠-选中」,
+    证据不命中时流程会点满 6 次转失败,全链成功即证明证据在帧上真实命中。"""
+    frames = [_AA_SELECT_FRAME, _AA_TAB1_FRAME, _AA_TAB2_FRAME]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        # 选关屏:点天秤馈赠入口 → 左页签帧
+        {'frame': _AA_SELECT_FRAME,
+         'exit': ('on_click_in', '异相仲裁-选关', '入口-天秤馈赠')},
+        # 天秤馈赠(无可领):点衡镜馈赠页签 → 右页签帧
+        {'frame': _AA_TAB1_FRAME,
+         'exit': ('on_click_in', _AA_GIFT_SCREEN, 'tab-衡镜馈赠')},
+        # 衡镜馈赠(无可领):点关闭X → 选关屏
+        {'frame': _AA_TAB2_FRAME,
+         'exit': ('on_click_in', _AA_GIFT_SCREEN, '按钮-关闭X')},
+        {'frame': _AA_SELECT_FRAME},
+    ])
+    op = _WatchedClaim(test_context, mode='anomaly_arbitration')
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert result.success, (
+        f'异相仲裁全链未成功:status={result.status!r} '
+        f'phase_idx={fixture_controller.phase_idx} '
+        f'clicks={fixture_controller.recorded_clicks}')
+    assert fixture_controller.phase_idx == 3, (
+        f'应推进到选关帧:phase_idx={fixture_controller.phase_idx}')
+    assert fixture_controller.click_hit_area('异相仲裁-选关', '入口-天秤馈赠'), \
+        f'天秤馈赠入口点击缺失:{fixture_controller.recorded_clicks}'
+    assert fixture_controller.click_hit_area(_AA_GIFT_SCREEN, 'tab-衡镜馈赠'), \
+        '衡镜馈赠页签切换点击缺失'
+    assert fixture_controller.click_hit_area(_AA_GIFT_SCREEN, '按钮-关闭X'), \
+        '关闭X 点击缺失'
+    assert not fixture_controller.click_hit_area(_AA_GIFT_SCREEN, '按钮-领取'), (
+        f'两页签无可领态不应点「领取」:{fixture_controller.recorded_clicks}')
+    assert not fixture_controller.click_hit_area(_AA_GIFT_SCREEN, '按钮-点击空白处关闭'), (
+        f'无可领态不应出现获得物品页关闭点击:{fixture_controller.recorded_clicks}')
 
 
 def _count_clicks_in_area(
