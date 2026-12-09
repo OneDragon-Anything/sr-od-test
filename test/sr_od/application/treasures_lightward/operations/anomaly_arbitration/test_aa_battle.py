@@ -7,6 +7,10 @@
 - 打赢全链(三键/两键两种排法):简报 → 节点画面 → 开战(前进 2 秒 + 不带 Alt 的
   画面中心点击)→ 战斗 → 结算页先认排法再点按钮 → 选关;状态第一眼「挑战成功」,
   数据带星数与战斗中最后读数;全程零点击四个挑战类按钮;
+- 胜利页星数读不到按轮重读(2 秒一轮、最多 3 轮),到上限不拦退出,状态里
+  「没读到 星」后面带「星数到异相仲裁-选关或异相仲裁-骑士挑战屏上看」;
+- 波次读数按「现在/总数」结构做规则修正:去前导零、还原被读成「1」的斜杠,
+  修不出合法读数返回空值;
 - 打输全链:状态第一眼「战斗失败」,带「不是操作出错」「不要自动重新发起」,
   「按钮-再次挑战」零点击;
 - 上限:开战 4 次(骑士与王棋节点画面各走一遍)、退出 6 次、没点到 8 轮、
@@ -865,3 +869,97 @@ def test_read_stars_on_real_frames(
     frame[rect.y1:rect.y2, rect.x1:rect.x2] = (30, 200, 30)
     assert aa_battle._read_stars(test_context, frame) is None, (
         '槽位被光效之类盖住时星数应整项读成空值,不硬凑')
+
+
+def test_stars_reread_then_exit(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """胜利页星数按轮重读(实机 live-12 首帧读空):第一轮读空时等 2 秒重读、
+    第二轮读到 2 星后照常点退出回选关,状态不带「星数到」提醒、不带「没读到」;
+    连续读空到 3 轮上限不拦退出——照点退出回选关、成功收场,状态写
+    「没读到 星」并带「星数到异相仲裁-选关或异相仲裁-骑士挑战屏上看」,
+    数据 stars 空值,读数恰 3 轮即停。"""
+    _require_screens(test_context, [_VICTORY_2KEY_FRAME, _SELECT_FRAME])
+    _stub_save_screenshot(monkeypatch)
+
+    # 剧本一:第一轮读空、第二轮读到 2 星
+    phases = [
+        {'frame': _VICTORY_2KEY_FRAME, 'exit': ('on_click_in', _VICTORY_SCREEN, '按钮-返回异相仲裁')},
+        {'frame': _SELECT_FRAME},
+    ]
+    fixture_controller.set_phases(phases)
+    _stub_screen_check(test_context, monkeypatch, phases)
+    calls: list[int] = []
+
+    def _fail_then_two(ctx, screen):
+        calls.append(1)
+        return 2 if len(calls) >= 2 else None
+
+    monkeypatch.setattr(aa_battle, '_read_stars', _fail_then_two)
+    op = _WatchedBattle(test_context)
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert result.success and result.status.startswith('挑战成功'), (
+        f'第二轮读到星数应照常成功退出:{result.status!r}')
+    assert len(calls) == 2, f'第一轮读空应重读一轮,共读 2 次:{calls}'
+    assert result.data['stars'] == 2, f'重读到的星数应进返回数据:{result.data}'
+    assert '没读到 星' not in (result.status or '') and '星数到' not in (result.status or ''), (
+        f'读到了就不该带没读到 星与看屏提醒:{result.status!r}')
+    assert _clicks_in(test_context, fixture_controller,
+                      _VICTORY_SCREEN, '按钮-返回异相仲裁') == 1, (
+        f'读到星数后应点退出:{fixture_controller.recorded_clicks}')
+
+    # 剧本二:三轮全读空,到上限不拦退出
+    phases = [
+        {'frame': _VICTORY_2KEY_FRAME, 'exit': ('on_click_in', _VICTORY_SCREEN, '按钮-返回异相仲裁')},
+        {'frame': _SELECT_FRAME},
+    ]
+    fixture_controller.set_phases(phases)
+    _stub_screen_check(test_context, monkeypatch, phases)
+    calls = []
+
+    def _always_none(ctx, screen):
+        calls.append(1)
+        return None
+
+    monkeypatch.setattr(aa_battle, '_read_stars', _always_none)
+    op = _WatchedBattle(test_context)
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert result.success and result.status.startswith('挑战成功'), (
+        f'星数读不到不拦退出,应照常成功:{result.status!r}')
+    assert len(calls) == 3, f'读数应恰 3 轮即停,不读第 4 轮:{calls}'
+    assert '没读到 星' in (result.status or ''), (
+        f'读不到时状态应照旧写没读到 星:{result.status!r}')
+    assert '星数到异相仲裁-选关或异相仲裁-骑士挑战屏上看' in (result.status or ''), (
+        f'读不到时状态应提醒到别的屏上看:{result.status!r}')
+    assert result.data['stars'] is None, f'读不到时数据 stars 应是空值:{result.data}'
+    assert _clicks_in(test_context, fixture_controller,
+                      _VICTORY_SCREEN, '按钮-返回异相仲裁') == 1, (
+        f'读不到也应点退出回选关:{fixture_controller.recorded_clicks}')
+
+
+def test_normalize_wave_text() -> None:
+    """波次读数的规则修正(「现在/总数」结构,实机 live-12 两次读成「01/1」):
+    去前导零、「/」被读成「1」的还原(两侧都是 1-9 个位才拆)、
+    还原不了的读串(带小图标读出的杂串、位数不对)返回空值。"""
+    cases = {
+        '1/2': '1/2',
+        '2/2': '2/2',
+        '01/1': '1/1',
+        '001/03': '1/3',
+        '112': '1/2',
+        '111': '1/1',
+        '212': '2/2',
+        '272': None,
+        '12': None,
+        '1111': None,
+        '': None,
+    }
+    for text, expected in cases.items():
+        actual = aa_battle._normalize_wave_text(text)
+        assert actual == expected, f'波次「{text}」应修正成 {expected},实际 {actual}'
