@@ -3,7 +3,7 @@
 锁设计约定(details/anomaly-arbitration-flow.md §4、§5、§8.2):
 - 节点图:7 节点 10 条边;「等待战斗结束」有且只有一条失败边(框架「执行超时」)
   指向「超时收尾」;两个退出节点和「超时收尾」没有出边;
-- 超时值:等待窗 > 实测最长一局 455 秒的两倍,操作单元超时 > 等待窗;
+- 超时值:等待窗 > 实测最长一局约 622 秒的两倍,操作单元超时 > 等待窗;
 - 打赢全链(三键/两键两种排法):简报 → 节点画面 → 开战(前进 2 秒 + 不带 Alt 的
   画面中心点击)→ 战斗 → 结算页先认排法再点按钮 → 选关;状态第一眼「挑战成功」,
   数据带星数与战斗中最后读数;全程零点击四个挑战类按钮;
@@ -236,7 +236,7 @@ def _assert_no_challenge_button_clicks(
 def test_node_graph_and_timeouts(test_context: SrTestContext) -> None:
     """B1 + B2:7 节点 10 条边;「等待战斗结束」有且只有一条失败边、状态是框架
     「执行超时」、指向「超时收尾」;两个退出节点与「超时收尾」无出边;
-    等待窗 > 实测最长一局 455 秒的两倍,操作单元超时 > 等待窗。"""
+    等待窗 > 实测最长一局约 622 秒的两倍,操作单元超时 > 等待窗。"""
     op = TlAaBattle(test_context)
     start, nodes, edges = op._analyse_node_annotations()
     node_names = {n.cn for n in nodes}
@@ -263,8 +263,8 @@ def test_node_graph_and_timeouts(test_context: SrTestContext) -> None:
                    and e.status == status and e.success == success]
         assert len(matched) == 1, f'边 {from_cn} --{status}--> {to_cn} 应唯一'
     wait_node = next(n for n in nodes if n.cn == '等待战斗结束')
-    assert wait_node.timeout_seconds is not None and wait_node.timeout_seconds > 455 * 2, (
-        f'等待窗应大于实测最长一局 455 秒的两倍:{wait_node.timeout_seconds}')
+    assert wait_node.timeout_seconds is not None and wait_node.timeout_seconds > 622 * 2, (
+        f'等待窗应大于实测最长一局约 622 秒的两倍:{wait_node.timeout_seconds}')
     assert op.timeout_seconds > wait_node.timeout_seconds, (
         f'操作单元超时应大于等待窗:{op.timeout_seconds} <= {wait_node.timeout_seconds}')
     for end_node in ('胜利页退出', '从失败页退回选关', '超时收尾'):
