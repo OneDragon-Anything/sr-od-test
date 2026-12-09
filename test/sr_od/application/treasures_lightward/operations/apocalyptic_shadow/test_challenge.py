@@ -37,7 +37,6 @@ from sr_od.application.treasures_lightward.obs.tl_team_obs import (
     MemberGuess,
 )
 from sr_od.application.treasures_lightward.operations.apocalyptic_shadow.challenge import (
-    _BOSS_INFO_CLICK_LIMIT,
     TlApocalypticShadowChallengeOp,
     TlAsTeamFillOp,
 )
@@ -274,6 +273,7 @@ _TEAM_SCREEN = '末日幻影-编队'
 _BOSS_INFO_FRAME_1 = ('末日幻影-首领信息', '节点一')
 _BOSS_INFO_FRAME_2 = ('末日幻影-首领信息', '节点二')
 _AS_TEAM_FRAME = ('末日幻影-编队', '默认')
+_CLICK_LIMIT = 6  #: 设计定的连点上限。故意写死、不从被测代码的常量取:常量被改时上限用例要变红
 _FILL_STUB_STATUS = '桩:编队选人'  #: 填人桩的返回状态:它一出现就说明流程走到了「编队选人」
 
 
@@ -360,6 +360,17 @@ def _stub_screen_check(
                         _fake_check_screen)
 
 
+def _stub_screen_check_sequence(monkeypatch: pytest.MonkeyPatch, answers: list) -> None:
+    """认画面打桩:按调用顺序逐个返回 answers,用完以后一直返回最后一个。
+    入口节点每轮调一次认画面,翻页节点每轮调两次(先认编队屏,再认首领信息页)。"""
+
+    def _fake_check_screen(self, screen=None, screen_name_list=None, crop_first=False):
+        return answers.pop(0) if len(answers) > 1 else answers[0]
+
+    monkeypatch.setattr(TlApocalypticShadowChallengeOp, 'check_and_update_current_screen',
+                        _fake_check_screen)
+
+
 def test_node_graph_boss_info_status_edge(test_context: SrTestContext) -> None:
     """入口认出首领信息页返回的 BOSS_INFO:状态边唯一,流向「首领信息翻页」。
     缺边 = 入口以 BOSS_INFO 静默成功结束,翻页节点永远不执行。"""
@@ -441,7 +452,7 @@ def test_boss_info_click_capped_when_page_stays(
     area_name: str,
 ) -> None:
     """点了翻页按钮页面不动(「下一步」停在带下一步的页;「前往编队」编队屏没出现):
-    点到上限就失败,不再点第 7 次,也不进「编队选人」;失败消息写明点了什么、等的是什么。
+    点满 6 次就失败,不再点第 7 次,也不进「编队选人」;失败消息写明点了什么、等的是什么。
     本用例的认画面和找按钮都不打桩。首领信息页和编队屏左上都有「末日幻影」标题行,
     到达证据靠「标题-编队行」区分;首领信息页若被当成编队屏,零点击就算到达,这里会红。"""
     _require_screens(test_context, [frame])
@@ -451,7 +462,7 @@ def test_boss_info_click_capped_when_page_stays(
     op._init_watchdog()
     result = _run_execute(test_context, op)
 
-    limit = _BOSS_INFO_CLICK_LIMIT
+    limit = _CLICK_LIMIT
     assert not result.success, (
         f'{area_name}: 页面不动应转失败,实际 success=True status={result.status!r}')
     assert f'{limit} 次 {area_name}' in (result.status or ''), (
@@ -474,7 +485,7 @@ def test_boss_info_sixth_to_team_click_arrives(
     """第 6 次点完「按钮-前往编队」编队屏才出现:翻页节点算成功、流向「编队选人」,
     不再点第 7 次(上限判断若写在到达验证之前,第 6 次的结果就验不到)。"""
     _require_screens(test_context, [_BOSS_INFO_FRAME_2, _AS_TEAM_FRAME])
-    limit = _BOSS_INFO_CLICK_LIMIT
+    limit = _CLICK_LIMIT
     fixture_controller.set_phases(
         [{'frame': _BOSS_INFO_FRAME_2,
           'exit': ('on_click_in', _BOSS_INFO_SCREEN, '按钮-前往编队')}] * limit
@@ -489,3 +500,33 @@ def test_boss_info_sixth_to_team_click_arrives(
         f'status={result.status!r} phase_idx={fixture_controller.phase_idx}')
     assert len(fixture_controller.recorded_clicks) == limit, (
         f'第 {limit} 次点完后不应再点第 {limit + 1} 次:{fixture_controller.recorded_clicks}')
+
+
+@pytest.mark.parametrize('unrecognized', [None, '末日幻影-选关'], ids=['认不出', '别的画面'])
+def test_boss_info_no_click_when_page_not_recognized(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    unrecognized: str | None,
+) -> None:
+    """翻页节点认不出「末日幻影-首领信息」(认画面返回 None 或别的画面)时一下都不点:
+    重试到上限转失败,停在翻页节点,不进「编队选人」。
+    锁的是「找按钮以前先认出首领信息页」:编队屏右下的「前往挑战」落在「按钮-前往编队」
+    同一个矩形里,不先认画面会误当成「前往编队」点下去,点了就是发起挑战。
+    剧本停在节点一帧:入口那一次认出首领信息页(进得了翻页节点),之后认画面一直认不出。
+    这一帧上「按钮-下一步」照存档帧真识别是找得到的,所以没有这一步认画面就会去点。"""
+    _require_screens(test_context, [_BOSS_INFO_FRAME_1])
+    fixture_controller.set_phases([{'frame': _BOSS_INFO_FRAME_1}])
+    reached = _stub_fill_op(monkeypatch)
+    _stub_screen_check_sequence(monkeypatch, ['末日幻影-首领信息', unrecognized])
+    op = _WatchedChallenge(test_context, _TEAM)
+    op._init_watchdog()
+    result = _run_execute(test_context, op)
+
+    assert op._current_node.cn == '首领信息翻页', (
+        f'应停在翻页节点(入口已认出首领信息页):{op._current_node.cn}')
+    assert not fixture_controller.recorded_clicks, (
+        f'认不出首领信息页不应点击:{fixture_controller.recorded_clicks}')
+    assert not result.success and reached == [], (
+        f'认不出首领信息页应重试到上限转失败、不进编队选人:'
+        f'status={result.status!r} reached={reached}')
