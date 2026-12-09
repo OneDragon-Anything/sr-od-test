@@ -24,6 +24,8 @@
   SessionStore 实例；缺参构造 TypeError（无默认路径）；
 - 三工具信封五态（success/already_logged_in/verification_required/
   session_expired/error）含 1034 专属文案；
+- 名册明细 names 过滤：只返回点中角色 / 缺名列进 message / 缺省与空列表
+  行为不变 / 过滤载荷可直喂遗器评估；
 - 信封脱敏：全部信封的序列化文本不含账密/cookie/票据；
 - 工具 description 含知情声明关键句（经注册函数取 description 文本断言）。
 
@@ -57,6 +59,7 @@ from sr_od.backend.mcp.mys_tools import (
     MysAccessController,
     register_mys_tools,
 )
+from sr_od.backend.mcp.relic_eval_tools import evaluate
 
 #: index 实测结构快照（fixture 固化进测试仓）
 INDEX_SNAPSHOT_PATH: Path = (
@@ -675,14 +678,17 @@ DETAIL_SAMPLE_PATH: Path = (
 )
 
 #: 新工具 description 的定死开头段（含套装名与已激活套装效果增补 +
-#: 练度用途词「账号练度全量明细：…」，锁「描述文案定死」；工具契约正本 =
+#: 练度用途词「账号练度全量明细：…」+ 回包体量与 names 过滤指引，
+#: 锁「描述文案定死」；工具契约正本 =
 #: docs/develop/sr_od/backend/mys.md「MCP 工具」节）
 ROSTER_DETAIL_DESC_OPENING: str = (
     '获取崩坏:星穹铁道全角色名册明细（每名角色的遗器六件套词条明细/位面饰品/'
     '星魂/行迹/属性面板，词条与面板属性均为中文名，含套装名与已激活套装效果）'
     '——账号练度全量明细：练度评估/缺口分析/毕业面板对照用这个全量入口'
     '（角色概况用 mys_get_characters 即可）。'
-    '数据量较大（64 角色全量）。'
+    '全量回包约 1MB，会被客户端截断（只能看到开头少数角色）：只要少数角色的'
+    '明细（如实打前复查阵容练度、逐角色缺口分析）必须传 names 只取所需；'
+    '点名未命中名册的角色在 message 里列出，不影响其余角色。'
     '会话过期时返回 session_expired 并提示重新登录，不清除任何本机数据'
 )
 
@@ -755,6 +761,90 @@ def test_get_roster_detail_success_payload_shape(
     assert second['equip'] is None
     assert second['relics'] == []
     assert second['ornaments'] == []
+
+
+# ---- mys_get_roster_detail 的 names 过滤（任务 2.5：回包约 1MB 被客户端
+# 截断，按名取子集；过滤在本地做，全量请求照发一次）----
+
+
+def test_get_roster_detail_names_filter_returns_only_named(
+    controller: MysAccessController, send: _ScriptedHttpSend,
+) -> None:
+    """传 names：只返回点中角色的明细（保持名册顺序），message 标注按名过滤。"""
+    controller.store.save_role({'role_id': '1', 'server': 'prod_gf_cn'})
+    send.add_route(_detail_sample_route())
+
+    env = controller.get_roster_detail(names=['素裳', '丹恒•饮月'])
+
+    _assert_envelope_shape(env)
+    assert env['status'] == 'success'
+    assert env['message'] == '共获取 2 名角色明细（按名过滤）'
+    # 载荷按名册序排列，点名顺序不影响；载荷结构与全量一致（冻结字段集抽验）
+    assert [item['name'] for item in env['data']] == ['丹恒•饮月', '素裳']
+    assert 'relics' in env['data'][0] and 'ornaments' in env['data'][0]
+
+
+def test_get_roster_detail_names_missing_listed_in_message(
+    controller: MysAccessController, send: _ScriptedHttpSend,
+) -> None:
+    """点名含不存在角色：status 照旧 success，message 列出未命中名（点名重复
+    去重后只列一次），点中的角色照常返回。"""
+    controller.store.save_role({'role_id': '1', 'server': 'prod_gf_cn'})
+    send.add_route(_detail_sample_route())
+
+    env = controller.get_roster_detail(names=['米沙', '不存在角色甲', '不存在角色乙'])
+
+    _assert_envelope_shape(env)
+    assert env['status'] == 'success'
+    assert [item['name'] for item in env['data']] == ['米沙']
+    assert env['message'] == (
+        '共获取 1 名角色明细（按名过滤），'
+        '2 名未在名册中找到：不存在角色甲、不存在角色乙'
+    )
+
+    # 点名重复：去重后 missing 只列一次
+    env_dup = controller.get_roster_detail(names=['米沙', '花火', '花火'])
+    assert [item['name'] for item in env_dup['data']] == ['米沙']
+    assert env_dup['message'] == '共获取 1 名角色明细（按名过滤），1 名未在名册中找到：花火'
+
+
+def test_get_roster_detail_empty_names_returns_full(
+    controller: MysAccessController, send: _ScriptedHttpSend,
+) -> None:
+    """不传 names 与传空列表同义：行为与改造前一致（全量载荷 + 原样 message）。"""
+    controller.store.save_role({'role_id': '1', 'server': 'prod_gf_cn'})
+    send.add_route(_detail_sample_route())
+
+    env_none = controller.get_roster_detail()
+    env_empty = controller.get_roster_detail(names=[])
+
+    assert env_none['message'] == '共获取 3 名角色明细'
+    assert env_empty['message'] == env_none['message']
+    assert [item['name'] for item in env_empty['data']] == ['丹恒•饮月', '米沙', '素裳']
+
+
+def test_filtered_roster_data_feeds_relic_evaluation(
+    controller: MysAccessController, send: _ScriptedHttpSend,
+) -> None:
+    """过滤后的名册明细可直接作为 mys_evaluate_relic_substats 的 roster_data：
+    点中的角色照常评估，被过滤掉的角色按名册缺名落 not_found（不报错）。"""
+    controller.store.save_role({'role_id': '1', 'server': 'prod_gf_cn'})
+    send.add_route(_detail_sample_route())
+
+    env = controller.get_roster_detail(names=['素裳'])
+    assert env['status'] == 'success'
+
+    result = evaluate(
+        env['data'],
+        criteria=[
+            {'character_name': '素裳', 'effective_substats': ['暴击率']},
+            {'character_name': '丹恒•饮月', 'effective_substats': ['暴击率']},
+        ],
+    )
+    _assert_envelope_shape(result)
+    assert result['status'] == 'success'
+    assert '素裳' in result['data']['results']
+    assert result['data']['not_found'] == ['丹恒•饮月']
 
 
 def test_get_roster_detail_while_awaiting_does_not_fire_requests(
@@ -867,6 +957,11 @@ def test_roster_detail_tool_description_and_registration() -> None:
     assert desc.startswith(ROSTER_DETAIL_DESC_OPENING)
     assert '遗器' in desc
     assert '不清除任何本机数据' in desc
+    assert '约 1MB' in desc
+    assert '必须传 names' in desc
+    # 新参数在 inputSchema 可见（MCP 客户端参数列表里看得到 names）
+    params = mcp._tool_manager._tools['mys_get_roster_detail'].parameters
+    assert 'names' in params.get('properties', {})
 
 
 # ---- 账密缺省来源(credential_fallback)与逐实例装配 ----

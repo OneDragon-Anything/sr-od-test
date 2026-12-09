@@ -41,7 +41,7 @@ class _StubController:
         self.envelope = envelope
         self.calls = 0
 
-    def get_roster_detail(self) -> dict:
+    def get_roster_detail(self, names: list[str] | None = None) -> dict:
         self.calls += 1
         return self.envelope
 
