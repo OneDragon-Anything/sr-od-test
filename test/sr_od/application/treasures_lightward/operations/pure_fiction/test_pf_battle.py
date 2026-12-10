@@ -1,4 +1,5 @@
-"""TlPfBattleOp 收尾的「快速通关」弹窗处理刻画测试。
+"""TlPfBattleOp 收尾的「快速通关」弹窗处理刻画测试 + 节点战斗循环对「新纪录」版
+结算页的识别锁。
 
 实机:首次三星通关后,「快速通关」弹窗在操作单元返回成功约 4 秒后才出现,
 没人处理。现在:回到选关屏后守候约 10 秒,
@@ -12,18 +13,25 @@
 """
 from __future__ import annotations
 
+from pathlib import Path
+from typing import TYPE_CHECKING
+
 import pytest
+from test import conftest as test_conftest
 from test.conftest import SrTestContext
-from test.harness.fixture_controller import FixtureController, fast_sleep
+from test.harness.fixture_controller import FixtureController
 
 from one_dragon.base.operation.operation_round_result import (
     OperationRoundResult,
     OperationRoundResultEnum,
 )
+from one_dragon.utils import cv2_utils
 from sr_od.application.treasures_lightward.operations.pure_fiction.battle import (
-    _QUICK_PASS_CLICK_LIMIT,
     TlPfBattleOp,
 )
+
+if TYPE_CHECKING:
+    from cv2.typing import MatLike
 
 _POPUP_FRAME = ('虚构叙事-快速通关', '弹窗')
 _GIFT_FRAME = ('虚构叙事-快速通关', '获得物品页')
@@ -33,6 +41,14 @@ _SELECT_SCREEN = '逐光捡金'
 _CONFIRM_AREA = '按钮-确认'
 _BLANK_AREA = '区域-获得物品空白'
 _CLICK_LIMIT = 6  #: 设计定的连点上限,故意写死(常量被改松时用例要红)
+
+#: 「新纪录」版结算页帧的剧本槽位名(见 test_battle_loop_recognizes_new_record_settlement)
+_NEW_RECORD_FRAME = (_SELECT_SCREEN, '结算-新纪录')
+#: 该帧存档(测试目录,非 screens/ 归档库:这张帧不被任何画面精准命中,进不了
+#: id_mark 全扫的 screens/,惯例同 normal_world_battle_fail.png 放测试目录)
+_NEW_RECORD_IMG = (Path('test') / 'sr_od' / 'application' / 'treasures_lightward'
+                   / 'operations' / 'pure_fiction' / 'frames'
+                   / 'pf_final_result_new_record.webp')
 
 
 @pytest.fixture()
@@ -198,3 +214,45 @@ def test_click_back_handles_popup_before_arriving(
         f'应恰好点一次「确认」:{fixture_controller.recorded_clicks}')
     assert _clicks_in(fixture_controller, _QUICK_SCREEN, _BLANK_AREA) == 0, (
         f'获得物品页未出现不应点空白:{fixture_controller.recorded_clicks}')
+
+
+def test_battle_loop_recognizes_new_record_settlement(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """锁「带「新纪录！」标记的虚构叙事结算页认得出打完」:这一版结算页的「挑战成功」
+    下移到关卡名行下面(旧行位置装的是关卡名「虚事成理其一」),PF_AFTER_BATTLE_SUCCESS_2
+    盖住新位置后,节点战斗循环一轮即成功、状态写「挑战完成」、零点击;
+    「战斗失败」判定区在同一页不命中(命中会转失败,断言成功即含此意)。
+    变异检查:SUCCESS_2 退回旧矩形(盖关卡名行)时本用例红(整轮空等不到成功)。
+
+    帧来源:实机存证(虚构叙事关卡结算页、积分 80000 带「新纪录！」标记的版式);
+    它不被任何画面精准命中,进不了 screens/ 归档库(id_mark 全扫要求自家锚全命中),
+    按识别类测试惯例存测试目录 frames/ 下。建档出处:
+    assets/game_data/screen_info/treasures_light.yml 的 PF_AFTER_BATTLE_SUCCESS_2。"""
+    test_repo = Path(test_conftest.__file__).resolve().parent.parent
+    img_path = test_repo / _NEW_RECORD_IMG
+    if not img_path.exists():
+        pytest.skip(f'结算帧缺失:{_NEW_RECORD_IMG}')
+    img = cv2_utils.read_image(str(img_path))
+    assert img is not None, f'读图失败:{_NEW_RECORD_IMG}'
+    real_load_screen = test_context.load_screen
+
+    def _load_with_new_record(screen_name: str, state: str) -> MatLike:
+        if (screen_name, state) == _NEW_RECORD_FRAME:
+            return img
+        return real_load_screen(screen_name, state)
+
+    monkeypatch.setattr(test_context, 'load_screen', _load_with_new_record)
+    fixture_controller.set_phases([{'frame': _NEW_RECORD_FRAME}])
+    op = TlPfBattleOp(test_context)
+    results = _drive(op, op._battle_loop)
+
+    assert results and results[-1].result == OperationRoundResultEnum.SUCCESS, (
+        f'新纪录版结算页应认出打完(先查 treasures_light.yml 里 '
+        f'PF_AFTER_BATTLE_SUCCESS_2 的矩形是否还盖着旧位置):{[r.status for r in results]}')
+    assert TlPfBattleOp.STATUS_DONE in (results[-1].status or ''), (
+        f'成功状态应写「挑战完成」:{results[-1].status!r}')
+    assert fixture_controller.recorded_clicks == [], (
+        f'结算判定轮不应有任何点击:{fixture_controller.recorded_clicks}')
