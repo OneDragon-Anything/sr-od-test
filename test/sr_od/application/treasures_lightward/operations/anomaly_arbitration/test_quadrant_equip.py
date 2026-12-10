@@ -1,6 +1,6 @@
 """TlAaEquipQuadrant 的构造校验、节点图与流程测试(任务 6.6)。
 
-锁设计约定(details/anomaly-arbitration.md §5.3、details/three-modes-blockers.md §9 第 18 到 20 行):
+锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` §10.2):
 - 构造校验:buff_slot 非 1 到 3 抛 ValueError;
 - 节点图:3 节点 4 条精确边,无死边,起始节点 = 打开裁决象限;
 - 正常全链:王棋编队默认帧点加号 → 裁决象限三选一帧点卡片 → 点装配效果 →

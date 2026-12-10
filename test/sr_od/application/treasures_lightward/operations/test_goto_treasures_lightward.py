@@ -457,8 +457,8 @@ def test_aa_start_arrives_via_settle(
 ) -> None:
     """起点已在异相仲裁的开场页/选关页、目标异相仲裁:入口返回 AT_AA_ENTRY 要经边流向
     「异相仲裁收尾」收口(漏接边 = 以入口状态静默成功)。开场页起点由收尾节点点「接受试炼」
-    到选关(本期开场页接受过以后不再出、点分类页前往挑战直接落选关,见 reports/aa-flow-live.md
-    2.2;开场页路径照设计写,开场双锚防把选关误判成开场页无限点空按钮);选关页起点零点击。
+    到选关(本期开场页接受过以后不再出、点分类页前往挑战直接落选关,实机证实;
+    开场页路径照设计写,开场双锚防把选关误判成开场页无限点空按钮);选关页起点零点击。
     两个起点的最终返回状态都不是 'AT_AA_ENTRY'。"""
     last = _AA_SELECT_FRAME
     phases = _phases_from(start_steps, last) if start_steps else [{'frame': last}]

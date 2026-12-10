@@ -1,6 +1,6 @@
 """TlAaKingTeamRecognizer 读数测试(fixture = screens/异相仲裁-王棋编队/ 实机帧,任务 6.7)。
 
-锁设计约定(details/anomaly-arbitration.md §6.2、§7.1):
+锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` 第 11 章):
 - 「默认」帧:等级 120,弱点依次是火、风、虚数(真值按官方元素图标定);
 - 读不出的键给 None 不是空列表(选关帧上没有建议属性锚行与读区)。
 """
@@ -39,7 +39,7 @@ def test_stage_and_level(king_view: dict) -> None:
 def test_weaknesses_and_traits(king_view: dict) -> None:
     """弱点依次是火、风、虚数;敌人特性读得出至少一行。
     (「火」曾因离 inline 搜索区下边线 2 像素、不足贴边门槛 3 被丢,搜索区
-    下扩加深到 12 后读全,见 reports/impl-6.7.md 的修复节。)"""
+    下扩加深到 12 后读全。)"""
     assert king_view['weaknesses'] == ['火', '风', '虚数'], (
         f'弱点读数:{king_view["weaknesses"]!r}')
     assert king_view['traits'], f'敌人特性应读得出:{king_view["traits"]!r}'

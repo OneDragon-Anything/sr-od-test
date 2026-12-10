@@ -1,6 +1,6 @@
 """TlAaLaunchChallenge(异相仲裁发起挑战)的真识别与流程测试(任务 7.12)。
 
-锁设计约定(details/anomaly-arbitration-flow.md §3、§5、§8.2):
+锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` §10.3):
 - 构造校验:stage 不在四个取值里抛 ValueError,消息列出可用值;
 - 节点图:3 节点 3 条边(入口分发 KNIGHT_READY/KING_READY 分流,切到目标骑士默认到点前往挑战);
 - 全链(knight_2 / king):切骑士的序号证据用真识别读帧(整行标题会被读成半角括号,

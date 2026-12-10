@@ -1,6 +1,6 @@
 """TlAaTeamRecognizer 读数测试(fixture = screens/异相仲裁-编队/ 实机帧,任务 6.7)。
 
-锁设计约定(details/anomaly-arbitration.md §6.1、§7.1):
+锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` 第 11 章):
 - 骑士编队屏读到 3 行、每行 4 个成员位,三行弱点从上到下依次是
   虚数、量子 / 雷、火 / 冰、火(真值按官方元素图标定,任务 4.1 改正后的读法);
 - 读不出的键给 None 不是空列表(选关帧上没有「建议属性」锚行)。
@@ -56,7 +56,7 @@ def test_left_tab(team_view: dict) -> None:
 
 def test_select_frame_gives_none_nodes(test_context: SrTestContext) -> None:
     """换「异相仲裁-选关」帧读:nodes 是 None,不是空列表(选关屏没有建议属性锚行)。
-    只锁设计定的这一条(§7.1):left_tab 的亮度判定在非编队屏上无建档背书,
+    只锁设计定的这一条:left_tab 的亮度判定在非编队屏上无建档背书,
     生产路径里识别器只在命中本画面后才被调用,越权帧上的值不锁。"""
     if not test_context.has_screen('异相仲裁-选关', _SELECT_STATE):
         pytest.skip(f'存档截图缺失:screens/异相仲裁-选关/{_SELECT_STATE}.webp')

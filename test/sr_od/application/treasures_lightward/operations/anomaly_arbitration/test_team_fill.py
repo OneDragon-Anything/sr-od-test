@@ -1,6 +1,6 @@
 """TlAaFillKnightTeams 的构造校验、节点图与流程测试(任务 6.5)。
 
-锁设计约定(details/anomaly-arbitration.md §5.2、details/three-modes-blockers.md §9 第 17 行):
+锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` §10.1):
 - 构造三校验:人数不是 12 / 名单重复 / 未知角色名,均抛 ValueError;
 - 节点图:切换角色列表 → 清空编队 → 填充循环,每个节点一条唯一的成功边;
 - 流程:「未填人」帧起跑(页签已在「角色列表」),一键清空的点击落进

@@ -1,6 +1,7 @@
 """TlPfTeamFillOp 填人搜索的回顶验证与原页重读刻画测试(任务 5.13)。
 
-实机 2026-12-09 两次误报「列表到底未找到」各锁一条(reports/live-result.md 5.5 第 1 条):
+实机两次误报「列表到底未找到」各锁一条(锁设计约定
+`docs/develop/sr_od/application/treasures_lightward/design.md` §9.3、§9.4):
 - 回顶 = 固定快拖 3 次不验证:放好靠下角色往回翻只到第 3 行,第 1 行的目标往下找不到
   → 现在共用 team_list_scroll.return_to_top,连续两回探拖没带进新名字才算到顶,
   没到顶继续探拖,到回数上限显式失败、不静默清除回顶标记;
@@ -215,7 +216,7 @@ def test_empty_reads_fail_after_cap(
 def test_empty_reads_reset_on_progress(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """空识别计数是「连续」口径:先空 3 帧,恢复一帧(点卡命中),再空 1 帧,
-    不得触发「列表连续多帧识别为空」(review-batch-6 1.2:点卡命中/落位回验的
+    不得触发「列表连续多帧识别为空」(点卡命中/落位回验的
     轮次没清零会把计数变成累计)。变异检查:还原成累计口径时本用例变红。"""
     op = _mk_op(test_context)
     target = op.teams[0][0]

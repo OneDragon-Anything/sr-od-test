@@ -1,6 +1,6 @@
 """TlFhEnterStage 流程测试(fixture 剧本,不连真游戏)。
 
-锁设计约定(details/three-modes-blockers.md §2.4、§7.2):
+锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` §6.1、§6.2):
 - 入口只认逐光捡金:不在选关屏显式失败、零点击零拖拽,不做导航;
 - 拖水晶带固定 N 次(TlFhEnterStage.DRAG_TO_END_TIMES),不靠识别判断到没到头;
   每次起点在「区域-水晶带」右半边、终点在左半边(手指从右往左);
@@ -8,8 +8,8 @@
   认出哪个就点那个画面档里的水晶区域;看满三张没认出就零点击失败;
 - 点水晶走三步统一写法:先验编队屏双锚,再查连点上限 6,最后才点(不传 until)。
 
-认画面在测试里打桩、不跑真识别(§7.2);点水晶与编队屏双锚照存档帧真识别。
-「水晶带最右」帧两档画面都认得出(双命中属画面事实,§7.1),桩按调用方问的
+认画面在测试里打桩、不跑真识别;点水晶与编队屏双锚照存档帧真识别。
+「水晶带最右」帧两档画面都认得出(双命中属画面事实,正本 §6.1),桩按调用方问的
 画面名回答,与生产「传哪个名单出哪个名字」语义一致。
 """
 from __future__ import annotations
@@ -89,7 +89,7 @@ def _stub_screen_check(
     fixture_controller: FixtureController,
     phases: list[dict],
 ) -> list[list[str] | None]:
-    """认画面打桩(§7.2):按剧本当前帧支持的画面名回答,名字不在传进来的列表里返回
+    """认画面打桩:按剧本当前帧支持的画面名回答,名字不在传进来的列表里返回
     None(与框架认不出画面一致)。顺带记下每次调用收到的画面名单(「认布局」每次
     只传一个画面名的断言用)。"""
     seen_lists: list[list[str] | None] = []

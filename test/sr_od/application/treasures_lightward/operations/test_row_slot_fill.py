@@ -3,7 +3,7 @@
 五条锁星启填人做法的测试从 apocalyptic_shadow/test_challenge.py 搬来,断言不改,
 宿主仍为 TlAsTeamFillOp——它们是公共件抽取的回归闸(算法现住 operations/row_slot_fill.py)。
 另锁公共件「选中目标行」「展开选人列表」两处 6 次连点上限与切行清零
-(details/three-modes-blockers.md §9 第 15、16 行)。
+(锁设计约定 `docs/develop/sr_od/application/treasures_lightward/design.md` §9.3)。
 """
 
 from __future__ import annotations
@@ -173,8 +173,8 @@ def test_arc_return_to_top_fixed_drags(
 
 # --------------------------------------------------------------------------
 # 公共件「清空防线展开」「选中目标行」「展开选人列表」三处的 6 次连点上限
-# 与切行清零(details/three-modes-blockers.md §9 第 15、16 行 + 审查 r2 的
-# 清空防线前置):点击后返回的等待不计节点重试预算,列表一直展开不了时
+# 与切行清零(`docs/develop/sr_od/application/treasures_lightward/design.md` §9.3,
+# 清空防线排在选行以前):点击后返回的等待不计节点重试预算,列表一直展开不了时
 # 点满 6 次转失败、不再点第 7 次;选行/展开恒点第一个空槽。
 # --------------------------------------------------------------------------
 

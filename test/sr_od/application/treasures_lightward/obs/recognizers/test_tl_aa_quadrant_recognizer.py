@@ -1,6 +1,6 @@
 """TlAaQuadrantRecognizer 读数测试(fixture = screens/异相仲裁-裁决象限/ 实机帧,任务 6.7)。
 
-锁设计约定(details/anomaly-arbitration.md §6.3、§7.1):
+锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` 第 11 章):
 - 「三选一」帧:三个增益按从上到下,名字依次是无上喜悦、终结之吻、锤砧战术,
   三段描述都读得出(None = 没读到,不是空字符串)。
 """

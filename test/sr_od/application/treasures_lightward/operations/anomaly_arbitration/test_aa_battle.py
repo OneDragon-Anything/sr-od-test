@@ -1,6 +1,6 @@
 """TlAaBattle(异相仲裁自动战斗并退出)的真识别与流程测试(任务 7.13)。
 
-锁设计约定(details/anomaly-arbitration-flow.md §4、§5、§8.2):
+锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` §10.4):
 - 节点图:7 节点 10 条边;「等待战斗结束」有且只有一条失败边(框架「执行超时」)
   指向「超时收尾」;两个退出节点和「超时收尾」没有出边;
 - 超时值:等待窗 > 实测最长一局约 622 秒的两倍,操作单元超时 > 等待窗;
@@ -70,7 +70,7 @@ _ATTACK_LIMIT = 4  #: 设计定的开战上限。故意写死、不从被测代�
 _EXIT_LIMIT = 6  #: 设计定的退出连点上限
 _IDLE_LIMIT = 8  #: 设计定的没点到轮数上限
 _SCREEN_CENTER = (960, 540)  #: 1920×1080 的画面中心,框架 initiate_attack 的点击位
-#: 骑士一开打帧上战斗读区的实读真值(实机记录 §2.8 读数表第一行,帧上核对于 2026-12-10)
+#: 骑士一开打帧上战斗读区的实读真值(帧上核对于 2026-12-10)
 _BATTLE_READINGS = {'wave': '1/2', 'rounds': 0, 'progress': '0%'}
 _FIXTURES_DIR = Path(__file__).parents[5] / 'fixtures' / 'anomaly_arbitration'
 
@@ -283,7 +283,7 @@ def test_win_full_chain(
     2 秒 + 不带 Alt 点画面中心开战,战斗帧停两轮(真识别读数),到三键胜利页
     用真识别认出排法点「按钮-退出」回选关:成功,状态第一眼「挑战成功」,数据
     stars 3、rounds 0、last_wave '1/2'、last_progress '0%'(真值 = 骑士一开打帧
-    实读,即实机记录 §2.8 读数表第一行)。两键:从两键胜利页起跑,点的是
+    实读)。两键:从两键胜利页起跑,点的是
     「按钮-返回异相仲裁」。开战那一下不带 Alt 且落在「区域-画面中心」里,
     前进时长 2 秒,全程零点击四个挑战类按钮。"""
     if case == 'three_key':
@@ -322,7 +322,7 @@ def test_win_full_chain(
         _VICTORY_SCREEN, '按钮-退出' if case == 'three_key' else '按钮-返回异相仲裁',
         f'[{case}]')
     if case == 'three_key':
-        # 骑士一开打帧真值(实机记录 §2.8 第一行):波次 1/2、消耗轮次 0、棋局进度 0%
+        # 骑士一开打帧真值:波次 1/2、消耗轮次 0、棋局进度 0%
         assert data['rounds'] == _BATTLE_READINGS['rounds'], (
             f'战斗中最后读到的消耗轮次应为开打帧实读值:{data}')
         assert data['last_wave'] == _BATTLE_READINGS['wave'], (
