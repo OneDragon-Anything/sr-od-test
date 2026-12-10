@@ -172,8 +172,8 @@ def test_check_game_window_tool_error_via_call_tool() -> None:
 
 def test_analyze_tool_converts_to_output_model() -> None:
     """analyze_screen 应把 backend 结果转成 AnalyzeScreenOut(异常透传,不做兜底包装)。"""
-    from one_dragon.base.screen.screen_match import AreaMatchDetail, ScreenMatch
     from sr_od.backend.schemas import AnalyzeScreenOut
+    from sr_od.backend.screen_match import AreaMatchDetail, ScreenMatch
 
     mcp, backend = _mcp_with_backend()
     backend.analyze.return_value = AnalyzeScreenResult(

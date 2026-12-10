@@ -1,9 +1,5 @@
 from dataclasses import asdict, fields
 
-from one_dragon.base.screen.screen_match import (
-    AreaMatchDetail,
-    ScreenMatch,
-)
 from sr_od.backend.schemas import (
     AnalyzeScreenOut,
     AnalyzeScreenResult,
@@ -11,6 +7,10 @@ from sr_od.backend.schemas import (
     StateSync,
     StateSyncOut,
     WindowStatus,
+)
+from sr_od.backend.screen_match import (
+    AreaMatchDetail,
+    ScreenMatch,
 )
 
 

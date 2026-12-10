@@ -18,7 +18,6 @@ from types import SimpleNamespace
 import pytest
 from test.conftest import SrTestContext
 
-from one_dragon.base.screen.screen_match import find_area_with_detail
 from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
 from sr_od.application.currency_war.obs.cw_settlement_obs import (
     CHALLENGE_FAILED_SCREEN,
@@ -38,6 +37,7 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_settlement_ob
     SettlementObserver,
     settlement_extras_of,
 )
+from sr_od.backend.screen_match import find_area_with_detail
 from sr_od.context.frame_source import offline_frame
 
 

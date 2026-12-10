@@ -1,13 +1,13 @@
-"""screen_match 框架强化匹配测试。"""
+"""screen_match(画面匹配的强化版)测试。"""
 from unittest.mock import MagicMock
 
 import pytest
 
-import one_dragon.base.screen.screen_match as _sm
+import sr_od.backend.screen_match as _sm
 from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.screen.screen_area import ScreenArea
 from one_dragon.base.screen.screen_info import ScreenInfo
-from one_dragon.base.screen.screen_match import (
+from sr_od.backend.screen_match import (
     AreaMatchDetail,
     find_area_with_detail,
     find_screen_matches,
@@ -76,13 +76,31 @@ def test_find_area_template_and_plain(area_kind: str, expect: dict | None) -> No
     assert d.match_target == expect['target']
 
 
-def test_find_area_default_crop_first_false() -> None:
-    """默认 crop_first=False(全图 OCR 缓存复用,与框架 find_* 系列默认一致)。"""
+def test_find_area_default_crop_first_true() -> None:
+    """默认 crop_first=True(先裁剪,与框架 find_* 系列默认一致)。"""
     ctx = MagicMock()
     ctx.ocr_service.get_ocr_result_list.return_value = []
     find_area_with_detail(ctx, MagicMock(), _text_area())
     _args, kwargs = ctx.ocr_service.get_ocr_result_list.call_args
-    assert kwargs.get('crop_first') is False
+    assert kwargs.get('crop_first') is True
+
+
+def test_find_screen_matches_reuses_one_full_ocr(monkeypatch) -> None:
+    """find_screen_matches 在同一张截图上查很多区域:每处都显式整张识别,复用一次全图 OCR。"""
+    a = _screen_info('画面A', [_id_mark_text_area('a_mark', 'a')])
+    b = _screen_info('画面B', [_id_mark_text_area('b_mark', 'b')])
+    ctx = MagicMock()
+    ctx.screen_loader = _make_loader([a, b], current=None, last=None)
+    seen: list[bool | None] = []
+
+    def fake_find(ctx, screen, area, crop_first=None):
+        seen.append(crop_first)
+        return AreaMatchDetail(area_name=area.area_name, pc_rect=[0, 0, 10, 10],
+                               matched_text='', match_target='')
+
+    monkeypatch.setattr(_sm, 'find_area_with_detail', fake_find)
+    find_screen_matches(ctx, MagicMock())
+    assert seen and all(v is False for v in seen)
 
 
 # --- find_screen_matches 测试(find_screen_matches 一次遍历分级匹配)---

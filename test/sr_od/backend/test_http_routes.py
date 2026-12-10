@@ -62,7 +62,7 @@ def _mock_backend(start_ok: bool = True) -> MagicMock:
 @pytest.mark.asyncio
 async def test_handle_game_analyze_returns_screens() -> None:
     """HTTP /game/analyze 返回识别结果 JSON:screens 嵌套 + area 四字段。"""
-    from one_dragon.base.screen.screen_match import (
+    from sr_od.backend.screen_match import (
         AreaMatchDetail,
         ScreenMatch,
     )

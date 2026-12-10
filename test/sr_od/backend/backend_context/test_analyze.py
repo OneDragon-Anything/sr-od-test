@@ -27,9 +27,9 @@ import pytest
 
 import sr_od.application.currency_war.obs.cw_back_layout as cw_back_layout
 import sr_od.backend.backend_context as bc
-from one_dragon.base.screen.screen_match import ScreenMatch
 from sr_od.backend.backend_context import AnalyzeScreenError, SrBackendContext
 from sr_od.backend.schemas import StateSync
+from sr_od.backend.screen_match import ScreenMatch
 from sr_od.context.frame_source import frame_is_live, frame_is_readonly
 
 #: 登记了观察器的画面名(真实注册表登记的是备战家族的几个画面名,由

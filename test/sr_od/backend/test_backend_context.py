@@ -107,7 +107,7 @@ def test_analyze_raises_when_screenshot_none() -> None:
 def test_analyze_returns_screens_and_writes_back_on_precise(monkeypatch) -> None:
     """analyze 精准命中 → 返回 screens[0].is_precise=True,并回写 current_screen_name。"""
     import sr_od.backend.backend_context as bc
-    from one_dragon.base.screen.screen_match import ScreenMatch
+    from sr_od.backend.screen_match import ScreenMatch
 
     controller = MagicMock()
     controller.is_game_window_ready = True
@@ -133,7 +133,7 @@ def test_analyze_returns_screens_and_writes_back_on_precise(monkeypatch) -> None
 def test_analyze_pc_alt_false_on_precise_unlocked_screen(monkeypatch) -> None:
     """analyze 精准命中建档 pc_alt=false 的画面 → pc_alt=False(自由光标画面)。"""
     import sr_od.backend.backend_context as bc
-    from one_dragon.base.screen.screen_match import ScreenMatch
+    from sr_od.backend.screen_match import ScreenMatch
 
     controller = MagicMock()
     controller.is_game_window_ready = True
@@ -159,7 +159,7 @@ def test_analyze_offline_pc_alt_follows_archive(monkeypatch, tmp_path) -> None:
     import numpy as np
 
     import sr_od.backend.backend_context as bc
-    from one_dragon.base.screen.screen_match import ScreenMatch
+    from sr_od.backend.screen_match import ScreenMatch
 
     img_path = tmp_path / 'shot.png'
     cv2.imwrite(str(img_path), np.zeros((4, 4, 3), dtype=np.uint8))
@@ -178,7 +178,7 @@ def test_analyze_offline_pc_alt_follows_archive(monkeypatch, tmp_path) -> None:
 def test_analyze_no_precise_does_not_write_back(monkeypatch) -> None:
     """analyze 无精准(模糊 top_n)→ 不回写 current_screen_name。"""
     import sr_od.backend.backend_context as bc
-    from one_dragon.base.screen.screen_match import ScreenMatch
+    from sr_od.backend.screen_match import ScreenMatch
 
     controller = MagicMock()
     controller.is_game_window_ready = True
@@ -371,7 +371,7 @@ _RECOGNIZER_ONLY_SCREEN = '某有识别器的画面'
 
 def _precise_analyze_backend(monkeypatch, screen_name: str) -> SrBackendContext:
     """构造一个 analyze 精准命中 ``screen_name`` 的 backend(mock find_screen_matches + OCR)。"""
-    from one_dragon.base.screen.screen_match import ScreenMatch
+    from sr_od.backend.screen_match import ScreenMatch
 
     controller = MagicMock()
     controller.is_game_window_ready = True
@@ -430,7 +430,7 @@ def test_analyze_extras_none_when_no_recognizer(monkeypatch) -> None:
 
 def test_analyze_extras_none_when_no_precise(monkeypatch) -> None:
     """无精准命中(模糊 top_n)→ 不跑 recognizer,extras=None。"""
-    from one_dragon.base.screen.screen_match import ScreenMatch
+    from sr_od.backend.screen_match import ScreenMatch
 
     controller = MagicMock()
     controller.is_game_window_ready = True
@@ -550,7 +550,7 @@ def test_goto_screen_stop_interrupted_returns_scene(monkeypatch):
     ctx.screen_loader.get_area.return_value.pc_alt = False
     backend = SrBackendContext(ctx)
     monkeypatch.setattr('sr_od.backend.backend_context.screen_utils',
-                        MagicMock(get_match_screen_name=lambda c, i: '主界面'))
+                        MagicMock(get_match_screen_name=lambda c, i, **kwargs: '主界面'))
     monkeypatch.setattr(backend, '_find_area_click_point',
                         lambda image, screen_info, area: MagicMock(name='point'))
 
