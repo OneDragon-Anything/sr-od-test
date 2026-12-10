@@ -661,8 +661,7 @@ class SrTestContext(SrContext):
 # --------------------------------------------------------------------------- #
 # OCR 内容哈希 memo(测试侧性能层,不动生产代码)
 # --------------------------------------------------------------------------- #
-# 背景:生产 OCR 缓存按 ``id(image)`` 键控、容量 32(ocr_service;color_range
-# 裁剪化后按 (图片,颜色,区域) 分条,单帧 heavy 4-6 条,32 防同帧自逐出),语义是
+# 背景:生产 OCR 缓存按 ``id(image)`` 键控、容量 32(框架默认 5,星铁在 SrContext 里调大),语义是
 # 「同一帧多区域查询复用」。测试里同一张 fixture webp 被多个测试文件反复
 # ``load_screen`` —— 每次都是新对象/新 id → 每个文件都对同一张图重跑
 # 全图 OCR(det+rec 逐行,~0.5s/张)。本 memo 按图片**内容哈希**记两层缓存:
@@ -735,11 +734,15 @@ def _install_ocr_content_memo(ocr_service, cache_dir: Path | None) -> None:
                         template_scale=r.template_scale, data=r.data)
                 for r in results]
 
+    # 默认值跟着生产代码取:这里自己写死一个的话,没传 crop_first 的调用在测试里
+    # 跑的就不是生产的默认做法。
+    default_crop_first: bool = inspect.signature(orig_get).parameters['crop_first'].default
+
     def _memo_get_ocr_result_list(
         image: MatLike,
         color_range: list[list[int]] | None = None,
         rect: Rect | None = None,
-        crop_first: bool = False,
+        crop_first: bool = default_crop_first,
         threshold: float = 0,
         merge_line_distance: float = -1,
     ) -> list[OcrMatchResult]:

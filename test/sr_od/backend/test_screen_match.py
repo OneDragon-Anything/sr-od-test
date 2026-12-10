@@ -7,7 +7,6 @@ from test.conftest import SrTestContext
 
 import sr_od.backend.screen_match as _sm
 from one_dragon.base.geometry.rectangle import Rect
-from one_dragon.base.matcher.ocr.ocr_service import OcrService
 from one_dragon.base.screen.screen_area import ScreenArea
 from one_dragon.base.screen.screen_info import ScreenInfo
 from sr_od.backend.screen_match import (
@@ -93,26 +92,11 @@ def test_find_area_default_crop_first_true() -> None:
     assert kwargs.get('crop_first') is True
 
 
-@pytest.mark.parametrize('crop_first', [True, False])
-def test_area_outside_small_frame_is_no_hit(crop_first: bool) -> None:
-    """离线分析会传进不是 1080p 的图：框完全落在图外时不命中、不报错。
-
-    框落在图外时裁出来是空的，带颜色范围的空裁片会让识别服务报错，
-    画面分析整条链跟着中断。
-    """
-    matcher = MagicMock()
-    matcher.ocr.return_value = []
-    ctx = MagicMock()
-    ctx.ocr_service = OcrService(ocr_matcher=matcher)
-    area = ScreenArea(area_name='收起', pc_rect=Rect(1578, 948, 1664, 1002), text='收起',
-                      color_range=[[150, 150, 150], [255, 255, 255]])
-    small = np.zeros((138, 133, 3), dtype=np.uint8)
-    assert find_area_with_detail(ctx, small, area, crop_first=crop_first) is None
-    matcher.ocr.assert_not_called()
-
-
 def test_analyze_small_offline_frame_does_not_crash(test_context: SrTestContext) -> None:
-    """存档里的小图（不是 1080p）走画面分析：不报错，也认不出画面。"""
+    """存档里的小图（不是 1080p）走画面分析：不报错，也认不出画面。
+
+    框落在图外时裁出来是空的。在空裁片上做颜色过滤会报错，整条链跟着中断。
+    """
     screen, state = 'star_slots', '光环持有者1星-前排'
     if not test_context.has_screen(screen, state):
         pytest.skip(f'存档截图缺失:screens/{screen}/{state}.webp')
@@ -120,22 +104,27 @@ def test_analyze_small_offline_frame_does_not_crash(test_context: SrTestContext)
     assert all(not m.is_precise for m in result)
 
 
-def test_find_screen_matches_reuses_one_full_ocr(monkeypatch) -> None:
-    """find_screen_matches 在同一张截图上查很多区域:每处都显式整张识别,复用一次全图 OCR。"""
+def test_find_screen_matches_full_ocr_except_color_areas(monkeypatch) -> None:
+    """find_screen_matches 在同一张截图上查很多区域：不带颜色范围的都整张识别，复用一次全图 OCR；
+    带颜色范围的先裁剪（整张识别时每种颜色范围都要把整张图重新识别一遍）。"""
+    colour = ScreenArea(area_name='c_mark', pc_rect=Rect(0, 0, 100, 50), text='c', lcs_percent=0.5,
+                        color_range=[[150, 150, 150], [255, 255, 255]])
     a = _screen_info('画面A', [_id_mark_text_area('a_mark', 'a')])
-    b = _screen_info('画面B', [_id_mark_text_area('b_mark', 'b')])
+    b = _screen_info('画面B', [_id_mark_text_area('b_mark', 'b'), colour])
     ctx = MagicMock()
     ctx.screen_loader = _make_loader([a, b], current=None, last=None)
-    seen: list[bool | None] = []
+    seen: dict[str, bool | None] = {}
 
     def fake_find(ctx, screen, area, crop_first=None):
-        seen.append(crop_first)
+        seen[area.area_name] = crop_first
+        if area.area_name == 'a_mark':
+            return None   # 画面A 不精准命中，遍历才会走到画面B
         return AreaMatchDetail(area_name=area.area_name, pc_rect=[0, 0, 10, 10],
                                matched_text='', match_target='')
 
     monkeypatch.setattr(_sm, 'find_area_with_detail', fake_find)
     find_screen_matches(ctx, MagicMock())
-    assert seen and all(v is False for v in seen)
+    assert seen == {'a_mark': False, 'b_mark': False, 'c_mark': True}
 
 
 # --- find_screen_matches 测试(find_screen_matches 一次遍历分级匹配)---
