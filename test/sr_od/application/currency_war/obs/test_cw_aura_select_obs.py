@@ -4,8 +4,9 @@
 
 - 左右两卡名从「卡-左光环」「卡-右光环」读,各自归一成名单(SPOT_LIGHTS)里的规范名;
   归档帧上两卡读得一字不差,归一走①段精确命中(归一结果和读数一致);
-- 卡名 = 卡内剥空白后够最短字长(``AURA_MIN_NAME_TEXT_LEN``)的文本条里中心点最靠上的一条:
-  单字文本(徽章被误读成「口」)结构上过不了归一门,取名时排除、不顶掉卡名;
+- 卡名 = 卡内文本条按 y 中心排序逐个过归一门(``standardize_aura_name``)取的首个成功者:
+  徽章被整张识别误检出的「口」「01」这类文本结构上过不了门,不顶掉真卡名;
+  全部过不了门时回退取最靠上的原文(供失败诊断,归一门照样拒、整帧 fail-clean 不变);
 - 名字对不上名单、读空 = 该槽归一失败(''),调用方据此判整帧观察失败;
 - 光环卡中心 = 档 area 中心(画面物理序:左, 右);
 - 预览槽拖拽源点 = 槽位档 area 中心排表(键 'front'/'back',排内从左到右),读法不加任何
@@ -261,61 +262,77 @@ def test_selection_readings_on_archive_frames(
     assert read_aura_card_selected(test_context, frame) is card_selected
 
 
-# ---------- 取名排除过不了归一门的短文本(徽章误读成单字时不顶掉卡名) ----------
+# ---------- 取名逐个过归一门(徽章误检「口」「01」不顶掉卡名) ----------
 
-#: 故障样本帧(2123:右卡徽章被识别后端误读成单字「口」)的整帧读数,模块级缓存共用(识别只跑一次)。
-_BADGE_MISREAD_READING: AuraSelectFrameReading | None = None
+#: 取名判别力的七帧(出处:探索报告 `.temp/tracking/currency-war/autonomous/2026-12-06-cw-scene1-agent-live/
+#: 货币战争-主角光环选择-3/explore.md` §3.1 判别力预演):``(帧名, 期望左卡名, 期望右卡名)``。
+#: 「01」形态帧旧逻辑取名取到徽章误检、右卡读成「01」整帧不写,逐个过门后读出真名;
+#: 其余六帧是判别力对照(徽章没被误检的帧,新旧行为一致)。
+_NAME_FRAMES: list[tuple[str, str, str]] = [
+    ('right_badge_misread_01', '收割者', '社交大师'),
+    ('left_cost_bar', '心灵激励师', '信心激励'),
+    ('second_select_pair', '收割者', '毒药专家'),
+    ('refresh6_pair', '收割者', '全勤底薪'),
+    ('default', '富翁的梦泡', '闪耀蓝星'),
+    ('both_unselected', '幸运勇者', '四维狂潮'),
+    ('right_badge_misread', '共生战衣', '战技精英'),
+]
+
+#: 每帧的取名读数 ``(raw_left, raw_right)``,模块级缓存共用(识别只跑一次)。
+_NAME_READINGS: dict[str, tuple[str, str]] = {}
 
 
-def _require_badge_misread_reading(
-        test_context: SrTestContext) -> AuraSelectFrameReading:
-    """加载故障样本帧、认一遍;读数模块级缓存共用;缺图 skip。"""
-    global _BADGE_MISREAD_READING
-    if _BADGE_MISREAD_READING is not None:
-        return _BADGE_MISREAD_READING
-    if not test_context.has_screen(AURA_SELECT_SCREEN, 'right_badge_misread'):
-        pytest.skip(
-            f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/right_badge_misread.webp')
-    _BADGE_MISREAD_READING = read_aura_select_frame(
-        test_context,
-        test_context.load_screen(AURA_SELECT_SCREEN, 'right_badge_misread'))
-    return _BADGE_MISREAD_READING
+@pytest.mark.parametrize('state, expect_left, expect_right', _NAME_FRAMES,
+                         ids=[f[0] for f in _NAME_FRAMES])
+def test_card_names_on_discriminator_frames(
+        test_context: SrTestContext, state: str,
+        expect_left: str, expect_right: str) -> None:
+    """取名判别力七帧:两卡名照读、照归一——「口」「01」形态帧里徽章误检过不了归一门,
+    逐个过门后顶掉它的旧逻辑红(右卡读成「01」整帧不写)、新逻辑绿(读出真名)。
 
-
-def test_badge_misread_frame_still_reads_names(
-        test_context: SrTestContext) -> None:
-    """故障样本帧:右卡顶部徽章被误读成单字「口」,取名排除单字后两卡名照读、照归一(修前右卡读成「口」、整帧作废)。
-
-    判别力依赖本机识别后端把徽章读成单字:别的后端不误读时本用例退化为普通读数用例;
-    读成 2 字以上时会变红——那是环境造成的红,不是代码错了,不为此加跳过逻辑。
+    判别力依赖本机识别后端对徽章的误检形态:别的后端不误检时故障帧退化为普通读数用例,
+    误检成别的过不了门的文本时用例照绿;误检恰好撞上名单里的名字才红——那是环境造成的红,
+    不是代码错了。
     """
-    reading = _require_badge_misread_reading(test_context)
-    assert reading.raw_left == '共生战衣' and reading.aura_left == '共生战衣'
-    assert reading.raw_right == '战技精英' and reading.aura_right == '战技精英'
+    if state not in _NAME_READINGS:
+        if not test_context.has_screen(AURA_SELECT_SCREEN, state):
+            pytest.skip(f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/{state}.webp')
+        frame = test_context.load_screen(AURA_SELECT_SCREEN, state)
+        _NAME_READINGS[state] = read_aura_card_names(test_context, frame)
+    raw_left, raw_right = _NAME_READINGS[state]
+
+    assert (raw_left, raw_right) == (expect_left, expect_right)
+    assert (standardize_aura_name(raw_left),
+            standardize_aura_name(raw_right)) == (expect_left, expect_right)
 
 
-#: 桩用例的文本条 ``(文字, 中心 y)``,中心 y 按证据帧 2123 右卡各文本条从上到下:
-#: 徽章「口」311、名字带 433、标签「战技」476、一句效果文字 506。
+#: 桩用例的文本条 ``(文字, 中心 y)``,中心 y 按证据帧右卡各文本条从上到下:
+#: 徽章「口」311、徽章「01」336、名字带 433、标签「战技」476、一句效果文字 506、
+#: 代价条「敌人难度+5」705。
 _EFFECT_LINE: str = '该角色获得30%伤害增幅和'
 
 
 @pytest.mark.parametrize(
     'items, expected',
     [
+        ([('01', 336), ('社交大师', 433), ('输出', 475), (_EFFECT_LINE, 506),
+          ('敌人难度+5', 705)], '社交大师'),
         ([('口', 311), ('战技精英', 433), ('战技', 476), (_EFFECT_LINE, 506)],
          '战技精英'),
-        ([('口', 311), ('战技', 476), (_EFFECT_LINE, 506)], '战技'),
-        ([('口', 311)], ''),
+        ([('口', 311), ('战技', 476), (_EFFECT_LINE, 506)], '口'),
+        ([('口', 311)], '口'),
     ],
-    ids=['徽章单字不顶掉名字', '名字行没检出', '只有徽章单字'],
+    ids=['徽章二字误检不顶掉名字', '徽章单字不顶掉名字', '名字行没检出回退最靠上',
+         '只有徽章单字回退原样'],
 )
-def test_card_names_skip_texts_below_min_len(
+def test_card_names_take_first_gate_passing_text(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         items: list[tuple[str, int]], expected: str) -> None:
-    """桩用例:取名排除剥空白后不足最短字长(=2)的文本条,取剩下文本条里中心点最靠上的一条。
+    """桩用例:卡内文本条按 y 中心升序逐个过归一门,取首个成功者当名字;
+    全部过不了门时回退取最靠上的原文(供失败诊断;归一门在归一一步照样拒,整帧 fail-clean 不变)。
 
-    徽章被误读成单字「口」时它结构上过不了归一门(名单最短名 2 字 × 相似阈值 0.75),
-    排除后不顶掉名字;效果文字等更长文本在名字之下,最靠上的仍是名字。
+    徽章误检出的「口」「01」结构上过不了归一门(名单全中文无数字,2 字误读只有与 2 字名
+    精确相等才过),不顶掉卡名;效果文字、标签、代价条在名字之下,轮到它们之前名字已命中。
     """
     import sr_od.application.currency_war.obs.cw_aura_select_obs as aura_obs
 
