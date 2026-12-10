@@ -763,8 +763,8 @@ def test_get_roster_detail_success_payload_shape(
     assert second['ornaments'] == []
 
 
-# ---- mys_get_roster_detail 的 names 过滤（任务 2.5：回包约 1MB 被客户端
-# 截断，按名取子集；过滤在本地做，全量请求照发一次）----
+# ---- mys_get_roster_detail 的 names 过滤（回包约 1MB 被客户端截断，
+# 按名取子集；过滤在本地做，全量请求照发一次）----
 
 
 def test_get_roster_detail_names_filter_returns_only_named(
