@@ -1,10 +1,11 @@
 """CwActionSynthesisCancelOp 执行体测试(harness 剧本)。
 
 锁的设计约定(出处 = 开发 skill flow/action-op.md §1「执行规范」+ 玩家 skill
-screens/货币战争-备战.md「合成确认浮层」节;与确认合成动作 op 同构,等待更短):
-- 机械执行:坐标守卫通过后,移到 ✕ 中心、点一次、把光标移到装备栏外、再等浮层收起
-  (光标必须先移开再等——✕ 中心也对着装备栏右列下一行的格子,悬停会弹出框架接不住的
-  装备详情浮窗);
+screens/货币战争-备战.md「合成确认浮层」节;与确认合成动作 op 同构):
+- 机械执行:坐标守卫通过后,移到 ✕ 中心、点一次、光标留在按钮上等满收起等待、再
+  把光标移到装备栏外(点完立刻挪走这次点击会被游戏吞掉,实机对照手动点击光标不动;
+  移开仍必须在下一帧读屏前——✕ 中心对着装备栏右列下一行的格子,悬停会弹出框架
+  接不住的装备详情浮窗);
 - 零写:上报不改状态容器的浮层字段;round data 携「动作后仍在备战画面」的后果声明;
 - 回执归属:无论经执行器分派还是直接调用,动作 op 都自己写恰一条回执
   (op = 参数类名, detail = round status, screen = 货币战争-备战);
@@ -90,7 +91,7 @@ def _attach_match(cancel_ctx, monkeypatch):
 
 def _run(cancel_ctx, monkeypatch, env, point):
     """跑一次 op;返回 (结果, 被跳过的等待时长, 事件序列)。等待也记进事件序列,
-    用来断言「光标移开」发生在「等收起」之前。"""
+    用来断言「光标移开」发生在「等收起」之后。"""
     op = mod.CwActionSynthesisCancelOp(cancel_ctx,
                                        CwActionSynthesisCancelParam(*point), env)
     controller = cancel_ctx.controller
@@ -106,14 +107,15 @@ def _run(cancel_ctx, monkeypatch, env, point):
     return result, skipped, controller.events
 
 
-def test_clicks_once_parks_cursor_then_waits(cancel_ctx, monkeypatch) -> None:
-    """直接调用、有对局上下文:点一次落在传入坐标,光标先移到装备栏外再等收起
-    (op 内等待 = 模块常量);上报不改浮层字段;后果声明 = 仍在备战画面;回执恰一条。"""
+def test_clicks_once_waits_collapse_then_parks_cursor(cancel_ctx, monkeypatch) -> None:
+    """直接调用、有对局上下文:点一次落在传入坐标,光标留在按钮上等满收起等待后才
+    移到装备栏外(挪走先于等待 = 旧时序,点击被游戏吞掉,必红);上报不改浮层字段;
+    后果声明 = 仍在备战画面;回执恰一条。"""
     gs = _attach_match(cancel_ctx, monkeypatch)
     result, skipped, events = _run(cancel_ctx, monkeypatch, None, _POINT)
 
     assert events == [('mouse_move', _POINT), ('click', _POINT),
-                      ('park', _PARK_POINT), ('sleep', mod.COLLAPSE_WAIT_S)]
+                      ('sleep', mod.COLLAPSE_WAIT_S), ('park', _PARK_POINT)]
     assert skipped == [mod.COLLAPSE_WAIT_S]
     assert result.is_success
     assert mod.CwActionSynthesisCancelOp.terminal is True
