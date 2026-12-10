@@ -64,7 +64,7 @@ def test_registered_name_annotations_and_description_contract() -> None:
 
     assert 'mys_evaluate_relic_substats' in fake.registered
     annotations = fake.tool_kwargs['mys_evaluate_relic_substats']['annotations']
-    assert annotations.readOnlyHint is True
+    assert annotations.read_only_hint is True
     assert annotations.title == '评估遗器有效词条'
 
     doc = fake.registered['mys_evaluate_relic_substats'].__doc__ or ''

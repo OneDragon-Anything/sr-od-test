@@ -20,12 +20,12 @@
 - 词缀域:精确命中透传注册表原文(皮糙肉厚)、「熄火」多命中 ambiguous、
   not_found、无过滤 list_all 键集=注册表;
 - 参数校验:list_all 缺过滤拒绝(带下一步提示文案);
-- 注册冒烟:七工具注册、readOnlyHint、docstring 首句「观察类」、
+- 注册冒烟:七工具注册、read_only_hint、docstring 首句「观察类」、
   outputSchema 存在且运行时返回过 schema 校验(序列化层冒烟)。
 """
 
 import jsonschema
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel
 
@@ -45,7 +45,7 @@ _CW = CurrencyWarService()
 
 
 def _registered_tools() -> dict[str, object]:
-    mcp = FastMCP('test')
+    mcp = MCPServer('test')
     register_cw_lookup_tools(mcp, backend=None)
     return dict(mcp._tool_manager._tools)
 
@@ -371,7 +371,7 @@ def test_affix_fuzzy_and_list_all() -> None:
 
 
 def test_register_smoke_and_output_schema() -> None:
-    """七工具注册 + readOnlyHint + docstring 首句;outputSchema 校验运行时返回(序列化层冒烟)。"""
+    """七工具注册 + read_only_hint + docstring 首句;outputSchema 校验运行时返回(序列化层冒烟)。"""
     tools = _registered_tools()
     assert set(tools) == {
         'cw_char_lookup', 'cw_trait_lookup', 'cw_equip_lookup', 'cw_item_lookup',
@@ -389,7 +389,7 @@ def test_register_smoke_and_output_schema() -> None:
     }
     for name, tool in tools.items():
         annotations: ToolAnnotations = tool.annotations
-        assert annotations.readOnlyHint is True
+        assert annotations.read_only_hint is True
         assert tool.output_schema is not None, f'{name} 应有 outputSchema'
         doc = tool.description or ''
         assert doc.startswith('观察类'), f'{name} docstring 首句应标类别'
@@ -403,12 +403,12 @@ def test_register_smoke_and_output_schema() -> None:
 
 
 def _resolve_schema(output_schema: dict) -> dict:
-    """FastMCP 的 outputSchema 对 BaseModel 含 $defs 引用,直接返回原 schema 供校验。"""
+    """MCPServer 的 outputSchema 对 BaseModel 含 $defs 引用,直接返回原 schema 供校验。"""
     return output_schema
 
 
 def test_char_matches_via_async_call() -> None:
-    """经 FastMCP 调用层(非直调函数)取数,确认闭包注册与参数传递正常。"""
+    """经 MCPServer 调用层(非直调函数)取数,确认闭包注册与参数传递正常。"""
     import asyncio
 
     tools = _registered_tools()

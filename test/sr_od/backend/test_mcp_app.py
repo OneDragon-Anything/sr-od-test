@@ -38,7 +38,7 @@ def _mcp_with_backend(mode: str = 'dev') -> tuple[object, MagicMock]:
             模式分流的契约另由模式测试组锁定。
 
     Returns:
-        ``(mcp, backend)`` 元组：mcp 为注册了全部 game 工具的 FastMCP 实例
+        ``(mcp, backend)`` 元组：mcp 为注册了全部 game 工具的 MCPServer 实例
         （check/analyze + close_game/click_game/input_text
         + open_game/get_run_status/stop_run），
         backend 为 MagicMock，可在测试中配置其方法返回值或副作用。
@@ -147,7 +147,7 @@ def test_check_game_window_raises_on_not_ready() -> None:
     mcp, backend = _mcp_with_backend()
     backend.check_window.side_effect = BackendNotReadyError("未就绪")
     tool = mcp._tool_manager._tools["check_game_window"]
-    # FastMCP 工具实际可调用对象在 .fn / .func；按版本取能 call 的那个
+    # MCPServer 工具实际可调用对象在 .fn / .func；按版本取能 call 的那个
     fn = getattr(tool, "fn", None) or getattr(tool, "func", None)
     assert fn is not None
     with pytest.raises(BackendNotReadyError, match="未就绪"):
@@ -155,14 +155,14 @@ def test_check_game_window_raises_on_not_ready() -> None:
 
 
 def test_check_game_window_tool_error_via_call_tool() -> None:
-    """序列化层冒烟:backend 异常穿透到 FastMCP.call_tool 变 ToolError,原始文案保留。
+    """序列化层冒烟:backend 异常穿透到 MCPServer.call_tool 变 ToolError,原始文案保留。
 
     H1 同构教训(函数层测试绕过序列化层漏网):本测试锁「工具层不吞异常,
     文案到达 sdk 边界」。lowlevel 层再把 ToolError 包装为
     CallToolResult(isError=True)(sdk 固定行为,源码确认:lowlevel/server.py
     call_tool handler 的 except Exception 分支),连接不断。
     """
-    from mcp.server.fastmcp.exceptions import ToolError
+    from mcp.server.mcpserver.exceptions import ToolError
 
     mcp, backend = _mcp_with_backend()
     backend.check_window.side_effect = BackendNotReadyError('未就绪')
@@ -333,7 +333,7 @@ def test_get_screen_detail_renders_and_raises() -> None:
 def test_output_schema_matches_runtime_returns() -> None:
     """带 outputSchema 的工具,运行时返回必须匹配其 schema。
 
-    H1 教训:close_game 注解 `-> str` 但实际返回 dict,FastMCP 按 schema 校验
+    H1 教训:close_game 注解 `-> str` 但实际返回 dict,MCPServer 按 schema 校验
     直接炸——函数层测试绕过序列化层漏网,故对带 schema 工具做
     「调用 fn → jsonschema 校验返回」的序列化层冒烟。
     """
@@ -415,20 +415,20 @@ def test_tool_annotations_marked() -> None:
     mcp, _ = _mcp_with_backend()
     tools = mcp._tool_manager._tools
     # 观察类(只读)
-    assert tools["check_game_window"].annotations.readOnlyHint is True
-    assert tools["get_run_status"].annotations.readOnlyHint is True
-    assert tools["list_applications"].annotations.readOnlyHint is True
+    assert tools["check_game_window"].annotations.read_only_hint is True
+    assert tools["get_run_status"].annotations.read_only_hint is True
+    assert tools["list_applications"].annotations.read_only_hint is True
     # 破坏性(不可逆)
-    assert tools["close_game"].annotations.destructiveHint is True
-    assert tools["delete_screen_area"].annotations.destructiveHint is True
-    assert tools["delete_screen"].annotations.destructiveHint is True
+    assert tools["close_game"].annotations.destructive_hint is True
+    assert tools["delete_screen_area"].annotations.destructive_hint is True
+    assert tools["delete_screen"].annotations.destructive_hint is True
     # 操作类(非破坏)不标 read_only
     click_ann = tools["click_game"].annotations
-    assert click_ann is None or click_ann.readOnlyHint is None
+    assert click_ann is None or click_ann.read_only_hint is None
     # analyze_screen 是操作类(要写对局状态的那一次会移鼠标光标):不是只读,也不是不可逆
     analyze_ann = tools["analyze_screen"].annotations
-    assert analyze_ann.readOnlyHint is None
-    assert analyze_ann.destructiveHint is None
+    assert analyze_ann.read_only_hint is None
+    assert analyze_ann.destructive_hint is None
 
 
 def test_close_game_raises_on_not_ready() -> None:
@@ -686,7 +686,7 @@ def test_key_tap_and_drag_delegates_return_ack() -> None:
 def test_input_tools_stop_interrupted_raise_runtime_error() -> None:
     """click_game/key_tap/drag 停机守卫异常转 RuntimeError 走错误通道(BaseException 不裸透传)。
 
-    裁决背景(2026-09-02 第二轮审计冲突):ServerErrorMiddleware/FastMCP 泛型
+    裁决背景(2026-09-02 第二轮审计冲突):ServerErrorMiddleware/MCPServer 泛型
     兜底只接 Exception,BaseException 穿透会变成 ASGI 层错误 + 连接断。正常
     路径手动端点已在 backend 层豁免不应到达此处;工具层按名转 RuntimeError
     是防御纵深(与 close_game/input_text 同款)。
@@ -806,7 +806,7 @@ def test_analyze_screen_tool_passes_params(kwargs: dict, expected_call: dict) ->
 
 
 def test_analyze_screen_state_sync_survives_serialization() -> None:
-    """序列化层冒烟:回执 state_sync 有值时,经 FastMCP.call_tool 的返回里三个字段都在。
+    """序列化层冒烟:回执 state_sync 有值时,经 MCPServer.call_tool 的返回里三个字段都在。
 
     回执是嵌套模型,函数层断言绕过序列化层;注解与实际返回不符时会在真客户端炸。
     """
@@ -817,7 +817,9 @@ def test_analyze_screen_state_sync_survives_serialization() -> None:
         ocr_texts=[],
         state_sync=StateSync(written=False, reason='没有对局上下文，先调 CwMatchContextBegin',
                              unknown_slots=None))
-    content, structured = asyncio.run(mcp.call_tool('analyze_screen', {}))
+    # mcp 2.0:call_tool 返回 CallToolResult(content=..., structured_content=...),不再是二元组
+    result = asyncio.run(mcp.call_tool('analyze_screen', {}))
+    content, structured = result.content, result.structured_content
     assert structured['state_sync'] == {
         'written': False, 'reason': '没有对局上下文，先调 CwMatchContextBegin', 'unknown_slots': None}
     assert 'state_sync' in content[0].text

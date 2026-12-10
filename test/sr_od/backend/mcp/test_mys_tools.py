@@ -40,7 +40,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 
 from one_dragon.mys.aigis_verifier import AigisVerifier
 from one_dragon.mys.mys_client import AigisChallenge
@@ -648,7 +648,7 @@ def test_tool_descriptions_and_registration() -> None:
     """三工具注册 + mys_login description 含知情声明关键句（验收判据：
     经注册函数取 description 文本断言）。注册期不构建控制器（MagicMock backend
     零副作用）。"""
-    mcp = FastMCP('t4-tools')
+    mcp = MCPServer('t4-tools')
     register_mys_tools(mcp, MagicMock(name='SrBackendContext'))
 
     names = set(mcp._tool_manager._tools.keys())
@@ -948,7 +948,7 @@ def test_get_roster_detail_envelopes_never_contain_credentials(
 def test_roster_detail_tool_description_and_registration() -> None:
     """mys_get_roster_detail 注册 + description 含定死文案关键句（经注册函数取
     description 文本断言）。注册期不构建控制器（MagicMock backend 零副作用）。"""
-    mcp = FastMCP('t3-roster-detail-tools')
+    mcp = MCPServer('t3-roster-detail-tools')
     register_mys_tools(mcp, MagicMock(name='SrBackendContext'))
 
     assert 'mys_get_roster_detail' in set(mcp._tool_manager._tools.keys())
@@ -959,7 +959,7 @@ def test_roster_detail_tool_description_and_registration() -> None:
     assert '不清除任何本机数据' in desc
     assert '约 1MB' in desc
     assert '必须传 names' in desc
-    # 新参数在 inputSchema 可见（MCP 客户端参数列表里看得到 names）
+    # 新参数在 input_schema 可见（MCP 客户端参数列表里看得到 names）
     params = mcp._tool_manager._tools['mys_get_roster_detail'].parameters
     assert 'names' in params.get('properties', {})
 

@@ -56,7 +56,7 @@ def test_click_game_default_press_time(mock_ctx_game_ready):
 def test_click_game_exempted_when_stop_latch_armed():
     """停机中断一次性标志位窗口内 click_game 放行不抛(豁免机制的实证裁决)。
 
-    裁决背景(2026-09-02 第二轮审计冲突):FastMCP 同步工具经 anyio to_thread
+    裁决背景(2026-09-02 第二轮审计冲突):MCPServer 同步工具经 anyio to_thread
     在单一 worker 线程执行整个工具体,backend.click_game 内的
     ``with stop_guard_exemption():`` 与 controller 调用同线程——线程本地豁免
     令牌覆盖到位,守卫不抛。本测试用真 ControllerBase 子类 + 武装标志位 + 独立

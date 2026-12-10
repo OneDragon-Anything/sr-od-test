@@ -9,13 +9,13 @@
   总量 + 材料→副本反查（分类级+实例级）；开拓者性别后缀归一化；默认
   false 不附带；
 - 与账号状态的边界：本工具不读 mys（零网络），查的是静态定义；
-- 注册冒烟：FastMCP 含 character_lookup 只读工具、首句「观察类」、
+- 注册冒烟：MCPServer 含 character_lookup 只读工具、首句「观察类」、
   query 参数带 Field 描述。
 """
 
 import asyncio
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 
 from sr_od.backend.mcp.character_tools import lookup_character, register_character_tools
 
@@ -107,14 +107,14 @@ def test_lookup_with_ascension_link() -> None:
 
 
 def test_register_character_tools_smoke() -> None:
-    """注册冒烟：FastMCP 含 character_lookup 只读工具；首句「观察类」；
+    """注册冒烟：MCPServer 含 character_lookup 只读工具；首句「观察类」；
     query 参数带 Field 描述（mcp-implementation §1/§2 规范）。"""
-    mcp = FastMCP('test')
+    mcp = MCPServer('test')
     register_character_tools(mcp, backend=None)
     tool_list = asyncio.run(mcp.list_tools())
     assert 'character_lookup' in {t.name for t in tool_list}
     char_tool = next(t for t in tool_list if t.name == 'character_lookup')
-    assert char_tool.annotations.readOnlyHint is True
+    assert char_tool.annotations.read_only_hint is True
     assert char_tool.description.startswith('观察类')
-    query_schema = char_tool.inputSchema['properties']['query']
+    query_schema = char_tool.input_schema['properties']['query']
     assert '查询词' in query_schema['description']

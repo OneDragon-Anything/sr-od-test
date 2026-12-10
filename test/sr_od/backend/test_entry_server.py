@@ -83,12 +83,12 @@ def test_serve_uses_no_uvicorn_log_config() -> None:
             lg.propagate = propagate
 
 
-def test_root_logger_single_channel_blocks_fastmcp_basicconfig() -> None:
-    """root 单一信道锁:w944 哨兵双信道漂移根因是 FastMCP.__init__ 经
-    mcp.server.fastmcp.utilities.logging.configure_logging → logging.basicConfig
+def test_root_logger_single_channel_blocks_mcpserver_basicconfig() -> None:
+    """root 单一信道锁:w944 哨兵双信道漂移根因是 MCPServer.__init__ 经
+    mcp.server.mcpserver.utilities.logging.configure_logging → logging.basicConfig
     给 root 挂裸 stderr handler,使 getLogger(__name__) 型业务 logger 的行
     (cw_screen_plane_intel 等)以裸格式进 stdout.log。本锁断言:
-    ①本函数先给 root 挂 mcp_server.log 文件 handler;②之后模拟 FastMCP 的
+    ①本函数先给 root 挂 mcp_server.log 文件 handler;②之后模拟 MCPServer 的
     configure_logging(真调 mcp SDK 函数)时 root handler 集不变
     (basicConfig no-op),不再出现 StreamHandler 漂移通道。"""
     from sr_od.backend.entry.server import _configure_root_logger_single_channel
@@ -105,13 +105,13 @@ def test_root_logger_single_channel_blocks_fastmcp_basicconfig() -> None:
         h = root.handlers[0]
         assert isinstance(h, logging.FileHandler)
         assert h.baseFilename.endswith('mcp_server.log')
-        # FastMCP.__init__ 实际调用的 SDK 函数:root 已有 handler → no-op
-        from mcp.server.fastmcp.utilities.logging import (
+        # MCPServer.__init__ 实际调用的 SDK 函数:root 已有 handler → no-op
+        from mcp.server.mcpserver.utilities.logging import (
             configure_logging as mcp_configure,
         )
         mcp_configure('INFO')
         assert len(root.handlers) == 1, (
-            'FastMCP configure_logging 后 root handler 集必须不变'
+            'MCPServer configure_logging 后 root handler 集必须不变'
             '(basicConfig no-op),否则裸 stderr handler 复活 → 双信道漂移回归'
         )
         assert not any(isinstance(x, logging.StreamHandler)

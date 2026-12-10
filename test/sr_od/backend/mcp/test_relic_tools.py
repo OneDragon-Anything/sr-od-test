@@ -7,10 +7,10 @@
 - 模糊单命中：子串「翁瓦克」→ 生命的翁瓦克（match=fuzzy）；
 - 模糊多命中：status=ambiguous + candidates 候选列表（不猜）；
 - not_found：空串 / 无关词；
-- 注册冒烟：register_relic_tools 后 FastMCP 含 relic_lookup 只读工具。
+- 注册冒烟：register_relic_tools 后 MCPServer 含 relic_lookup 只读工具。
 """
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 
 from sr_od.backend.mcp.relic_tools import lookup_relic, register_relic_tools
 
@@ -69,19 +69,19 @@ def test_lookup_not_found() -> None:
 
 
 def test_register_relic_tools_smoke() -> None:
-    """注册冒烟：装配后 FastMCP 工具列表含 relic_lookup 且标记只读；
+    """注册冒烟：装配后 MCPServer 工具列表含 relic_lookup 且标记只读；
     docstring 首句带「观察类」标注、query 参数带 Field 描述（mcp-implementation
     §1 双标原则 + §2 参数描述规范）。"""
     import asyncio
 
-    mcp = FastMCP('test')
+    mcp = MCPServer('test')
     register_relic_tools(mcp, backend=None)
     tool_list = asyncio.run(mcp.list_tools())
     assert 'relic_lookup' in {t.name for t in tool_list}
     relic_tool = next(t for t in tool_list if t.name == 'relic_lookup')
-    assert relic_tool.annotations.readOnlyHint is True
+    assert relic_tool.annotations.read_only_hint is True
     assert '遗器' in relic_tool.description
     assert relic_tool.description.startswith('观察类')
-    query_schema = relic_tool.inputSchema['properties']['query']
+    query_schema = relic_tool.input_schema['properties']['query']
     assert '查询词' in query_schema['description']
-    assert 'query' in relic_tool.inputSchema.get('required', [])
+    assert 'query' in relic_tool.input_schema.get('required', [])

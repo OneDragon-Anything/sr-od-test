@@ -6,14 +6,14 @@
 - 模糊单命中（子串 → fuzzy）与多命中（ambiguous + candidates）；
 - not_found（空串 / 无关词）；
 - 过滤组合：rarity/path_id 缩域、list_all 全量列表、list_all 缺过滤拒绝；
-- 注册冒烟：FastMCP 含 cone_lookup 只读工具、docstring 首句「观察类」、
+- 注册冒烟：MCPServer 含 cone_lookup 只读工具、docstring 首句「观察类」、
   query 参数带 Field 描述（mcp-implementation §1/§2 规范）；
 - with_ascension 晋阶链路（常量快照定值锁）。
 """
 
 import asyncio
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 
 from sr_od.backend.mcp.light_cone_tools import (
     lookup_light_cone,
@@ -68,16 +68,16 @@ def test_lookup_filter_and_list_all() -> None:
 
 
 def test_register_cone_tools_smoke() -> None:
-    """注册冒烟：FastMCP 含 cone_lookup 只读工具；docstring 首句「观察类」、
+    """注册冒烟：MCPServer 含 cone_lookup 只读工具；docstring 首句「观察类」、
     query 参数带 Field 描述（mcp-implementation §1/§2 规范）。"""
-    mcp = FastMCP('test')
+    mcp = MCPServer('test')
     register_light_cone_tools(mcp, backend=None)
     tool_list = asyncio.run(mcp.list_tools())
     assert 'cone_lookup' in {t.name for t in tool_list}
     cone_tool = next(t for t in tool_list if t.name == 'cone_lookup')
-    assert cone_tool.annotations.readOnlyHint is True
+    assert cone_tool.annotations.read_only_hint is True
     assert cone_tool.description.startswith('观察类')
-    query_schema = cone_tool.inputSchema['properties']['query']
+    query_schema = cone_tool.input_schema['properties']['query']
     assert '查询词' in query_schema['description']
 
 

@@ -46,6 +46,6 @@ def test_instance_tools_registered_and_annotated() -> None:
     mcp = create_mcp_server(MagicMock(), mode='player')
     names = set(mcp._tool_manager._tools.keys())
     assert {'list_instances', 'switch_instance'} <= names
-    assert mcp._tool_manager._tools['list_instances'].annotations.readOnlyHint is True
+    assert mcp._tool_manager._tools['list_instances'].annotations.read_only_hint is True
     switch_ann = mcp._tool_manager._tools['switch_instance'].annotations
-    assert switch_ann is None or switch_ann.readOnlyHint is None
+    assert switch_ann is None or switch_ann.read_only_hint is None
