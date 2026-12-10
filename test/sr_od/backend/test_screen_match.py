@@ -1,10 +1,13 @@
 """screen_match(画面匹配的强化版)测试。"""
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
+from test.conftest import SrTestContext
 
 import sr_od.backend.screen_match as _sm
 from one_dragon.base.geometry.rectangle import Rect
+from one_dragon.base.matcher.ocr.ocr_service import OcrService
 from one_dragon.base.screen.screen_area import ScreenArea
 from one_dragon.base.screen.screen_info import ScreenInfo
 from sr_od.backend.screen_match import (
@@ -16,6 +19,11 @@ from sr_od.backend.screen_match import (
 # (2026-09-03 攻击性排查:原 AreaMatchDetail/ScreenMatch 构造透传断言 ×3
 #  删除——逐字段 assert 赋值 = dataclass 行为(纪律 18);字段契约由下方
 #  find_area 行为测的断言面超集覆盖。)
+
+
+def _frame() -> np.ndarray:
+    """一张全黑的 1080p 截图。"""
+    return np.zeros((1080, 1920, 3), dtype=np.uint8)
 
 
 def _text_area(text: str = '战斗') -> ScreenArea:
@@ -42,7 +50,7 @@ def test_find_area_text_by_ocr_result(ocr_text: str, expect: dict | None) -> Non
     ctx = MagicMock()
     ocr = MagicMock(data=ocr_text, confidence=0.95, x=300, y=800, w=200, h=80)
     ctx.ocr_service.get_ocr_result_list.return_value = [ocr]
-    d = find_area_with_detail(ctx, MagicMock(), _text_area())
+    d = find_area_with_detail(ctx, _frame(), _text_area())
     if expect is None:
         assert d is None
         return
@@ -67,7 +75,7 @@ def test_find_area_template_and_plain(area_kind: str, expect: dict | None) -> No
         ctx.tm.crop_and_match_template.return_value = mrl
     else:
         area = _plain_area()
-    d = find_area_with_detail(ctx, MagicMock(), area)
+    d = find_area_with_detail(ctx, _frame(), area)
     if expect is None:
         assert d is None
         return
@@ -80,9 +88,36 @@ def test_find_area_default_crop_first_true() -> None:
     """默认 crop_first=True(先裁剪,与框架 find_* 系列默认一致)。"""
     ctx = MagicMock()
     ctx.ocr_service.get_ocr_result_list.return_value = []
-    find_area_with_detail(ctx, MagicMock(), _text_area())
+    find_area_with_detail(ctx, _frame(), _text_area())
     _args, kwargs = ctx.ocr_service.get_ocr_result_list.call_args
     assert kwargs.get('crop_first') is True
+
+
+@pytest.mark.parametrize('crop_first', [True, False])
+def test_area_outside_small_frame_is_no_hit(crop_first: bool) -> None:
+    """离线分析会传进不是 1080p 的图：框完全落在图外时不命中、不报错。
+
+    框落在图外时裁出来是空的，带颜色范围的空裁片会让识别服务报错，
+    画面分析整条链跟着中断。
+    """
+    matcher = MagicMock()
+    matcher.ocr.return_value = []
+    ctx = MagicMock()
+    ctx.ocr_service = OcrService(ocr_matcher=matcher)
+    area = ScreenArea(area_name='收起', pc_rect=Rect(1578, 948, 1664, 1002), text='收起',
+                      color_range=[[150, 150, 150], [255, 255, 255]])
+    small = np.zeros((138, 133, 3), dtype=np.uint8)
+    assert find_area_with_detail(ctx, small, area, crop_first=crop_first) is None
+    matcher.ocr.assert_not_called()
+
+
+def test_analyze_small_offline_frame_does_not_crash(test_context: SrTestContext) -> None:
+    """存档里的小图（不是 1080p）走画面分析：不报错，也认不出画面。"""
+    screen, state = 'star_slots', '光环持有者1星-前排'
+    if not test_context.has_screen(screen, state):
+        pytest.skip(f'存档截图缺失:screens/{screen}/{state}.webp')
+    result = find_screen_matches(test_context, test_context.load_screen(screen, state))
+    assert all(not m.is_precise for m in result)
 
 
 def test_find_screen_matches_reuses_one_full_ocr(monkeypatch) -> None:
