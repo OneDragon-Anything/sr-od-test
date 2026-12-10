@@ -65,6 +65,11 @@ def test_classify_anchor_text_three_kinds() -> None:
     # unknown = 未知效果改写的卡名(如绯绯狐「粉丝礼物」类),原文不丢不猜。
     assert _classify_anchor_text('粉丝礼物') == (SUPPLY_ANCHOR_KIND_UNKNOWN,
                                                 '粉丝礼物')
+    # 形近兜底:单字替换误读的名单名归位(「爻光」被 OCR 读成「交光」);
+    # 名字带里的阵营名不误收(「开拓银轨」长度不等,相似分虽够但不进候选)。
+    assert _classify_anchor_text('交光') == (SUPPLY_ANCHOR_KIND_CHAR, '爻光')
+    assert _classify_anchor_text('开拓银轨') == (SUPPLY_ANCHOR_KIND_UNKNOWN,
+                                                '开拓银轨')
 
 
 # 210838 实机帧几何真值(绷带猫奇遇改写局:五列全为「简易武装箱+装备」
@@ -171,6 +176,31 @@ def test_read_supply_options_box_combo_frame(test_context: SrTestContext) -> Non
     assert equips[0] == '光能电池' and equips[1] == '幸运星' \
         and equips[2] == '轮滑鞋' and equips[4] == '以太钻头'
     assert equips[3] in ('折叠小刀', '折疊小刀')
+
+
+def test_read_supply_options_jiaoguang_frame(test_context: SrTestContext) -> None:
+    """爻光样本帧端到端(实机 3-3 局补给十选二,fixture = supply_ten_jiaoguang):
+    OCR 把「爻光」形近误读成「交光」,归名相似兜底把它归位成 char=爻光;
+    其余九列读数与兜底前逐值一致(回归,真值 = 兜底前实跑 + 亲自看图核对)。
+    """
+    if not test_context.has_screen('货币战争-补给', 'supply_ten_jiaoguang'):
+        pytest.skip('存档截图缺失:screens/货币战争-补给/supply_ten_jiaoguang.webp')
+    frame = test_context.load_screen('货币战争-补给', 'supply_ten_jiaoguang')
+    opts = read_supply_options(test_context, frame)   # type: ignore[arg-type]
+    assert len(opts) == 10, '十选二帧十列全读(角色名行与阵营行各成一列)'
+    rows = [(o.kind, o.char, o.equip, o.extra_equips, o.anchor_text)
+            for o, _pt in opts]
+    assert rows[8] == (SUPPLY_ANCHOR_KIND_CHAR, '爻光', '', (), '爻光'), \
+        f'「交光」列应经相似兜底归位成爻光,实际 {rows[8]}'
+    assert rows[0] == (SUPPLY_ANCHOR_KIND_CHAR, '白厄', '', (), '白厄')
+    assert rows[1] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '很硬的甲', (), '黄金大饭店')
+    assert rows[2] == (SUPPLY_ANCHOR_KIND_CHAR, '风堇', '', (), '风堇')
+    assert rows[3] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '反螺旋舞步', (), '奇兽花园')
+    assert rows[4] == (SUPPLY_ANCHOR_KIND_CHAR, '雪衣', '', (), '雪衣')
+    assert rows[5] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '战场进化手册', (), '仙舟舰队')
+    assert rows[6] == (SUPPLY_ANCHOR_KIND_CHAR, '姬子·启行', '', (), '姬子·启行')
+    assert rows[7] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '热血沸腾拳', (), '开拓银轨')
+    assert rows[9] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '天基轨道炮', (), '千星商会')
 
 
 def test_read_invest_refresh_counts_rereads_cropped_when_digit_missed(

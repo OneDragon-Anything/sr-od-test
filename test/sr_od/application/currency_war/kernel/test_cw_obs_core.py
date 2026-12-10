@@ -169,7 +169,30 @@ def test_lcs_resolve_strict_refuses_reading_longer_than_a_name_with_a_longer_kin
     assert lcs_resolve_strict('特战资金口', ['特战资金'], threshold=0.75, ambiguity_margin=0.15) == '特战资金'
 
 
+# ===== 角色名形近兜底(canonical_char_name 第三段) =====
+
+def test_canonical_char_name_similar_fallback() -> None:
+    """形近兜底:等长单字替换误读归位,其余形态维持 None 不猜。
+
+    锁的设计约定(契约正文 = ``_similar_char_name`` docstring):
+    - 「交光」(OCR 把「爻光」误读)等长差一字 → 归位规范名「爻光」;
+    - 名字带里的非名字文本不误收:「开拓银轨」距「开拓者」相似分恰 0.5,
+      等长过滤挡住(长度不等),阵营名/改写卡名维持 None;
+    - 名单内并列歧义不猜:「白玉」距「白厄」「白露」同为单字之差,分并列 → None;
+    - 精确命中与分隔号变体路径不变,不走兜底;单字截断(长度外)不归。
+    """
+    assert cw_obs_core.canonical_char_name('交光') == '爻光'
+    assert cw_obs_core.canonical_char_name('开拓银轨') is None
+    assert cw_obs_core.canonical_char_name('黄金大饭店') is None
+    assert cw_obs_core.canonical_char_name('粉丝礼物') is None
+    assert cw_obs_core.canonical_char_name('白玉') is None
+    assert cw_obs_core.canonical_char_name('白露') == '白露'
+    assert cw_obs_core.canonical_char_name('丹恒•饮月') == '丹恒·饮月'
+    assert cw_obs_core.canonical_char_name('光') is None
+
+
 # ===== 未知格:过门与人数证据 =====
+
 
 #: (归档帧, 过门的结果)。浮层那一张两段式认出来的屏名是普通备战,结果只能来自浮层这一段。
 _BLOCK_REASON_FRAMES: list[tuple[tuple[str, str], str | None]] = [
