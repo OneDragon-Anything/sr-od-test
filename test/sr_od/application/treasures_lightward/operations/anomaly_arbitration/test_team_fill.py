@@ -1,4 +1,4 @@
-"""TlAaFillKnightTeams 的构造校验、节点图与流程测试(任务 6.5)。
+"""TlAaFillKnightTeams 的构造校验、节点图与流程测试。
 
 锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` §10.1):
 - 构造三校验:人数不是 12 / 名单重复 / 未知角色名,均抛 ValueError;

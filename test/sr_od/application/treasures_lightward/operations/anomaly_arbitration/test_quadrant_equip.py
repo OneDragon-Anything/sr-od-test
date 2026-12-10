@@ -1,4 +1,4 @@
-"""TlAaEquipQuadrant 的构造校验、节点图与流程测试(任务 6.6)。
+"""TlAaEquipQuadrant 的构造校验、节点图与流程测试。
 
 锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` §10.2):
 - 构造校验:buff_slot 非 1 到 3 抛 ValueError;

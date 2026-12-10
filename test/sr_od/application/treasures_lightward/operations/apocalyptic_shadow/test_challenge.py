@@ -115,7 +115,7 @@ def test_sub_ops_independent_start(test_context: SrTestContext) -> None:
 # --------------------------------------------------------------------------
 # 首领信息页翻页(出处 = challenge.py「首领信息翻页」节点,
 # docs/game/screens/末日幻影-首领信息.md):两个翻页按钮是带到达验证的点击,各设连点上限。
-# 星启填人做法的五条刻画测试已随公共件抽取搬到 operations/test_row_slot_fill.py(任务 6.4)。
+# 星启填人做法的五条刻画测试已随公共件抽取搬到 operations/test_row_slot_fill.py。
 # --------------------------------------------------------------------------
 
 _BOSS_INFO_SCREEN = '末日幻影-首领信息'

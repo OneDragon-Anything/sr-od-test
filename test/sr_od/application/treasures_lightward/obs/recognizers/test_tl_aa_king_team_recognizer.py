@@ -1,4 +1,4 @@
-"""TlAaKingTeamRecognizer 读数测试(fixture = screens/异相仲裁-王棋编队/ 实机帧,任务 6.7)。
+"""TlAaKingTeamRecognizer 读数测试(fixture = screens/异相仲裁-王棋编队/ 实机帧)。
 
 锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` 第 11 章):
 - 「默认」帧:等级 120,弱点依次是火、风、虚数(真值按官方元素图标定);

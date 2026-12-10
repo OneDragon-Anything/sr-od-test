@@ -1,4 +1,4 @@
-"""TlAaLaunchChallenge(异相仲裁发起挑战)的真识别与流程测试(任务 7.12)。
+"""TlAaLaunchChallenge(异相仲裁发起挑战)的真识别与流程测试。
 
 锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` §10.3):
 - 构造校验:stage 不在四个取值里抛 ValueError,消息列出可用值;

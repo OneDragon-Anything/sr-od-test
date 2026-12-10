@@ -826,11 +826,11 @@ def test_switch_refused_while_running() -> None:
     backend.ctx.switch_instance.assert_not_called()
 
 
-# ---------- goto_screen 布局变体消歧(任务 5.16)----------
+# ---------- goto_screen 布局变体消歧 ----------
 #
-# 背景:虚构叙事选关屏有未通关/通关后两种整页布局(两个画面档),通关后帧上两档
-# id_mark 同帧全命中,get_match_screen_name 按画面档加载顺序取先命中者 → 路由点击
-# 落点不确定(reports/review-batch-6.md 3.2)。修法 = goto_screen 在点击前按布局消歧表
+# 背景:虚构叙事选关屏有未通关/通关后两种整页布局(两个画面档),两种布局在同一帧上
+# 识别标志都命中,get_match_screen_name 按画面档加载顺序取先命中的那个 → 路由点击
+# 落点不确定。修法 = goto_screen 在点击前按布局消歧表
 # (backend_context._LAYOUT_REFINEMENT)探测通关后屏 id_mark(文本-星启模式)在场与否,
 # 解析成实际布局画面——不依赖加载顺序。
 #
@@ -971,7 +971,7 @@ def test_goto_from_normal_select_keeps_base_crane(
     ], f'步骤记录应从基础画面出发:{result.steps}'
 
 
-# ---------- 忘却之庭的布局变体消歧(任务 1.7)----------
+# ---------- 忘却之庭的布局变体消歧 ----------
 #
 # 背景:混沌回忆选关屏拖到最右头的停位有两种布局(第 11 关是否通关,通关后右边多出
 # 「星启模式」面板),水晶区域已整体挪进「逐光捡金-通关后」画面档;通关后帧上两档
@@ -1035,7 +1035,7 @@ def test_goto_fh_from_no_panel_select_stays_on_base_screen(
     改动无关的历史多跳路(逐光捡金→商店→末日幻影-选关→末日幻影-编队→逐光捡金-通关
     阵容推荐→忘却之庭-编队,末跳经通关阵容推荐弹窗「关闭X」指向两个编队屏的双目标
     边)。本用例不锁那条路由,只锁消歧不变量:不出通关后画面、不点通关后画面的水晶
-    区域;多跳路由是否收窄归路由治理,见任务 1.7 交付说明。"""
+    区域;多跳路由是否收窄归路由治理。"""
     if not test_context.has_screen(*_FH_NO_PANEL_FRAME):
         pytest.skip(f'存档截图缺失:screens/{_FH_NO_PANEL_FRAME[0]}/{_FH_NO_PANEL_FRAME[1]}.webp')
     goto_fixture_controller.set_phases([{'frame': _FH_NO_PANEL_FRAME}])

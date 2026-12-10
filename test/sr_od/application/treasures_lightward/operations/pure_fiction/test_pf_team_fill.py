@@ -1,4 +1,4 @@
-"""TlPfTeamFillOp 填人搜索的回顶验证与原页重读刻画测试(任务 5.13)。
+"""TlPfTeamFillOp 填人搜索的回顶验证与原页重读刻画测试。
 
 实机两次误报「列表到底未找到」各锁一条(锁设计约定
 `docs/develop/sr_od/application/treasures_lightward/design.md` §9.3、§9.4):

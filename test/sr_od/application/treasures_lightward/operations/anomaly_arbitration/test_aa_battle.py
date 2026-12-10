@@ -1,4 +1,4 @@
-"""TlAaBattle(异相仲裁自动战斗并退出)的真识别与流程测试(任务 7.13)。
+"""TlAaBattle(异相仲裁自动战斗并退出)的真识别与流程测试。
 
 锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` §10.4):
 - 节点图:7 节点 10 条边;「等待战斗结束」有且只有一条失败边(框架「执行超时」)

@@ -1,4 +1,4 @@
-"""行槽位填人公共件(RowSlotFillMixin)的刻画测试与连点上限锁(任务 6.4)。
+"""行槽位填人公共件(RowSlotFillMixin)的刻画测试与连点上限锁。
 
 五条锁星启填人做法的测试从 apocalyptic_shadow/test_challenge.py 搬来,断言不改,
 宿主仍为 TlAsTeamFillOp——它们是公共件抽取的回归闸(算法现住 operations/row_slot_fill.py)。

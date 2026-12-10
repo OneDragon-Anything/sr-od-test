@@ -1,8 +1,8 @@
-"""TlAaTeamRecognizer 读数测试(fixture = screens/异相仲裁-编队/ 实机帧,任务 6.7)。
+"""TlAaTeamRecognizer 读数测试(fixture = screens/异相仲裁-编队/ 实机帧)。
 
 锁设计约定(`docs/develop/sr_od/application/treasures_lightward/design.md` 第 11 章):
 - 骑士编队屏读到 3 行、每行 4 个成员位,三行弱点从上到下依次是
-  虚数、量子 / 雷、火 / 冰、火(真值按官方元素图标定,任务 4.1 改正后的读法);
+  虚数、量子 / 雷、火 / 冰、火(真值按官方元素图标定,改正雷和量子的名字以后的读法);
 - 读不出的键给 None 不是空列表(选关帧上没有「建议属性」锚行)。
 """
 
