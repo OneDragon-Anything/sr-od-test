@@ -210,6 +210,57 @@ def test_read_settlement_frame_loss_and_defeat_pages(test_context: SrTestContext
     assert defeat.level is None and defeat.xp is None
 
 
+@pytest.mark.parametrize(('state', 'expected'), [
+    pytest.param('连胜词和数字拆开-x5', 5, id='头部和面板行都拆开-x5'),
+    pytest.param('连胜词和数字拆开-x0', 0, id='只有面板行拆开-x0'),
+])
+def test_read_settlement_frame_streak_split_tokens(
+    test_context: SrTestContext, state: str, expected: int,
+) -> None:
+    """认一遍,「连胜」词和数字被 OCR 拆成两个识别框的帧(归档帧):跨框兜底补回读数。
+
+    ``-x0`` 锁 0 是真值,不是没读到(只有面板行、没有头部横幅的形态)。
+    帧级出处:实机局第 5 局的失读存档帧,画面上的数 = 实机 agent 记在来源帧文件名上的值。
+    """
+    reading = mod.read_settlement_frame(
+        test_context, _settle_frame(test_context, mod.SETTLEMENT_SCREEN, state))
+    assert reading.streak == expected, f'{state}:期望 {expected},实际 {reading.streak}'
+
+
+# ===== 连胜连败跨框兜底(parse_streak_items 纯函数) =====
+
+
+def _box(data: str, x: int, y: int, w: int, h: int) -> types.SimpleNamespace:
+    """手搭的识别框;坐标 = 实机帧量到的位置。"""
+    return types.SimpleNamespace(data=data, x=x, y=y, w=w, h=h)
+
+
+@pytest.mark.parametrize(('boxes', 'expected'), [
+    # 词框、×框坐标都是连胜面板行的实测值;连败无真帧样本,位置借用连胜行实测
+    pytest.param([_box('连败', 528, 704, 64, 30), _box('×2', 579, 705, 61, 29)],
+                 -2, id='连败给负号'),
+    # 裸数字「5」(乘号丢了)和行尾金币数「2」都不算
+    pytest.param([_box('连胜', 528, 704, 64, 30), _box('5', 579, 705, 30, 29),
+                  _box('2', 790, 704, 20, 28)], None, id='裸数字不取'),
+    # ×框在词框上一行(竖直中心差 52 像素,超出同行窗 30)
+    pytest.param([_box('连胜', 528, 704, 64, 30), _box('×5', 579, 652, 61, 29)],
+                 None, id='不同行不取'),
+    # ×框在词框右侧太远(词框右缘到 ×框左缘缝隙 208 像素,超窗 150)
+    pytest.param([_box('连胜', 528, 704, 64, 30), _box('×5', 800, 705, 61, 29)],
+                 None, id='太远不取'),
+    # 全帧没有词框就不冒认(×框单独出现不给数)
+    pytest.param([_box('挑战结束', 800, 200, 200, 60), _box('×5', 579, 705, 61, 29)],
+                 None, id='没有词框给空值'),
+    # 头部横幅形态:乘号被读成 x、中间夹空白也认(实机帧量到的位置)
+    pytest.param([_box('火热连胜', 962, 271, 102, 25), _box('x 3', 1090, 272, 38, 24)],
+                 3, id='乘号变体也认'),
+])
+def test_parse_streak_items_cross_token(boxes: list, expected: int | None) -> None:
+    """跨框兜底的判定规则(纯函数):符号随词、裸数字不取、同行 + 右侧 150 像素窗、
+    没有词框给空值、乘号的别种写法也认。同框粘连形态由归档帧 win 与上面的认一遍用例锁。"""
+    assert mod.parse_streak_items(boxes) == expected
+
+
 @pytest.mark.parametrize(('texts', 'expected'), [
     # 轮次和类型词粘成一条(「1-8奖励」)也认
     (['挑战成功', '1-8奖励', 'Lv.5'], '奖励'),
