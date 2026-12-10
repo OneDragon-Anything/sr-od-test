@@ -4,6 +4,8 @@
 
 - 左右两卡名从「卡-左光环」「卡-右光环」读,各自归一成名单(SPOT_LIGHTS)里的规范名;
   归档帧上两卡读得一字不差,归一走①段精确命中(归一结果和读数一致);
+- 卡名 = 卡内剥空白后够最短字长(``AURA_MIN_NAME_TEXT_LEN``)的文本条里中心点最靠上的一条:
+  单字文本(徽章被误读成「口」)结构上过不了归一门,取名时排除、不顶掉卡名;
 - 名字对不上名单、读空 = 该槽归一失败(''),调用方据此判整帧观察失败;
 - 光环卡中心 = 档 area 中心(画面物理序:左, 右);
 - 预览槽拖拽源点 = 槽位档 area 中心排表(键 'front'/'back',排内从左到右),读法不加任何
@@ -25,6 +27,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
+from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     game_state_of,
@@ -33,6 +36,7 @@ from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     AURA_SELECT_SCREEN,
     AuraSelectFrameReading,
     back_slot_count,
+    read_aura_card_names,
     read_aura_card_selected,
     read_aura_select_frame,
     read_aura_selected_slot,
@@ -46,7 +50,10 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select_o
 from sr_od.context.frame_source import offline_frame
 
 if TYPE_CHECKING:
+    from cv2.typing import MatLike
     from test.conftest import SrTestContext
+
+    from one_dragon.base.geometry.rectangle import Rect
 
 _READING: AuraSelectFrameReading | None = None
 
@@ -252,3 +259,71 @@ def test_selection_readings_on_archive_frames(
 
     assert read_aura_selected_slot(test_context, frame) == selected_slot
     assert read_aura_card_selected(test_context, frame) is card_selected
+
+
+# ---------- 取名排除过不了归一门的短文本(徽章误读成单字时不顶掉卡名) ----------
+
+#: 故障样本帧(2123:右卡徽章被识别后端误读成单字「口」)的整帧读数,模块级缓存共用(识别只跑一次)。
+_BADGE_MISREAD_READING: AuraSelectFrameReading | None = None
+
+
+def _require_badge_misread_reading(
+        test_context: SrTestContext) -> AuraSelectFrameReading:
+    """加载故障样本帧、认一遍;读数模块级缓存共用;缺图 skip。"""
+    global _BADGE_MISREAD_READING
+    if _BADGE_MISREAD_READING is not None:
+        return _BADGE_MISREAD_READING
+    if not test_context.has_screen(AURA_SELECT_SCREEN, 'right_badge_misread'):
+        pytest.skip(
+            f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/right_badge_misread.webp')
+    _BADGE_MISREAD_READING = read_aura_select_frame(
+        test_context,
+        test_context.load_screen(AURA_SELECT_SCREEN, 'right_badge_misread'))
+    return _BADGE_MISREAD_READING
+
+
+def test_badge_misread_frame_still_reads_names(
+        test_context: SrTestContext) -> None:
+    """故障样本帧:右卡顶部徽章被误读成单字「口」,取名排除单字后两卡名照读、照归一(修前右卡读成「口」、整帧作废)。
+
+    判别力依赖本机识别后端把徽章读成单字:别的后端不误读时本用例退化为普通读数用例;
+    读成 2 字以上时会变红——那是环境造成的红,不是代码错了,不为此加跳过逻辑。
+    """
+    reading = _require_badge_misread_reading(test_context)
+    assert reading.raw_left == '共生战衣' and reading.aura_left == '共生战衣'
+    assert reading.raw_right == '战技精英' and reading.aura_right == '战技精英'
+
+
+#: 桩用例的文本条 ``(文字, 中心 y)``,中心 y 按证据帧 2123 右卡各文本条从上到下:
+#: 徽章「口」311、名字带 433、标签「战技」476、一句效果文字 506。
+_EFFECT_LINE: str = '该角色获得30%伤害增幅和'
+
+
+@pytest.mark.parametrize(
+    'items, expected',
+    [
+        ([('口', 311), ('战技精英', 433), ('战技', 476), (_EFFECT_LINE, 506)],
+         '战技精英'),
+        ([('口', 311), ('战技', 476), (_EFFECT_LINE, 506)], '战技'),
+        ([('口', 311)], ''),
+    ],
+    ids=['徽章单字不顶掉名字', '名字行没检出', '只有徽章单字'],
+)
+def test_card_names_skip_texts_below_min_len(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        items: list[tuple[str, int]], expected: str) -> None:
+    """桩用例:取名排除剥空白后不足最短字长(=2)的文本条,取剩下文本条里中心点最靠上的一条。
+
+    徽章被误读成单字「口」时它结构上过不了归一门(名单最短名 2 字 × 相似阈值 0.75),
+    排除后不顶掉名字;效果文字等更长文本在名字之下,最靠上的仍是名字。
+    """
+    import sr_od.application.currency_war.obs.cw_aura_select_obs as aura_obs
+
+    def fake_ocr(ctx: SrTestContext, screen: MatLike, rect: Rect | None,
+                 crop_first: bool = False) -> list[OcrMatchResult]:
+        return [OcrMatchResult(c=0.9, x=1150, y=y - 17, w=160, h=34, data=text)
+                for text, y in items]
+
+    monkeypatch.setattr(aura_obs, '_ocr', fake_ocr)
+    frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    assert read_aura_card_names(test_context, frame) == (expected, expected)
