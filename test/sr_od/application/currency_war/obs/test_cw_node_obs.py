@@ -12,7 +12,8 @@
 3. **既有角色布局不回归**:常规帧几何(char 卡/char-only)在扩字段后
    输出 char/equip/has_diamond 与旧契约逐值一致,新增 kind/anchor_text
    additive。
-4. **遭遇节点一帧读数**(``read_encounter_frame``):难度档从卡标题「遭遇其X」读
+4. **卡名行识别标志按列去重**(``_dedupe_supply_anchors``):卡名行 y 带里连羁结名行也会读到,同一列只留最靠下的一条(卡名行在带内恒最靠下);同行并列才按类型(角色名单命中 > 武装箱 > 未知)。真帧用例锁五列角色卡逐列读回角色与装备。
+5. **遭遇节点一帧读数**(``read_encounter_frame``):难度档从卡标题「遭遇其X」读
    (「一」常被漏读,没数字 = 难度 1),按标题从左到右排;奖励 = 「奖励预览」带里
    离该卡最近的文字;「剩余次数:N」读出次数和文字中心,刷新圆钮 = 文字中心左移固定偏移。
 """
@@ -30,6 +31,7 @@ from sr_od.application.currency_war.obs.cw_node_obs import (
     SUPPLY_ANCHOR_KIND_UNKNOWN,
     EncounterFrameReading,
     _classify_anchor_text,
+    _dedupe_supply_anchors,
     _group_supply_columns,
     read_encounter_frame,
     read_invest_refresh_counts,
@@ -70,6 +72,35 @@ def test_classify_anchor_text_three_kinds() -> None:
     assert _classify_anchor_text('交光') == (SUPPLY_ANCHOR_KIND_CHAR, '爻光')
     assert _classify_anchor_text('开拓银轨') == (SUPPLY_ANCHOR_KIND_UNKNOWN,
                                                 '开拓银轨')
+
+
+def test_dedupe_supply_anchors_keeps_lowest_per_column() -> None:
+    """按列去重:同一列的羁结名行和卡名行只留最靠下的卡名行,相邻两列不合并。
+
+    取舍序 = 最靠下 > 类型(角色名单命中 > 武装箱 > 未知)> 最靠左。「最靠下」排在「类型」前面:
+    卡面标签词「击破」会被形近兜底判成角色「乱破」,标签词进了 y 带时按类型优先会留下错的那条。
+    """
+    # 实机帧 0026 第 1、2 列的真框:同列两行中心 x 差 76 和 66,邻列间距 277
+    two_cols = [(159, 566, SUPPLY_ANCHOR_KIND_CHAR, '白厄'),
+                (235, 525, SUPPLY_ANCHOR_KIND_UNKNOWN, '黄金大饭店'),
+                (512, 566, SUPPLY_ANCHOR_KIND_CHAR, '风堇'),
+                (578, 525, SUPPLY_ANCHOR_KIND_UNKNOWN, '奇兽花园')]
+    assert _dedupe_supply_anchors(two_cols) == [
+        (159, SUPPLY_ANCHOR_KIND_CHAR, '白厄'), (512, SUPPLY_ANCHOR_KIND_CHAR, '风堇')]
+    # 上面一条被判成角色名(标签词形近归到「乱破」),下面卡名行的名字没认出来:留下面那条
+    assert _dedupe_supply_anchors([
+        (909, 505, SUPPLY_ANCHOR_KIND_CHAR, '乱破'),
+        (866, 565, SUPPLY_ANCHOR_KIND_UNKNOWN, '某新角色'),
+    ]) == [(866, SUPPLY_ANCHOR_KIND_UNKNOWN, '某新角色')]
+    # 同一行并列:先按类型,再取最靠左
+    assert _dedupe_supply_anchors([
+        (1620, 566, SUPPLY_ANCHOR_KIND_UNKNOWN, 'LV.999'),
+        (1588, 566, SUPPLY_ANCHOR_KIND_CHAR, '银狼'),
+    ]) == [(1588, SUPPLY_ANCHOR_KIND_CHAR, '银狼')]
+    assert _dedupe_supply_anchors([
+        (1620, 566, SUPPLY_ANCHOR_KIND_UNKNOWN, '乙'),
+        (1588, 566, SUPPLY_ANCHOR_KIND_UNKNOWN, '甲'),
+    ]) == [(1588, SUPPLY_ANCHOR_KIND_UNKNOWN, '甲')]
 
 
 # 210838 实机帧几何真值(绷带猫奇遇改写局:五列全为「简易武装箱+装备」
@@ -178,29 +209,39 @@ def test_read_supply_options_box_combo_frame(test_context: SrTestContext) -> Non
     assert equips[3] in ('折叠小刀', '折疊小刀')
 
 
+def test_read_supply_options_bond_row_makes_no_extra_column(
+        test_context: SrTestContext) -> None:
+    """实机 1-5 补给帧(五列角色卡,每张卡的羁结名行和卡名行都在卡名行 y 带里):羁结名行不多出一列。
+    读回 5 条,slot = 画面列号,角色和装备在同一条里。真值 = 亲自看图核对,无钻。
+    """
+    if not test_context.has_screen('货币战争-补给', 'supply_char_cards'):
+        pytest.skip('存档截图缺失:screens/货币战争-补给/supply_char_cards.webp')
+    frame = test_context.load_screen('货币战争-补给', 'supply_char_cards')
+    opts = read_supply_options(test_context, frame)   # type: ignore[arg-type]
+    assert [(o.slot, o.kind, o.char, o.equip) for o, _ in opts] == [
+        (1, SUPPLY_ANCHOR_KIND_CHAR, '灵砂', '生命之花'),
+        (2, SUPPLY_ANCHOR_KIND_CHAR, '乱破', '幸运星'),
+        (3, SUPPLY_ANCHOR_KIND_CHAR, '桂乃芬', '量产型装甲'),
+        (4, SUPPLY_ANCHOR_KIND_CHAR, '流萤', '以太钻头'),
+        (5, SUPPLY_ANCHOR_KIND_CHAR, '银狼LV.999', '轮滑鞋')]
+    assert all(o.has_diamond is False for o, _ in opts)
+
+
 def test_read_supply_options_jiaoguang_frame(test_context: SrTestContext) -> None:
-    """爻光样本帧端到端(实机 3-3 局补给十选二,fixture = supply_ten_jiaoguang):
+    """爻光样本帧端到端(实机 3-3 局补给,五列角色卡,fixture = supply_ten_jiaoguang):
     OCR 把「爻光」形近误读成「交光」,归名相似兜底把它归位成 char=爻光;
-    其余九列读数与兜底前逐值一致(回归,真值 = 兜底前实跑 + 亲自看图核对)。
+    五列逐列读回角色与装备,羁结名行不多出条目(真值 = 亲自看图核对)。
     """
     if not test_context.has_screen('货币战争-补给', 'supply_ten_jiaoguang'):
         pytest.skip('存档截图缺失:screens/货币战争-补给/supply_ten_jiaoguang.webp')
     frame = test_context.load_screen('货币战争-补给', 'supply_ten_jiaoguang')
     opts = read_supply_options(test_context, frame)   # type: ignore[arg-type]
-    assert len(opts) == 10, '十选二帧十列全读(角色名行与阵营行各成一列)'
-    rows = [(o.kind, o.char, o.equip, o.extra_equips, o.anchor_text)
-            for o, _pt in opts]
-    assert rows[8] == (SUPPLY_ANCHOR_KIND_CHAR, '爻光', '', (), '爻光'), \
-        f'「交光」列应经相似兜底归位成爻光,实际 {rows[8]}'
-    assert rows[0] == (SUPPLY_ANCHOR_KIND_CHAR, '白厄', '', (), '白厄')
-    assert rows[1] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '很硬的甲', (), '黄金大饭店')
-    assert rows[2] == (SUPPLY_ANCHOR_KIND_CHAR, '风堇', '', (), '风堇')
-    assert rows[3] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '反螺旋舞步', (), '奇兽花园')
-    assert rows[4] == (SUPPLY_ANCHOR_KIND_CHAR, '雪衣', '', (), '雪衣')
-    assert rows[5] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '战场进化手册', (), '仙舟舰队')
-    assert rows[6] == (SUPPLY_ANCHOR_KIND_CHAR, '姬子·启行', '', (), '姬子·启行')
-    assert rows[7] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '热血沸腾拳', (), '开拓银轨')
-    assert rows[9] == (SUPPLY_ANCHOR_KIND_UNKNOWN, '', '天基轨道炮', (), '千星商会')
+    assert [(o.kind, o.char, o.equip, o.anchor_text) for o, _ in opts] == [
+        (SUPPLY_ANCHOR_KIND_CHAR, '白厄', '很硬的甲', '白厄'),
+        (SUPPLY_ANCHOR_KIND_CHAR, '风堇', '反螺旋舞步', '风堇'),
+        (SUPPLY_ANCHOR_KIND_CHAR, '雪衣', '战场进化手册', '雪衣'),
+        (SUPPLY_ANCHOR_KIND_CHAR, '姬子·启行', '热血沸腾拳', '姬子·启行'),
+        (SUPPLY_ANCHOR_KIND_CHAR, '爻光', '天基轨道炮', '爻光')]
 
 
 def test_read_invest_refresh_counts_rereads_cropped_when_digit_missed(
