@@ -25,6 +25,7 @@ def test_yolo_records_land_on_process_single_channel(tmp_path) -> None:
     from one_dragon.utils.log_utils import LoggerConfig, configure_logger
 
     framework = log_utils.log
+    level_before = framework.level
     log_file = tmp_path / 'mcp_server.log'
     configure_logger(
         framework,
@@ -51,7 +52,9 @@ def test_yolo_records_land_on_process_single_channel(tmp_path) -> None:
         )
     finally:
         # 还原 pytest 进程「不落盘」默认态(与 test_entry_server 同口径),
-        # 防 mcp_server.log 分流配置泄漏给其他测试。
+        # 防 mcp_server.log 分流配置泄漏给其他测试。level 必须一并还原:
+        # configure_logger 把框架 logger 拨到 INFO,不还原会把后续测试里
+        # 依赖 debug 日志断言的用例饿死(商店牌留证空槽 debug 曾因此消失)。
         from one_dragon.utils.log_utils import _close_managed_handlers
 
         _close_managed_handlers(framework)
@@ -59,3 +62,4 @@ def test_yolo_records_land_on_process_single_channel(tmp_path) -> None:
         null_handler._one_dragon_logger_owner = framework.name  # noqa: SLF001
         framework.addHandler(null_handler)
         framework.propagate = False
+        framework.setLevel(level_before)

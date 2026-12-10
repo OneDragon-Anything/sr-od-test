@@ -115,18 +115,21 @@ def test_default_file_handler_is_utf8(tmp_path) -> None:
     """框架配置出的文件 handler 显式 encoding='utf-8'(编码单一源,防 locale 回潮)。
 
     落盘指到 tmp_path:别让 pytest 进程持有真实 .log/log.txt 句柄(测试零真实副作用)。
+    用专用测试 logger 承接配置:configure_logger 会改 level/换 handler,
+    直接配进程共享的框架 logger 会把 INFO 级别泄漏给后续测试(全量序下
+    饿死依赖 debug 日志断言的用例,如商店牌留证)。
     """
     from one_dragon.utils.log_utils import LoggerConfig, configure_logger
-    from one_dragon.utils.log_utils import log as framework_log
 
+    probe_logger = logging.getLogger('utf8-encoding-probe')
     configure_logger(
-        framework_log,
+        probe_logger,
         LoggerConfig(log_file_path=str(tmp_path / 'encoding_probe.log'), add_console_handler=False),
     )
     try:
         file_handlers = [
-            h for h in framework_log.handlers
-            if getattr(h, '_one_dragon_logger_owner', None) == framework_log.name
+            h for h in probe_logger.handlers
+            if getattr(h, '_one_dragon_logger_owner', None) == probe_logger.name
             and isinstance(h, logging.FileHandler)
         ]
         assert file_handlers, '框架 logger 应有自管文件 handler'
@@ -134,7 +137,7 @@ def test_default_file_handler_is_utf8(tmp_path) -> None:
             f'文件 handler 必须显式 UTF-8,实得 {[h.encoding for h in file_handlers]}'
         )
     finally:
-        for h in list(framework_log.handlers):
-            if getattr(h, '_one_dragon_logger_owner', None) == framework_log.name:
-                framework_log.removeHandler(h)
+        for h in list(probe_logger.handlers):
+            if getattr(h, '_one_dragon_logger_owner', None) == probe_logger.name:
+                probe_logger.removeHandler(h)
                 h.close()
