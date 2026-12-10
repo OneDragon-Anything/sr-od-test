@@ -9,7 +9,7 @@
 - 点了面板也不走 → 点满 ``MAX_CLICKS`` 次后失败(不在面板上无限点)。
 
 外层 op 的用例把点击段换成记录桩:徽记位置随羁绊面板浮动、靠模板在搜索带内定位,
-它有自己的用例(本文件后半)——「命中才点、点命中位、没命中不点也不重试」。
+它有自己的用例(本文件后半)——「命中才拖、拖在命中位、没命中不拖也不重试」。
 **期望坐标 = 存档帧真值标注**:``商店展开.webp`` 徽记中心 = (267, 262),搜索带中心
 (270, 400),两者可区分;期望值不现算(复刻被测逻辑是禁项)。
 
@@ -53,15 +53,18 @@ class _WatchedPioneerShopClose(WatchdogOperationMixin, CwScreenPioneerShopClose)
 
 
 class _CountingFixtureController(FixtureController):
-    """计数截图次数:点击段没命中徽记时不该在函数里反复截图重试。
+    """计数截图次数 + 拖拽单独记账:点击段没命中徽记时不该在函数里反复截图重试。
 
     框架每轮经 ``controller.screenshot()`` 取帧,节点内兜底 ``get_screenshot()``
     一并计数。
+    拖拽记进 ``recorded_drags``(起点、终点、耗时)、不调基类的 ``drag_to``:
+    基类会把拖拽终点记进 ``recorded_clicks``,调了它「没有静态点击」断不出来。
     """
 
     def __init__(self, ctx: SrTestContext) -> None:
         FixtureController.__init__(self, ctx)
         self.screenshot_calls: int = 0
+        self.recorded_drags: list[tuple[Point, Point, float]] = []
 
     def screenshot(self, independent: bool = False):
         self.screenshot_calls += 1
@@ -70,6 +73,10 @@ class _CountingFixtureController(FixtureController):
     def get_screenshot(self, independent: bool = False):
         self.screenshot_calls += 1
         return FixtureController.get_screenshot(self, independent)
+
+    def drag_to(self, end, start=None, duration: float = 0.5,
+                *, timing=None) -> None:
+        self.recorded_drags.append((start, end, duration))
 
 
 def _stub_toggle(fail_detail: str | None = None):
@@ -179,23 +186,41 @@ def _run_toggle(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     return ctrl, clicked, detail
 
 
-def test_toggle_clicks_badge_matched_center(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """徽记在场帧:点击恰好一次,坐标 = 搜索带内的徽记命中位(真值 (267, 262)),
-    不是搜索带中心 (270, 400)。"""
-    ctrl, clicked, detail = _run_toggle(test_context, monkeypatch, _BADGE_FRAME)
+@pytest.mark.parametrize(('frame', 'truth_xy'), [
+    (_BADGE_FRAME, _BADGE_TRUTH_XY),
+    (('货币战争-备战-开拓商店', 'panel_slots_badge_y514'), (267, 514)),
+    (('货币战争-备战-开拓商店', 'panel_slots_badge_y598'), (267, 598)),
+])
+def test_toggle_drags_badge_from_matched_center(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        frame: tuple[str, str], truth_xy: tuple[int, int]) -> None:
+    """徽记在场帧:恰好一次微距拖拽、拖在搜索带内的徽记命中位(不是搜索带中心)。
 
-    assert clicked, f'徽记命中应发出点击:{detail}'
-    assert [(c.x, c.y) for c in ctrl.recorded_clicks] == [_BADGE_TRUTH_XY]
+    起点 = 命中位真值;终点 = 真值 x + ``BADGE_DRAG_MOVE_PX``、y 不变;耗时 = ``BADGE_DRAG_DURATION_S``
+    (从常量取,不手写数字);拖拽与点击两本账:没有静态点击。
+    真值出处:y514/y598 = 服务日志里收店 op 实际点的位置(迭代 design §2.3)。
+    """
+    ctrl, clicked, detail = _run_toggle(test_context, monkeypatch, frame)
+
+    assert clicked, f'徽记命中应发出拖拽:{detail}'
+    assert len(ctrl.recorded_drags) == 1, f'应恰好拖拽一次,实际 {ctrl.recorded_drags}'
+    start, end, duration = ctrl.recorded_drags[0]
+    assert (start.x, start.y) == truth_xy, f'拖拽起点应为命中位 {truth_xy},实际 {(start.x, start.y)}'
+    assert (end.x, end.y) == (truth_xy[0] + close_mod.BADGE_DRAG_MOVE_PX, truth_xy[1]), (
+        f'拖拽终点应为起点右移 {close_mod.BADGE_DRAG_MOVE_PX}px,实际 {(end.x, end.y)}')
+    assert duration == close_mod.BADGE_DRAG_DURATION_S, (
+        f'拖拽耗时应为 {close_mod.BADGE_DRAG_DURATION_S},实际 {duration}')
+    assert ctrl.recorded_clicks == [], f'不应有静态点击,实际 {ctrl.recorded_clicks}'
 
 
 def test_toggle_badge_miss_reports_failure_without_retry(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """徽记不在场帧:不点,交回失败且文案带可操作提示;只截一次图(函数内不重试)。"""
+    """徽记不在场帧:不点也不拖,交回失败且文案带可操作提示;只截一次图(函数内不重试)。"""
     ctrl, clicked, detail = _run_toggle(test_context, monkeypatch, _BADGE_ABSENT_FRAME)
 
-    assert not clicked, '徽记没命中不该发出点击'
+    assert not clicked, '徽记没命中不该发出拖拽'
     assert '徽记未识别' in detail, f'失败文案应带可操作提示:{detail}'
     assert ctrl.recorded_clicks == []
+    assert ctrl.recorded_drags == []
     assert ctrl.screenshot_calls == 1, (
         f'没命中应一次截图就交回失败,实际截图 {ctrl.screenshot_calls} 次')
