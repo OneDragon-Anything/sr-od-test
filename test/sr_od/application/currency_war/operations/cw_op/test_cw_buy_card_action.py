@@ -5,6 +5,9 @@
   第 slot 槽的点;牌对象自带的 slot 属性(0 或过期)不影响定位;
 - 点牌之前的检查:空槽 / 越界 → 构造 op 时抛 ValueError,零点击、不写回执、不上报;提案的 expect 与
   槽里现在的牌不一致 → 守卫断言(分派前拦下);牌面没读进对局状态时,直接调用带原因失败、bot 路径照旧断言;
+- 点牌之前还查金币(只读对局状态):金币不够买下这一下要买的牌(备战席满时按总张数算总价)→ 构造 op 时
+  抛 ValueError,零点击、不写回执、不上报;牌价没读到(费用记 0 / 徽章失读退回基准价)或金币读数没读到 →
+  构造 op 不报、入口带原因失败,零点击、不写回执、不上报;
 - 上报清槽:先清被点的那一槽(店里同名牌〔试用版与普通版〕点第 N 槽清第 N 槽);
 - 回执自己写:执行完恰一条,店内形态(op = 参数类名、reason = ''、无 detail、
   screen = 开商店),载荷带被买的整张牌——上报已经清掉那一槽,回执里仍有完整的牌、
@@ -27,9 +30,11 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchSlot,
     BenchView,
     ChannelSig,
+    Field,
     ShopCard,
     ShopPayload,
     ShopSlot,
+    Unit,
     game_state_of,
 )
 from sr_od.application.currency_war.kernel.cw_obs_core import (
@@ -38,6 +43,9 @@ from sr_od.application.currency_war.kernel.cw_obs_core import (
 )
 from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionBuyCardParam,
+)
+from sr_od.application.currency_war.obs.cw_observation import (
+    COST_SOURCE_ROSTER_FALLBACK,
 )
 from sr_od.application.currency_war.operations.cw_op import cw_buy_card_action as mod
 from sr_od.application.currency_war.operations.cw_op.cw_shop_action_ops import (
@@ -54,6 +62,15 @@ _OBS = ChannelSig(family='obs', actor='test')
 _CLICK_PTS: list[Point] = [Point(100 + 50 * i, 200) for i in range(5)]
 #: 改前(参数带牌对象时)买牌载荷的键集——读端按键取值,键集不许变。
 _PAYLOAD_KEYS: set[str] = {'__type__', 'reason', 'route_tag', 'card', 'cost', 'char_id'}
+#: 金币闸用例的两张牌:花火 2 费(判不够)、桂乃芬 1 费(判恰好够)。
+_GUI_NAI_FEN: ShopCard = ShopCard(name='桂乃芬', faction='仙舟舰队', cost=1)
+_HUA_HUO: ShopCard = ShopCard(name='花火', faction='天才俱乐部', cost=2)
+_OTHERS: tuple[str, ...] = ('灵砂', '三月七', '忘归人', '波提欧',
+                            '那刻夏', '刻律德菈', '长夜月', '火花')
+#: 席满合成买的摆法:备战席 = 1 张桂乃芬一星 + 8 个各不相同的角色;店里槽 1、槽 2 同名 → 一下买 2 张。
+_FULL_BENCH: list[BenchSlot] = (
+    [BenchSlot(kind='unit', unit=Unit(char_id='桂乃芬', star=1))]
+    + [BenchSlot(kind='unit', unit=Unit(char_id=n, star=1)) for n in _OTHERS])
 
 
 def _make(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
@@ -256,3 +273,160 @@ def test_direct_call_without_env_takes_point_from_screen_archive(
     assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [(int(pt.x), int(pt.y))]
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1 and receipts[0]['action']['card']['name'] == '桂乃芬'
+
+
+def _seed(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, *,
+          cards: list[ShopSlot], gold: int | None = None, gold_unread: bool = False,
+          bench: list[BenchSlot] | None = None
+          ) -> tuple[CwFixtureController, object, object, list]:
+    """摆好金币闸要读的对局状态再清流水:金币按 ``gold``(整字段置失读用 ``gold_unread``,
+    ``observe`` 不收空值,失读走裸替换),备战席按 ``bench``(不摆 = 九空槽)。"""
+    ctrl, gs, match, journal = _make(test_context, monkeypatch, shop_cards=cards)
+    if bench is not None:
+        gs.observe(gs.bench, BenchView(slots=list(bench)), sig=_OBS)
+    if gold is not None:
+        gs.observe(gs.gold, gold, sig=_OBS)
+    if gold_unread:
+        gs.gold = Field()
+    journal.clear()   # 种子观察行不算动作 op 的写入
+    return ctrl, gs, match, journal
+
+
+def _write_fields(journal: list) -> list:
+    """流水里的写入行字段名(空 = 动作 op 零状态写)。"""
+    return [r.get('field') for r in journal if r.get('row') == 'write']
+
+
+def _one_card(card: ShopCard) -> list[ShopSlot]:
+    """单牌牌面:槽 1 = 这张牌,其余四槽空。"""
+    return [ShopSlot(kind='content', card=card)] + [ShopSlot(kind='empty')] * 4
+
+
+def _bench_occ(gs: object) -> int:
+    """备战席占用数(BenchView 槽 kind ≠ empty 的槽数)。"""
+    view = gs.bench.value
+    return sum(1 for s in view.slots if s.kind != 'empty') if view is not None else 0
+
+
+@pytest.mark.parametrize('gold', [1, 0])
+def test_buy_without_enough_gold_rejected_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, gold: int) -> None:
+    """对局状态里的金币不到牌价:构造 op 时抛 ValueError,话里带金币数和牌价;零点击、不写回执、
+    金币不变(不写负数)、流水零写入行(不落位、不清槽)。"""
+    ctrl, gs, match, journal = _seed(test_context, monkeypatch, gold=gold,
+                                     cards=_one_card(_HUA_HUO))
+
+    with pytest.raises(ValueError, match=f'金币 {gold} 不足以支付牌价 2'):
+        _op(test_context, match, gs, CwActionBuyCardParam(slot=1))
+
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+    assert gs.gold.value == gold
+    assert _write_fields(journal) == []
+    assert _bench_occ(gs) == 0 and gs.shop.value.cards[0].kind == 'content'
+
+
+@pytest.mark.parametrize(('gold', 'card'), [(2, _HUA_HUO), (1, _GUI_NAI_FEN)],
+                         ids=['2金币买2费', '1金币买1费'])
+def test_buy_with_enough_gold_passes(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        gold: int, card: ShopCard) -> None:
+    """金币不少于牌价(恰好够):放行;点 1 下,金币扣到 0,回执 1 条。"""
+    ctrl, gs, match, _journal = _seed(test_context, monkeypatch, gold=gold,
+                                      cards=_one_card(card))
+    op = _op(test_context, match, gs, CwActionBuyCardParam(slot=1))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert len(ctrl.recorded_clicks) == 1 and gs.gold.value == 0
+    assert len(list(gs.receipts.value or [])) == 1
+
+
+@pytest.mark.parametrize(('gold', 'rejected'), [(1, True), (2, False)],
+                         ids=['金币1不够2张', '金币2够2张'])
+def test_buy_on_full_bench_charged_by_count(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        gold: int, rejected: bool) -> None:
+    """备战席满、这一下要买 2 张:金币按 2 张的总价判。手里 1(单看单价够)= 构造 op 时抛 ValueError,
+    话里带总价和「× 2 张」;手里 2 = 放行,点 1 下,金币扣到 0,回执写买进 2 张。"""
+    ctrl, gs, match, _journal = _seed(
+        test_context, monkeypatch, gold=gold, bench=_FULL_BENCH,
+        cards=[ShopSlot(kind='content', card=ShopCard(name='桂乃芬', cost=1)),
+               ShopSlot(kind='content', card=ShopCard(name='桂乃芬', cost=1))]
+        + [ShopSlot(kind='empty')] * 3)
+    param = CwActionBuyCardParam(slot=1)
+
+    if rejected:
+        with pytest.raises(ValueError,
+                           match='金币 1 不足以支付牌价 2.*单价 1 × 2 张'):
+            _op(test_context, match, gs, param)
+        assert ctrl.recorded_clicks == [] and gs.gold.value == 1
+        return
+    op = _op(test_context, match, gs, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success and '×2' in result.status
+    assert len(ctrl.recorded_clicks) == 1 and gs.gold.value == 0
+
+
+@pytest.mark.parametrize(('card', 'gold'), [
+    (ShopCard(name='', faction='?', cost=0,
+              cost_source=COST_SOURCE_ROSTER_FALLBACK), 2),
+    (ShopCard(name='桂乃芬', faction='仙舟舰队', cost=1,
+              cost_source=COST_SOURCE_ROSTER_FALLBACK), 2),
+    (ShopCard(name='桂乃芬', faction='仙舟舰队', cost=0, cost_source='roster'), 2),
+    (ShopCard(name='桂乃芬', faction='仙舟舰队', cost=1,
+              cost_source=COST_SOURCE_ROSTER_FALLBACK), 0),
+], ids=['费用记0且徽章失读', '徽章失读退基准价', '费用记0且信源查表', '徽章失读退基准价手里0'])
+def test_buy_with_unread_cost_fails_before_clicking(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        card: ShopCard, gold: int) -> None:
+    """牌价没读到(对局状态里的两种形态):构造 op 不报;跑完带原因失败,零点击、流水零写入行、不写回执。
+    末项手里 0、基准价 1:构造期对「徽章失读退基准价」这一形态让开,不靠手里金币够的巧合。"""
+    ctrl, gs, match, journal = _seed(test_context, monkeypatch, gold=gold,
+                                     cards=_one_card(card))
+    op = _op(test_context, match, gs, CwActionBuyCardParam(slot=1))   # 构造期不报
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success and '牌价没读到' in (result.status or '')
+    assert ctrl.recorded_clicks == [] and _write_fields(journal) == []
+    assert list(gs.receipts.value or []) == []
+
+
+def test_buy_with_unread_gold_fails_before_clicking(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """金币读数没读到:构造 op 不报;跑完带原因失败,零点击、流水零写入行、不写回执。"""
+    ctrl, gs, match, journal = _seed(test_context, monkeypatch, gold_unread=True,
+                                     cards=_one_card(_GUI_NAI_FEN))
+    op = _op(test_context, match, gs, CwActionBuyCardParam(slot=1))   # 构造期不报
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success and '金币读数没读到' in (result.status or '')
+    assert ctrl.recorded_clicks == [] and _write_fields(journal) == []
+    assert list(gs.receipts.value or []) == []
+
+
+@pytest.mark.parametrize('card', [
+    ShopCard(name='黑天鹅', faction='梦境交织', cost=1, trial=True),
+    ShopCard(name='桂乃芬', faction='仙舟舰队', cost=1, cost_source='roster'),
+], ids=['试用牌照常按标价', '模拟局发的牌'])
+def test_buy_passes_when_cost_is_not_unread(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        card: ShopCard) -> None:
+    """试用牌的牌价就是标价,不是 0;模拟局发的牌信源是 roster。两种都不算牌价没读到,
+    手里金币恰好等于牌价时放行:点 1 下,金币扣到 0。"""
+    ctrl, gs, match, _journal = _seed(test_context, monkeypatch, gold=1,
+                                      cards=_one_card(card))
+    op = _op(test_context, match, gs, CwActionBuyCardParam(slot=1))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert len(ctrl.recorded_clicks) == 1 and gs.gold.value == 0
