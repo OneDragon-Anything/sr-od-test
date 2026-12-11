@@ -33,7 +33,7 @@ class _CapturingMcp:
 
 def test_register_cone_tools_smoke() -> None:
     """注册冒烟：MCPServer 含 cone_lookup 只读工具；docstring 首句「观察类」、
-    说明里没有「零 IO」；query 参数带 Field 描述（mcp-implementation §1/§2 规范）。"""
+    说明里没有「零 IO」；query 参数带 Field 描述（od-dev-write-backend §2.3/§2.4/§2.6 规范）。"""
     mcp = MCPServer('test')
     register_light_cone_tools(mcp, backend=None)
     tool_list = asyncio.run(mcp.list_tools())
