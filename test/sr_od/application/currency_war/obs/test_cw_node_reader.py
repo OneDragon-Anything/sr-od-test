@@ -20,7 +20,10 @@
   变体帧(纹章风头像)上,后补模板不得成为命中结果——抢分会破坏
   他司断层门(同尺度模板互相抬次名分,即本批回归的成因形态);
 - **备战节点行的未来格认图标**:当前版本的备战帧上,未来格的图标用官方节点图标库认对
-  (``classify_node_row``);菱形 = 带投资策略选择的战斗格(类型 = battle);最右一格的首领头像不撞任何图标。
+  (``classify_node_row``);菱形 = 带投资策略选择的战斗格(类型 = battle);最右一格的首领头像不撞任何图标;
+- **红标记格不抢当前槽**:走过未杀光的战斗格带红色标记(高饱和),其 S 与金色当前格
+  互有胜负,当前槽判据须取资格门内 V 峰——回归背景:全败局备战帧实机概要行把
+  current 标到红标记格上,真当前格的节点名标签被位置门正确拒覆盖,概要行污染成 ``current:None``。
 
 fixture(货币战争-位面详情/):位面1选中-深渊育种科技(实机决策帧归档,
 帧内 boss = 深渊育种科技·堕神之血·亚婆离)、位面1选中-棋盘格纹理
@@ -28,7 +31,10 @@ fixture(货币战争-位面详情/):位面1选中-深渊育种科技(实机决�
 不死者联盟·极乐颠倒·邪愿莲华主)、位面详情-纹章风头像-run30(库外变体
 渲染,无库命中);语料帧 6 张(实机决策帧归档,私有大语料的持久化子集:
 正 = 深渊育种科技/不死者联盟大图标各 1,负 = 补给图标 ×3 + 战斗图标 ×1
-的 boss 图标位占位帧)。缺帧/缺模板目录 → skip。
+的 boss 图标位占位帧);货币战争-备战/:节点条-8局2-5、节点条-8局3-2、
+节点条-5局3-4(走过格带红标记/红环,真当前格 = 金色格)、节点条-8局3-4
+(红标记在场而 S 恰好未抢峰的对局样本)、节点条-5局1-1(开局无走过格)。
+缺帧/缺模板目录 → skip。
 """
 from __future__ import annotations
 
@@ -254,6 +260,40 @@ def test_prep_row_boss_avatar_needs_upscaled_comparison(test_context: SrTestCont
     assert match_boss_sift(patch, tpls, (1, 2)) is None, '两个倍数认出的名字不一致:不算命中'
     hit = match_boss_sift(patch, tpls, BOSS_SMALL_PATCH_SCALES)
     assert hit is not None and hit[0] == '金血记忆体联盟', hit
+
+
+#: 红标记形态用例组:(存档态, 期望槽态布局)。current 在布局里的位置 = cur_idx。
+_RED_MARK_CASES = [
+    ('节点条-8局2-5', ['past'] * 4 + ['current'] + ['upcoming'] * 2),
+    ('节点条-8局3-2', ['past'] + ['current'] + ['upcoming'] * 5),
+    ('节点条-5局3-4', ['past'] * 3 + ['current'] + ['upcoming'] * 3),
+    ('节点条-8局3-4', ['past'] * 3 + ['current'] + ['upcoming'] * 3),
+    ('节点条-5局1-1', ['current'] + ['upcoming'] * 8),
+]
+
+
+@pytest.mark.parametrize('state, expected_states', _RED_MARK_CASES)
+def test_prep_row_current_slot_not_stolen_by_red_marked_slots(
+        test_context: SrTestContext, state: str, expected_states: list[str]) -> None:
+    """走过未杀光的战斗格带红色标记(高饱和)时,当前槽仍落在金色当前格上。
+
+    红标记格的 S 与金色当前格同量级互有胜负,cur_idx 须取资格门内 V 峰——
+    回归背景:8局2-5/8局3-2 实机概要行曾把 current 标到 slot 0 红标记格上、
+    5局3-4 离线复现标到 slot 1 红环格上(真当前格的节点名标签被位置门正确
+    拒覆盖,概要行污染成 ``current:None``)。无走过格的开局帧(5局1-1)与
+    S 恰好未抢峰的对局样本(8局3-4)作不回归组。
+    """
+    from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
+        load_node_icon_templates,
+    )
+    from sr_od.application.currency_war.obs.cw_node_reader import classify_node_row
+    icons = load_node_icon_templates()
+    assert icons, '官方节点图标库缺失:assets/template/cw_plane_node_icons'
+
+    slots = classify_node_row(_prep_row(test_context, state), icons)
+
+    assert [s.state for s in slots] == expected_states, \
+        f'{state}: 红标记格在场时当前槽应落在金色当前格(布局里 current 的位置)'
 
 
 def test_new_template_not_hijacking_other_company_icons(
