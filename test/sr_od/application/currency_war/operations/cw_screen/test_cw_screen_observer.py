@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 from test.conftest import SrTestContext
 
+from one_dragon.base.screen.screen_info import ScreenInfo
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     game_state_of,
@@ -67,8 +68,8 @@ def test_observer_clears_other_screens_payloads_after_reporting(
     """先读开拓商店(商品池写进去,是本屏的载荷,留着);顺手放一个别的屏的旧载荷;
     再读备战画面 → 两样都清空。历史图、没有对局上下文的那一次不清。"""
     match = _install(monkeypatch, test_context)
-    shop_info = SimpleNamespace(name=PIONEER_SHOP_SCREEN_NAME)
-    prep_info = SimpleNamespace(name='货币战争-备战')
+    shop_info = ScreenInfo({'screen_name': PIONEER_SHOP_SCREEN_NAME})
+    prep_info = ScreenInfo({'screen_name': '货币战争-备战'})
 
     TrainShopObserver().observe(test_context, object(), shop_info)
     assert match.gs.train_shop_cards.value is not None, '本屏的载荷留着'

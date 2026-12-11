@@ -372,7 +372,7 @@ def test_train_shop_screen_writes_state_through_real_observer(
     env.screen = PIONEER_SHOP_SCREEN_NAME
     # 画面档对象带上画面名(真实画面档都有):观察器写完读数以后按它清别的画面的旧名单,
     # 名字对不上会把刚写的商品池当成别的画面留下的清掉。
-    env.ctx.screen_loader.get_screen.return_value.name = PIONEER_SHOP_SCREEN_NAME
+    env.ctx.screen_loader.get_screen.return_value.screen_name = PIONEER_SHOP_SCREEN_NAME
     monkeypatch.setattr(scan, '_CACHE', None)
     monkeypatch.setattr(bc, 'get_observer', scan.get_observer)
     monkeypatch.setattr(
