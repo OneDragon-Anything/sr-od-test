@@ -12,7 +12,7 @@ from sr_od.application.currency_war.operations.cw_screen import (
 
 def test_capture_unrecognized_node_icons_only_for_unmatched_upcoming_icons(
         monkeypatch: pytest.MonkeyPatch) -> None:
-    """采集钩子只采「未来格里、官方图标库对不上的」:库里有、只是没有类型词的图标(菱形)不采;
+    """采集钩子只采「未来格里、官方图标库对不上的」:库里对得上的图标(菱形)icon 非 None,不采;
     走过的格子不采;最右一格的首领头像本来就不是图标,不采。存盘函数换成记录器,零文件 IO。"""
     import numpy as np
 
