@@ -10,7 +10,7 @@
   幻检 2 圆,点击零消失 = 死循环风险——本回归锁修复不回退)。
 
 fixture(货币战争-备战/):reward_spheres_{8,15}、reward_giftbox_phantom、
-reward_panel_empty、reward_panel_invite_overlay。缺帧/缺模板 → skip。
+reward_panel_empty、reward_panel_invite_overlay、reward_gold_phase2_{source,missed,kept,neg_ceiling}。缺帧/缺模板 → skip。
 
 **身份识别回归段**(开拓者个性化卡「Momojie」入席读数,文件镜像
 src cw_identity_obs.resolve_char_name):fixture 在 货币战争-备战-开拓商店/
@@ -79,8 +79,17 @@ def _ore_tpl_missing() -> bool:
     return not all((base / tid / 'raw.png').is_file() for tid in ('gold', 'blue', 'gray'))
 
 
+def _ore_gold2_missing() -> bool:
+    from one_dragon.utils.file_utils import get_project_root
+    base = get_project_root() / 'assets' / 'template' / 'cw_reward_ore'
+    return not (base / 'gold2' / 'raw.png').is_file()
+
+
 #: 晶矿模板缺席 skip(测试级装饰:身份回归段不依赖晶矿模板,不用模块级 pytestmark)
 _ore_tpl_skip = pytest.mark.skipif(_ore_tpl_missing(), reason='晶矿模板未归档')
+
+#: gold2(金球第二相位)缺席 skip:仅第二相位判别力用例依赖
+_gold2_skip = pytest.mark.skipif(_ore_gold2_missing(), reason='gold2 模板未归档')
 
 
 @_ore_tpl_skip
@@ -121,10 +130,38 @@ def test_high_hit_zero_false_positive_on_15_spheres() -> None:
 @pytest.mark.parametrize('frame', [
     'reward_giftbox_phantom',   # 礼盒幻检历史事故帧(旧管线 Hough 检出 2 圆)
     'reward_panel_empty',       # 空面板(点阵/按钮背景)
+    'reward_gold_phase2_neg_ceiling',   # gold2 负例哨兵:全帧集最接近阈值的非矿帧(0.579)
 ])
 def test_no_phantom_on_non_ore_frames(frame: str) -> None:
     """非晶矿实体零检出:模板分数带(真球 ≥0.741 / 非球响应 ≤0.652)天然分离。"""
     assert _run_find(frame) == []
+
+
+@_ore_tpl_skip
+@_gold2_skip
+@pytest.mark.parametrize('frame, counts, gold_at', [
+    # 6-3-7 实机帧:金球呼吸动画相位使现役 gold 全尺度压线失败(最高 0.651 < 0.68),
+    # gold2 补读 0.830——修前红(金 0)/修后绿(金 1),其余读数不变。
+    ('reward_gold_phase2_missed', {'gold': 1, 'blue': 4, 'gray': 2}, (1330, 318)),
+    # 7-3-7 实机帧:现役已检出(gold d90=0.835),加 gold2(0.798)后读数保持。
+    ('reward_gold_phase2_kept', {'gold': 1, 'blue': 3, 'gray': 1}, (1543, 330)),
+    # gold2 模板源帧(5-3-7):裁片金球与源帧金球同位,读数含金 1。
+    ('reward_gold_phase2_source', {'gold': 1, 'blue': 2, 'gray': 3}, (1478, 269)),
+])
+def test_gold_phase2_frames(frame: str, counts: dict[str, int],
+                            gold_at: tuple[int, int]) -> None:
+    """金球第二相位(gold2)判别力:漏读帧补读、已读帧读数保持、模板源帧同位。
+
+    金球呼吸动画相位漂移是单模板压线漏读的根因(两帧裁片同物不同相位),
+    两相位模板并用后同球两帧均过阈;圆心容差 = 检测链两帧持存同款 12px。"""
+    out = _run_find(frame)
+    by_color = {'gold': 0, 'blue': 0, 'gray': 0}
+    for color, _pt, _r in out:
+        by_color[color] += 1
+    assert by_color == counts
+    assert any(abs(pt.x - gold_at[0]) <= 12 and abs(pt.y - gold_at[1]) <= 12
+               for color, pt, _r in out if color == 'gold'), \
+        f'金球未在期望位置 {gold_at} 附近: {[(c, pt.x, pt.y) for c, pt, _r in out]}'
 
 
 @_ore_tpl_skip

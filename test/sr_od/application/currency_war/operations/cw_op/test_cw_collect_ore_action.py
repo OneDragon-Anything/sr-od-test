@@ -22,8 +22,10 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchView,
     ChannelSig,
     OreSight,
+    Unit,
     game_state_of,
 )
+from sr_od.application.currency_war.kernel.cw_ore_reward import OreReward
 from sr_od.application.currency_war.kernel.cw_vocab import CwActionCollectOreParam
 from sr_od.application.currency_war.operations.cw_op.cw_collect_ore_action import (
     CwActionCollectOreOp,
@@ -141,3 +143,74 @@ def test_no_match_context_fails_before_clicking(
     assert not result.is_success
     assert '没有对局上下文' in (result.status or '')
     assert ctrl.recorded_clicks == []
+
+
+def test_bench_full_clicks_sent_receipt_records_block(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """状态容器判备战席满(kernel 全批跳点)→ 点击仍全部机械发出,回执 reason 记
+    受阻码「未执行:备战席无空格(状态容器判席满)」、detail 说明已发 + 预计零开启;
+    晶矿留在对局状态等腾格回补(受阻形态特例:已发点击但预计零开启,
+    词表登记 = note_action_receipt docstring)。"""
+    param = CwActionCollectOreParam.from_dict(
+        {'points': [[1300, 400], [1450, 430]]})
+    ctrl, gs, op = _make(test_context, monkeypatch, param)
+    gs.observe(gs.spheres, OreSight(count=2, colors=('gold',),
+                                    points=(('gold', 1300, 400, 18),
+                                            ('gold', 1450, 430, 18))), sig=_OBS)
+    gs.observe(gs.bench, BenchView(slots=[
+        BenchSlot(kind='unit', unit=Unit(char_id=f'c{i}', star=1))
+        for i in range(9)]), sig=_OBS)
+    gs.observe(gs.level, 3, sig=_OBS)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [
+        (1300, 400), (1450, 430)]
+    assert gs.spheres.value is not None
+    assert gs.spheres.value.points == (('gold', 1300, 400, 18),
+                                       ('gold', 1450, 430, 18))
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1
+    row = receipts[0]
+    assert (row['op'], row['reason'], row['screen']) == (
+        'CwActionCollectOreParam', '未执行:备战席无空格(状态容器判席满)',
+        '货币战争-备战')
+    assert '已全部机械发出' in row['detail']
+
+
+def test_bench_full_partial_skips_noted_in_detail(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """部分点位席满跳过(kernel 逐点守卫)→ 点击全部机械发出,reason 保持空
+    (已发出且部分开成,非受阻),detail 注记席满跳过;被跳的晶矿留在对局状态
+    等下一帧回补。"""
+    param = CwActionCollectOreParam.from_dict(
+        {'points': [[1300, 400], [1450, 430]]})
+    ctrl, gs, op = _make(test_context, monkeypatch, param)
+    gs.observe(gs.spheres, OreSight(count=2, colors=('gold',),
+                                    points=(('gold', 1300, 400, 18),
+                                            ('gold', 1450, 430, 18))), sig=_OBS)
+    # 备战席仅 1 空槽:第 1 点角色奖励落席耗掉空格 → 第 2 点席满跳过
+    slots = [BenchSlot(kind='unit', unit=Unit(char_id=f'c{i}', star=1))
+             for i in range(8)] + [BenchSlot(kind='empty')]
+    gs.observe(gs.bench, BenchView(slots=slots), sig=_OBS)
+    gs.observe(gs.level, 3, sig=_OBS)
+    gs.observe(gs.ore_rewards, {
+        '1300,400': OreReward(kind='char', char_id='流萤', char_star=1),
+    }, sig=_OBS)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [
+        (1300, 400), (1450, 430)]
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1
+    row = receipts[0]
+    assert (row['op'], row['reason'], row['screen']) == (
+        'CwActionCollectOreParam', '', '货币战争-备战')
+    assert '备战席满被跳过' in row['detail']
+    assert gs.spheres.value is not None
+    assert gs.spheres.value.points == (('gold', 1450, 430, 18),)
