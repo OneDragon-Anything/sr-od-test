@@ -39,8 +39,8 @@ _SCREEN: str = '货币战争-位面过渡'
 _FRAME: tuple[str, str] = (_SCREEN, 'enter_plane2')
 _AFTER: tuple[str, str] = ('货币战争-备战', 'deployed_2star')
 _BLANK: tuple[int, int] = (1505, 950)
-#: 进位面 2 那张存档帧上,底部节点行前 6 格的节点类型(菱形那格不在节点序列的类型词表里,记 None)。
-_TOKENS_P2_HEAD: list = ['battle', None, 'supply', 'battle', 'encounter', 'reward']
+#: 进位面 2 那张存档帧上,底部节点行前 6 格的节点类型(第 2 格菱形 = 带投资策略选择的战斗格,记 battle)。
+_TOKENS_P2_HEAD: list = ['battle', 'battle', 'supply', 'battle', 'encounter', 'reward']
 
 
 def _require_frames(test_context: SrTestContext, *frames: tuple[str, str]) -> None:

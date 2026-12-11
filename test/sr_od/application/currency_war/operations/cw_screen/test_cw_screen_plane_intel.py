@@ -39,8 +39,8 @@ _CORPUS_FRAMES: tuple[tuple[str, str, int | None], ...] = (
     (_EI, '敌方信息-逐光捡金物竞天择其十', None),
 )
 
-#: 位面 2 七节点的节点条读数(存档帧「位面2-七节点-幕后茶歇」的排布:第 2 格 diamond、第 6 格 tea_break
-#: 都不在台账词汇表里,台账里记空;最后一格是首领)。
+#: 位面 2 七节点的节点条读数(存档帧「位面2-七节点-幕后茶歇」的排布:第 2 格 diamond 已收进台账
+#: 词汇表 = battle(带投资策略选择的战斗格),第 6 格 tea_break 不在词汇表里记空;最后一格是首领)。
 _NODES_2 = [
     {'slot': 1, 'type': 'battle', 'cx': 443, 'cy': 585},
     {'slot': 2, 'type': 'diamond', 'cx': 624, 'cy': 585},
@@ -140,7 +140,7 @@ def test_recognize_plane_reads_twice_clicks_last_node_and_records_boss(
     clicks = test_context.controller.recorded_clicks
     assert [(p.x, p.y) for p in clicks] == [(1529, 587)]
     assert op._plane_bosses == [None, '不死者联盟', None]
-    assert op._detail_seqs == {2: ['battle', None, 'supply', 'battle', 'encounter', None, 'boss']}
+    assert op._detail_seqs == {2: ['battle', 'battle', 'supply', 'battle', 'encounter', None, 'boss']}
     assert op._difficulty_refs == {2: 35}
     assert op._affixes == []
 

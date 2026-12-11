@@ -48,8 +48,8 @@ from sr_od.context.frame_source import offline_frame
 _FRAME: tuple[str, str] = ('货币战争-位面过渡', 'enter_plane2')
 _SIG = ChannelSig(family='obs', actor='test', screen='货币战争-位面过渡', mode='read')
 
-#: 进位面 2 那张存档帧上,底部节点行前 6 格的节点类型(菱形那格不在节点序列的类型词表里,记 None)。
-_TOKENS_P2_HEAD: list = ['battle', None, 'supply', 'battle', 'encounter', 'reward']
+#: 进位面 2 那张存档帧上,底部节点行前 6 格的节点类型(第 2 格菱形 = 带投资策略选择的战斗格,记 battle)。
+_TOKENS_P2_HEAD: list = ['battle', 'battle', 'supply', 'battle', 'encounter', 'reward']
 
 
 def _match(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:

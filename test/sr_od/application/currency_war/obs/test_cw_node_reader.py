@@ -20,7 +20,7 @@
   变体帧(纹章风头像)上,后补模板不得成为命中结果——抢分会破坏
   他司断层门(同尺度模板互相抬次名分,即本批回归的成因形态);
 - **备战节点行的未来格认图标**:当前版本的备战帧上,未来格的图标用官方节点图标库认对
-  (``classify_node_row``);菱形认出是菱形但没有类型词;最右一格的首领头像不撞任何图标。
+  (``classify_node_row``);菱形 = 带投资策略选择的战斗格(类型 = battle);最右一格的首领头像不撞任何图标。
 
 fixture(货币战争-位面详情/):位面1选中-深渊育种科技(实机决策帧归档,
 帧内 boss = 深渊育种科技·堕神之血·亚婆离)、位面1选中-棋盘格纹理
@@ -191,7 +191,7 @@ def _prep_row(test_context: SrTestContext, state: str):
 
 def test_prep_row_upcoming_icons_on_current_version_frames(
         test_context: SrTestContext) -> None:
-    """当前版本的备战帧上,未来格的图标用官方图标库认对;菱形认出是菱形但没有类型;首领头像不撞图标。
+    """当前版本的备战帧上,未来格的图标用官方图标库认对;菱形格类型 = 战斗;首领头像不撞图标。
 
     帧上的图标(备战画面顶部节点条,从左到右):
     - equipped_flame_read(3-1):当前格交叉剑;未来格 = 菱形、购物袋、交叉剑、三个箭头、宝箱、首领头像;
@@ -212,8 +212,8 @@ def test_prep_row_upcoming_icons_on_current_version_frames(
     upcoming = slots[1:]
     assert [s.icon for s in upcoming] == ['diamond', 'supply', 'battle', 'encounter', 'reward', None], \
         [s.icon for s in upcoming]
-    assert [s.node_type for s in upcoming] == [None, 'supply', 'battle', 'encounter', 'reward', None], \
-        '菱形没有类型词记没认出;首领头像对不上任何图标,类型只由头像比对定'
+    assert [s.node_type for s in upcoming] == ['battle', 'supply', 'battle', 'encounter', 'reward', None], \
+        '菱形 = 战斗(带投资策略选择);首领头像对不上任何图标,类型只由头像比对定'
     assert all(s.icon_dist is not None and s.icon_dist <= 1 - ICON_TM_THR for s in upcoming[:5]), \
         '认出来的格子匹配距离 = 1 − 匹配分,匹配分 ≥ 阈值'
 
