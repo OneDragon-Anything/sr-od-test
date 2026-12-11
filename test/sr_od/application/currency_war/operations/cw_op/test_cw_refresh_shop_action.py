@@ -4,7 +4,10 @@
 - 回执自己写:执行完恰一条,店内形态(op = 参数类名、reason = ''、无 detail、
   screen = 开商店、载荷带动作序列化结果),来源名 = op 类名;
 - 点击点 = 执行环境给的刷新钮;
-- 没有对局上下文 → 入口第一句失败、零点击、不写回执。
+- 没有对局上下文 → 入口第一句失败、零点击、不写回执;
+- 点之前的金币检查(只读对局状态、零读屏):要花金币刷新而金币不够刷价 → 构造 op 时抛
+  ValueError;金币读数没读到 → 入口带原因失败;有免费刷新次数时不查金币。两种出口都零点击、
+  流水零写入行、不写回执。
 """
 
 from __future__ import annotations
@@ -18,10 +21,12 @@ from test.harness.fixture_controller import fast_sleep
 
 from one_dragon.base.geometry.point import Point
 from sr_od.application.currency_war.kernel import cw_game_state
+from sr_od.application.currency_war.kernel.cw_economy import REFRESH_COST_BASE
 from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchSlot,
     BenchView,
     ChannelSig,
+    Field,
     ShopPayload,
     ShopSlot,
     game_state_of,
@@ -135,3 +140,103 @@ def test_direct_call_without_env_takes_button_from_screen_archive(
     assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [(int(pt.x), int(pt.y))]
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1 and receipts[0]['action'] == serialize_action(param)
+
+
+def _seed(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, *,
+          gold: int | None = None, gold_unread: bool = False,
+          free: int | None = None,
+          cost: int | None = None) -> tuple[CwFixtureController, object, object, list]:
+    """``_make`` 以后按观察摆对局状态:手里金币 ``gold``、免费余量 ``free``、刷价 ``cost``,
+    没摆的不动(没读到)。``gold_unread`` 把金币字段整个换成没读到的空字段(observe 不收空值)。"""
+    ctrl, gs, match, journal = _make(test_context, monkeypatch)
+    if gold is not None:
+        gs.observe(gs.gold, gold, sig=_OBS)
+    if gold_unread:
+        gs.gold = Field()
+    if free is not None:
+        gs.observe(gs.free_refresh_left, free, sig=_OBS)
+    if cost is not None:
+        gs.observe(gs.shop_refresh_cost, cost, sig=_OBS)
+    journal.clear()   # 种子观察行不算动作 op 的写入
+    return ctrl, gs, match, journal
+
+
+def _write_fields(journal: list) -> list:
+    return [r.get('field') for r in journal if r.get('row') == 'write']
+
+
+@pytest.mark.parametrize('gold', [1, 0])
+def test_paid_refresh_without_enough_gold_rejected_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        gold: int) -> None:
+    """要花金币刷新(免费余量没读到,按付费)而金币不到刷价:构造 op 时抛 ValueError,话里带
+    金币数和刷价;零点击、不写回执、金币不变(不写负数)、流水零写入行(不换牌面)、刷新计数不动。"""
+    ctrl, gs, match, journal = _seed(test_context, monkeypatch, gold=gold)
+
+    with pytest.raises(ValueError,
+                       match=f'金币 {gold} 不足以支付刷新价 {REFRESH_COST_BASE}'):
+        _op(test_context, match, gs)
+
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+    assert gs.gold.value == gold
+    assert _write_fields(journal) == []
+    assert gs.effects.refresh_total == 0
+
+
+@pytest.mark.parametrize(('gold', 'cost'), [(2, None), (1, 1)])
+def test_paid_refresh_with_enough_gold_passes(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        gold: int, cost: int | None) -> None:
+    """要花金币刷新而金币够刷价((手里 2,刷价不摆用基础价)、(手里 1,刷价摆成 1)):放行;
+    点 1 下,金币扣到 0,访问账记刷新 1 次、花了刷价。"""
+    fee = REFRESH_COST_BASE if cost is None else cost
+    ctrl, gs, match, _journal = _seed(test_context, monkeypatch, gold=gold, cost=cost)
+    op = _op(test_context, match, gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert len(ctrl.recorded_clicks) == 1
+    assert gs.gold.value == 0
+    assert op.env.ledger.total_refresh == 1 and op.env.ledger.spend_executed == fee
+
+
+def test_free_refresh_passes_without_enough_gold(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """有免费刷新次数(余量 1)而金币(1)不到刷价:不查金币,放行;点 1 下,金币不变,
+    免费余量扣到 0,付费刷新计数不增,访问账记刷新 1 次、花 0。"""
+    ctrl, gs, match, _journal = _seed(test_context, monkeypatch, gold=1, free=1)
+    op = _op(test_context, match, gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert len(ctrl.recorded_clicks) == 1
+    assert gs.gold.value == 1
+    assert gs.free_refresh_left.value == 0
+    assert gs.effects.refresh_paid == 0
+    assert op.env.ledger.total_refresh == 1 and op.env.ledger.spend_executed == 0
+
+
+@pytest.mark.parametrize('free', [None, 1], ids=['付费帧', '免费帧'])
+def test_gold_unread_fails_before_clicking_only_on_paid_frame(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        free: int | None) -> None:
+    """金币读数没读到:构造 op 不报;付费帧跑完带原因失败,零点击、流水零写入行、不写回执;
+    免费帧(余量 1)不查金币,跑完成功、点 1 下。"""
+    ctrl, gs, match, journal = _seed(test_context, monkeypatch, gold_unread=True, free=free)
+    op = _op(test_context, match, gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    if free is None:
+        assert not result.is_success and '金币读数没读到' in (result.status or '')
+        assert ctrl.recorded_clicks == [] and _write_fields(journal) == []
+        assert list(gs.receipts.value or []) == []
+    else:
+        assert result.is_success, result.status
+        assert len(ctrl.recorded_clicks) == 1
