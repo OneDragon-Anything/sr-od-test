@@ -1,75 +1,39 @@
-"""cone_lookup 光锥查询工具单测。
+"""cone_lookup 光锥查询工具的注册冒烟与转发测试。
 
-锁的内容（light_cone_tools 模块 docstring 匹配策略）：
+匹配与装配的查询断言（精确/模糊/多候选、过滤与列清单、with_ascension 链路）
+在被测函数搬进 ``sr_od.backend.data_lookup`` 后随迁，
+住在 test/sr_od/backend/test_data_lookup.py；这里锁：
 
-- 名称精确命中（match=name_exact，data 含结构化字段与 id 键图标模板路径）；
-- 模糊单命中（子串 → fuzzy）与多命中（ambiguous + candidates）；
-- not_found（空串 / 无关词）；
-- 过滤组合：rarity/path_id 缩域、list_all 全量列表、list_all 缺过滤拒绝；
-- 注册冒烟：MCPServer 含 cone_lookup 只读工具、docstring 首句「观察类」、
-  query 参数带 Field 描述（mcp-implementation §1/§2 规范）；
-- with_ascension 晋阶链路（常量快照定值锁）。
+- 注册冒烟：MCPServer 含 cone_lookup 只读工具，docstring 首句「观察类」且不再有
+  「零 IO」（查询改为用到时才取数），query 参数带 Field 描述；
+- 转发：工具函数把入参按位置转给收敛层 ``backend.lookup_light_cone``，
+  省略参数转发默认值，收敛层的结果原样返回。
 """
 
 import asyncio
+from unittest.mock import MagicMock
 
 from mcp.server import MCPServer
 
-from sr_od.backend.mcp.light_cone_tools import (
-    lookup_light_cone,
-    register_light_cone_tools,
-)
+from sr_od.backend.mcp.light_cone_tools import register_light_cone_tools
 
 
-def test_lookup_by_name() -> None:
-    """名称精确命中：data 含结构化字段与 id 键图标模板路径。"""
-    by_name = lookup_light_cone('银河铁道之夜')
-    assert by_name['status'] == 'success'
-    assert by_name['data']['name'] == '银河铁道之夜'
-    assert by_name['data']['rarity'] == 5
-    assert by_name['data']['path_cn'] == '智识'
-    assert '流星群' in by_name['data']['skill']  # 特效全文随定义返回
-    assert by_name['data']['icon'] == 'assets/template/light_cone_icon/nightonthemilkyway/raw.webp'
-    assert by_name['data']['match'] == 'name_exact'
+class _CapturingMcp:
+    """假的 mcp 对象:``tool`` 装饰器原样放行并按函数名记录,供直接调用工具函数。"""
 
+    def __init__(self) -> None:
+        self.registered: dict[str, object] = {}
 
-def test_lookup_fuzzy_and_ambiguous() -> None:
-    """模糊单命中（「于夜色」→ 于夜色中）；多命中返回 ambiguous 候选列表
-    （不猜）；not_found 两形态（空串/无关词）。"""
-    single = lookup_light_cone('于夜色')
-    assert single['status'] == 'success'
-    assert single['data']['name'] == '于夜色中'
-    assert single['data']['match'] == 'fuzzy'
-
-    ambiguous = lookup_light_cone('的')
-    assert ambiguous['status'] == 'ambiguous'
-    assert len(ambiguous['data']['candidates']) > 1
-
-    assert lookup_light_cone('')['status'] == 'not_found'
-    assert lookup_light_cone('不存在的光锥')['status'] == 'not_found'
-
-
-def test_lookup_filter_and_list_all() -> None:
-    """过滤组合：rarity/path_id 缩域命中；list_all 全量列表（count 对齐过滤
-    结果）；list_all 缺过滤条件拒绝。"""
-    filtered = lookup_light_cone('银河铁道之夜', rarity=4)
-    assert filtered['status'] == 'not_found'  # 名称命中但被星级过滤排除
-
-    listed = lookup_light_cone('', rarity=3, list_all=True)
-    assert listed['status'] == 'success'
-    assert listed['data']['count'] == 25
-    assert all(item['rarity'] == 3 for item in listed['data']['list'])
-
-    by_path = lookup_light_cone('', path_id='remembrance', list_all=True)
-    assert by_path['status'] == 'success'
-    assert all(item['path_cn'] == '记忆' for item in by_path['data']['list'])
-
-    assert lookup_light_cone('', list_all=True)['status'] == 'not_found'
+    def tool(self, **kwargs: object):
+        def _decorator(fn):
+            self.registered[fn.__name__] = fn
+            return fn
+        return _decorator
 
 
 def test_register_cone_tools_smoke() -> None:
     """注册冒烟：MCPServer 含 cone_lookup 只读工具；docstring 首句「观察类」、
-    query 参数带 Field 描述（mcp-implementation §1/§2 规范）。"""
+    说明里没有「零 IO」；query 参数带 Field 描述（mcp-implementation §1/§2 规范）。"""
     mcp = MCPServer('test')
     register_light_cone_tools(mcp, backend=None)
     tool_list = asyncio.run(mcp.list_tools())
@@ -77,33 +41,25 @@ def test_register_cone_tools_smoke() -> None:
     cone_tool = next(t for t in tool_list if t.name == 'cone_lookup')
     assert cone_tool.annotations.read_only_hint is True
     assert cone_tool.description.startswith('观察类')
+    assert '零 IO' not in cone_tool.description
     query_schema = cone_tool.input_schema['properties']['query']
     assert '查询词' in query_schema['description']
 
 
-def test_lookup_with_ascension() -> None:
-    """with_ascension=true 打通「光锥→晋阶材料→所属副本」（常量快照定值锁）：
+def test_cone_lookup_forwards_to_backend_and_returns_as_is() -> None:
+    """入参按位置转给收敛层,收敛层返回值原样返回;省略参数转发默认值。"""
+    fake_mcp = _CapturingMcp()
+    backend = MagicMock()
+    sentinel = {'status': 'success', 'message': None, 'data': {'name': '惊魂夜'}}
+    backend.lookup_light_cone.return_value = sentinel
+    register_light_cone_tools(fake_mcp, backend=backend)
+    tool_fn = fake_mcp.registered['cone_lookup']
 
-    惊魂夜分段表（60+70 级突破段累计 永恒之花15/永寿荣枝14 = 2026-11-08
-    实机计数条锚）、材料→副本实例映射；默认 false 不附带（向后兼容）。
-    """
-    hit = lookup_light_cone('惊魂夜', with_ascension=True)
-    assert hit['status'] == 'success'
-    asc = hit['data']['ascension']
-    assert asc is not None
-    # 突破段锚：60级/70级 材料与实机计数条一致（生成器锚点同源）
-    stage_by_name = {s['name']: s['materials'] for s in asc['stages']}
-    assert stage_by_name['60级'] == {'永恒之花': 5, '永寿荣枝': 6, '信用点': 100000}
-    assert stage_by_name['70级'] == {'永恒之花': 10, '永寿荣枝': 8, '信用点': 200000}
-    assert asc['total']['永恒之花'] == 15
-    # 「总计」汇总行必须被排除(混入会使 total 双倍统计)
-    assert '总计' not in stage_by_name
-    assert asc['total']['稀薄以太'] == 1994
-    # 链路终点：材料 → 具体副本实例（与指南关卡同名对齐）
-    assert asc['missions_by_material']['永恒之花'] == [
-        {'category': '拟造花萼（赤）', 'mission': '丰饶之蕾', 'region': '边缘通路'}]
+    result = tool_fn('惊魂夜', 5, 'destruction', False, True)
 
-    # 默认 false：不带 ascension 键（向后兼容）
-    plain = lookup_light_cone('惊魂夜')
-    assert plain['status'] == 'success'
-    assert 'ascension' not in plain['data']
+    assert result is sentinel
+    backend.lookup_light_cone.assert_called_once_with('惊魂夜', 5, 'destruction', False, True)
+
+    backend.lookup_light_cone.reset_mock()
+    tool_fn()
+    backend.lookup_light_cone.assert_called_once_with('', None, None, False, False)

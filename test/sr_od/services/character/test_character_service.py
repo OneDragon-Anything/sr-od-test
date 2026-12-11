@@ -1,93 +1,96 @@
-"""角色数据的单测。三个旧测试文件并入这里（数据文件 character_details.json、character_ascension.json、
-character_trace_materials.json 各锁一块），数据从 CharacterService 取。
+"""CharacterService 的单测。名单读取走仓库名单文件；养成详情查询（行迹、星魂、晋阶、
+行迹材料）经假取数回调吃 test/fixtures/wiki/ 里的官方详情与 BWIKI 页面样本，不发真实
+网络请求（假取数回调在 test/harness/fake_wiki_fetch.py，按地址回样本，样本没有的角色
+现拼一份）。
 
-行迹与星魂（基准值来自 wiki 抓取固化）：
-
-- 快照完整性：99 角色（101 词条 - 2 前瞻占位）、
-  行迹/星魂键集一致（同源于同一批角色词条）；
-- 数据质量：每角色星魂恒 6 层、行迹节点带 tag/name；普攻战技终结技天赋
-  类节点有满级数值（属性加成类无数值表，不强求）；
-- 基准：黄泉 1308（普攻三途枯榷 满级等级7 + ('110%',)）、白露 1211
-  （E1 百脉甘津宁神久 + 生息效果）；
-- 查询助手：miss 返回空元组不抛异常。
-
-角色晋阶表：结构锁,不锁具体材料数量（版本更新合法变动数值）,锁「表结构 + 查询语义」。
-
-行迹材料归属表：结构锁,BWIKI 重生成后,查询接口的结构与锚点不变即应绿。锚点材料名是跨源实证
-（2026-11-15:官方材料词条「来源」+BWIKI 材料页「相关角色」+项目产出表三源交叉）。
-
-数据文件缺失或损坏时报错，不给空数据；文件里出现不认识的枚举常量名时报错。
+锁的判据：名单每条登记的 wiki_content_id 是正整数；按数字编号与按中文名（含开拓者
+形态写法）的匹配语义；行迹与星魂锚点（黄泉普攻满级、白露 E1）；晋阶分段表结构与总量；
+行迹材料锚点（蛀星孕灾的旧恶）与 BWIKI 页面改名的标题覆盖；官方词条没做完（空壳、
+前瞻）、词条编号没登记、取数客户端没传入、词条的角色编号或标题与名单对不上、BWIKI
+页面不存在时的表现（报错并删缓存，或按没有处理）；名单文件缺失、损坏与未知枚举常量
+名时报错。
 """
 
 import json
+import logging
 import os
 from pathlib import Path
 
 import pytest
+from test.harness.fake_wiki_fetch import FIXTURES_DIR, make_wiki_client
 
 from one_dragon.utils import os_utils
-from sr_od.services.character.character_def import CharacterAscension
+from sr_od.services.character.character_def import (
+    CHARACTER_PATH_ELATION,
+    FIRE,
+    TECHNIQUE_ATTACK,
+    Character,
+    CharacterAscension,
+)
 from sr_od.services.character.character_service import CharacterService
-
-_SERVICE = CharacterService()
+from sr_od.services.wiki_client import WikiClient, WikiPageNotFoundError
+from sr_od.services.wiki_parser import WikiParseError
 
 _ACHERON = 1308
 _BAILU = 1211
 
 
-def test_snapshot_integrity() -> None:
-    """快照完整性：99 角色；行迹与星魂键集一致（同一批角色词条同源解析）。"""
-    assert len(_SERVICE.traces) == 99
-    assert len(_SERVICE.eidolons) == 99
-    assert set(_SERVICE.traces) == set(_SERVICE.eidolons)
+@pytest.fixture(scope='module')
+def wiki_cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """只断言查询结果的用例共用一份磁盘缓存目录：第一次用到时由假取数回调写入，其余读同一份。"""
+    return tmp_path_factory.mktemp('wiki')
 
 
-def test_data_quality() -> None:
-    """数据质量：每角色星魂恒 6 层（pos 1-6 齐备）且效果非空；行迹节点带
-    tag/name；主要输出类行迹（普攻/战技/终结技/天赋）有满级等级。"""
-    for aid, eidolons in _SERVICE.eidolons.items():
-        assert [e.pos for e in eidolons] == [1, 2, 3, 4, 5, 6], aid
-        assert all(e.name and e.desc for e in eidolons), aid
-    for aid, traces in _SERVICE.traces.items():
-        assert all(t.tag or t.name for t in traces), aid
-        if 8001 <= aid <= 8010:
-            continue  # 开拓者词条模板特殊:tag 为技能名而非类型标签,数据透传不强求
-        main_traces = [t for t in traces if t.tag in ('普攻', '战技', '终结技', '天赋')]
-        assert main_traces, aid
-        for t in main_traces:
-            if t.tag != '天赋':  # 天赋部分节点（如描述型）可无数值表
-                assert t.max_values or t.desc, (aid, t.name)
+def _fetch_service(cache_dir: Path) -> CharacterService:
+    """带假取数回调的查询服务，缓存目录由调用方给。"""
+    return CharacterService(wiki_client=make_wiki_client(cache_dir))
+
+
+def _load_detail(content_id: int) -> dict:
+    """读官方详情样本，返回解析后的响应对象。"""
+    return json.loads((FIXTURES_DIR / f'detail_{content_id}.json').read_text(encoding='utf-8'))
+
+
+def _client_returning(cache_dir: Path, body: dict) -> WikiClient:
+    """注入固定返回一份详情的取数函数的客户端，造「词条内容有毛病」的用例用。"""
+    raw = json.dumps(body, ensure_ascii=False).encode('utf-8')
+
+    def fetch(url: str, kind: str) -> tuple[object, bytes]:
+        return json.loads(raw.decode('utf-8')), raw
+
+    return WikiClient(fetch=fetch, cache_dir=cache_dir)
 
 
 def test_wiki_content_id_positive_int() -> None:
     """名单每条都登记了官方词条编号 wiki_content_id，且是正整数（0 = 没登记，仓库名单不允许）。"""
-    for character in _SERVICE.characters:
+    for character in CharacterService().characters:
         assert isinstance(character.wiki_content_id, int) and character.wiki_content_id > 0, character.cn
 
 
-def test_anchor_acheron_and_bailu() -> None:
+def test_anchor_acheron_and_bailu(wiki_cache: Path) -> None:
     """基准：黄泉普攻满级（等级7 + ('110%',)）；白露 E1 名称与生息效果。"""
-    ts = _SERVICE.resolve_traces(_ACHERON)
-    normal_attack = next(t for t in ts if t.tag == '普攻')
+    normal_attack = next(t for t in _fetch_service(wiki_cache).resolve_traces(_ACHERON) if t.tag == '普攻')
     assert normal_attack.name == '三途枯榷'
     assert normal_attack.max_level == '等级7'
     assert tuple(normal_attack.max_values) == ('110%',)
 
-    e1 = _SERVICE.resolve_eidolons(_BAILU)[0]
+    e1 = _fetch_service(wiki_cache).resolve_eidolons(_BAILU)[0]
     assert e1.pos == 1
     assert e1.name == '百脉甘津宁神久'
     assert '生息' in e1.desc
 
 
 def test_resolver_miss_returns_empty() -> None:
-    """miss 防御：未实装/未知 avatarId 返回空元组，不抛异常。"""
-    assert _SERVICE.resolve_traces(8175) == ()  # 前瞻占位（未实装）
-    assert _SERVICE.resolve_eidolons(-1) == ()
+    """miss 防御：名单里没有的 avatarId（8175 是未收录的前瞻词条、-1 是非法值）返回空元组，
+    不抛异常、不取数。"""
+    service = CharacterService()
+    assert service.resolve_traces(8175) == ()
+    assert service.resolve_eidolons(-1) == ()
 
 
-def test_get_known_character_returns_staged_table() -> None:
+def test_get_known_character_returns_staged_table(wiki_cache: Path) -> None:
     """已知角色返回分段表:段非空、段有序、总量为各段并集。"""
-    asc = _SERVICE.get_ascension('藿藿')
+    asc = _fetch_service(wiki_cache).get_ascension('藿藿')
     assert isinstance(asc, CharacterAscension)
     assert len(asc.stages) > 0
     assert asc.stages[0].name.endswith('晋阶')
@@ -101,38 +104,127 @@ def test_get_known_character_returns_staged_table() -> None:
 
 
 def test_get_unknown_character_returns_none() -> None:
-    """表外角色返回 None(调用方据此走「实机晋阶界面读数」兜底)。"""
-    assert _SERVICE.get_ascension('不存在角色') is None
+    """名单里没有的角色返回 None(调用方据此走「实机晋阶界面读数」兜底)，不取数。"""
+    assert CharacterService().get_ascension('不存在角色') is None
 
 
-def test_anchor_characters_hit_verified_materials() -> None:
-    """三重锚点:样本角色必须命中已实证的行迹材料(生成器固化前也校验,此处锁查询语义)。"""
-    assert '伪觉者的期许' in _SERVICE.find_trace_materials('星神★阿哈')
-    assert '蛀星孕灾的旧恶' in _SERVICE.find_trace_materials('黄泉')
-    assert '无穷假身的遗恨' in _SERVICE.find_trace_materials('藿藿')
+def test_anchor_characters_hit_verified_materials(wiki_cache: Path) -> None:
+    """行迹材料锚点：黄泉命中已实证的「蛀星孕灾的旧恶」（BWIKI 角色页样本）。"""
+    assert '蛀星孕灾的旧恶' in _fetch_service(wiki_cache).find_trace_materials('黄泉')
 
 
-def test_bwiki_renamed_character_resolves() -> None:
+def test_bwiki_renamed_character_resolves(wiki_cache: Path) -> None:
     """BWIKI 页面改名角色(仙舟三月七→三月七•巡猎)经标题覆盖后表键正常命中。"""
-    materials = _SERVICE.find_trace_materials('仙舟三月七')
+    materials = _fetch_service(wiki_cache).find_trace_materials('仙舟三月七')
     assert materials is not None and len(materials) > 0
 
 
-def test_trace_material_lists_are_nonempty_and_credit_included() -> None:
-    """每名角色的材料列表非空,且都含通用项信用点(行迹升级固定消耗)。"""
-    for cn, materials in _SERVICE.trace_materials.items():
-        assert materials, f'{cn} 材料列表为空'
-        assert '信用点' in materials, f'{cn} 缺通用项信用点'
-
-
-def test_find_supports_trailblazer_suffix_and_returns_none_for_unknown() -> None:
-    """开拓者形态带性别后缀可前缀命中;表外角色返回 None。"""
-    male = _SERVICE.find_trace_materials('开拓者·毁灭·男')
+def test_find_supports_trailblazer_suffix_and_returns_none_for_unknown(wiki_cache: Path) -> None:
+    """开拓者带性别后缀的中文名、或不带后缀的形态名都能命中且同形态同结果；对不上名单
+    的写法（裸「开拓者」、表键加别的后缀）返回 None——按前缀匹配的旧口径已收窄。"""
+    service = _fetch_service(wiki_cache)
+    male = service.find_trace_materials('开拓者·毁灭·男')
     assert male is not None and len(male) > 0
-    female = _SERVICE.find_trace_materials('开拓者·毁灭·女')
+    female = service.find_trace_materials('开拓者·毁灭·女')
     assert female == male  # 同形态材料与性别无关
-    assert _SERVICE.find_trace_materials('不存在角色') is None
-    assert _SERVICE.find_trace_materials('开拓者') is None  # 裸名多义,显式 None
+    assert service.find_trace_materials('开拓者·毁灭') == male  # 不带性别后缀的形态名也命中
+    assert service.find_trace_materials('不存在角色') is None
+    assert service.find_trace_materials('开拓者') is None  # 裸名多义,显式 None
+    assert service.find_trace_materials('黄泉X') is None  # 别的后缀不再按前缀命中
+
+
+def test_missing_registration_or_client_raises(tmp_path: Path) -> None:
+    """名单条目没登记词条编号、或服务没传入取数客户端时，查养成详情的方法抛 ValueError。"""
+    service = CharacterService()
+    with pytest.raises(ValueError, match='查养成详情需要取数客户端'):
+        service.resolve_traces(_ACHERON)
+    with pytest.raises(ValueError, match='查养成详情需要取数客户端'):
+        service.find_ascension('黄泉')
+
+    # 名单条目缺 wiki_content_id 字段：名单照常读出来，查详情时报登记错
+    source = Path(os_utils.get_work_dir()) / 'assets' / 'game_data' / 'character' / 'characters.json'
+    characters = json.loads(source.read_text(encoding='utf-8'))
+    for item in characters:
+        if item['cn'] == '黄泉':
+            del item['wiki_content_id']
+    roster_dir = tmp_path / 'character'
+    roster_dir.mkdir()
+    (roster_dir / 'characters.json').write_text(json.dumps(characters, ensure_ascii=False), encoding='utf-8')
+    unregistered = CharacterService(data_dir=tmp_path, wiki_client=make_wiki_client(tmp_path / 'cache'))
+    with pytest.raises(ValueError, match='名单里没有登记官方词条编号'):
+        unregistered.find_ascension('黄泉')
+
+
+def test_incomplete_detail_raises_and_forgets_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """官方词条没做完（前瞻、空壳）时行迹查询报错，并先删掉这条详情的缓存。"""
+    # 前瞻词条（耀嘉音，词条 8175）：不在名单里，往 by_avatar_id 里临时加一个角色指向它
+    forward_cache = tmp_path / 'forward'
+    client = make_wiki_client(forward_cache)
+    client.get_character_detail(8175)  # 预热：词条已经写进缓存
+    assert (forward_cache / 'detail_8175.json').is_file()
+    service = CharacterService(wiki_client=client)
+    yaojiayin = Character(
+        id='yaojiayin', cn='耀嘉音', path=CHARACTER_PATH_ELATION, combat_type=FIRE,
+        level=5, technique_type=TECHNIQUE_ATTACK, avatar_id=8175, wiki_content_id=8175,
+    )
+    monkeypatch.setattr(service, 'by_avatar_id', {**service.by_avatar_id, 8175: yaojiayin})
+    with pytest.raises(WikiParseError, match='还标着前瞻'):
+        service.resolve_traces(8175)
+    assert not (forward_cache / 'detail_8175.json').exists()
+
+    # 空壳词条：样本外壳 + rpg_new_tmp_content 置空，由注入的取数函数给出
+    body = _load_detail(2300)
+    body['data']['content']['rpg_new_tmp_content'] = None
+    shell_cache = tmp_path / 'shell'
+    client = _client_returning(shell_cache, body)
+    client.get_character_detail(2300)  # 预热
+    assert (shell_cache / 'detail_2300.json').is_file()
+    service = CharacterService(wiki_client=client)
+    with pytest.raises(WikiParseError, match='空壳'):
+        service.resolve_traces(_ACHERON)
+    assert not (shell_cache / 'detail_2300.json').exists()
+
+
+def test_detail_identity_checks(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """词条与名单对不上的三种表现：词条里的角色编号和名单对不上 → 报错；编号没法核对
+    （词条里是「0」）且标题也对不上 → 报错（文案写两个去向）；编号核对过了、只有标题
+    对不上 → 打告警，照常返回。"""
+    body = _load_detail(2300)
+    body['data']['content']['rpg_new_tmp_content']['base']['userInfo']['avatarId'] = '9999'
+    service = CharacterService(wiki_client=_client_returning(tmp_path / 'avatar_mismatch', body))
+    with pytest.raises(ValueError, match='名单登记的词条编号是 2300，取到的词条里角色编号是 9999'):
+        service.resolve_traces(_ACHERON)
+
+    body = _load_detail(564)
+    body['data']['content']['title'] = '白露·改'
+    service = CharacterService(wiki_client=_client_returning(tmp_path / 'title_unverifiable', body))
+    with pytest.raises(ValueError, match='没有可核对的角色编号'):
+        service.resolve_eidolons(_BAILU)
+
+    body = _load_detail(2300)
+    body['data']['content']['title'] = '黄泉·改'
+    service = CharacterService(wiki_client=_client_returning(tmp_path / 'title_mismatch_only', body))
+    with caplog.at_level(logging.WARNING, logger='OneDragon'):
+        traces = service.resolve_traces(_ACHERON)
+    assert any(
+        record.levelno == logging.WARNING and '对不上' in record.message
+        for record in caplog.records
+    )
+    assert any(trace.tag == '普攻' and trace.name == '三途枯榷' for trace in traces)
+
+
+def test_bwiki_page_missing_returns_none(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """BWIKI 上没有这个角色的页面（页面地址回 404）时，行迹材料按没有处理返回 None。"""
+
+    def missing_fetch(url: str, kind: str) -> tuple[object, bytes]:
+        raise WikiPageNotFoundError('HTTP 404')
+
+    service = CharacterService(wiki_client=WikiClient(fetch=missing_fetch, cache_dir=tmp_path))
+    with caplog.at_level(logging.WARNING, logger='OneDragon'):
+        assert service.find_trace_materials('黄泉') is None
+    assert any('BWIKI 上没有' in record.message for record in caplog.records)
 
 
 def test_data_file_missing_or_broken_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

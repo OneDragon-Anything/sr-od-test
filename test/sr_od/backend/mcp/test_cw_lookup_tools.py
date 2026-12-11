@@ -5,8 +5,9 @@
 - 角色域:精确命中(瓦尔特=开拓银轨成员)、同名多档合并(星神★阿哈 costs=[4,5,7]
   单条)、系统赠送单位(costs=[0]+来源说明)、模糊多命中 ambiguous、not_found、
   技能原文(双技能一 front 一 back、各星级只给一份;系统单位空;list_all 同带)、
-  常规技能 base_skills 随条目返回(内容归 test_cw_char_base_skills,这里只锁接上了:
-  普通角色有、系统单位空、list_all 同带);
+  常规技能 base_skills 只在按名字查到恰好一个角色时才带(内容来自注入的来源函数,
+  内容本身归 test_cw_char_base_skills):列清单与模糊多命中为空、来源抛异常时为空且
+  其余信息照常、字段说明写着空列表的几种来路;
 - 羁绊域:精确(欢愉逐档效果)、计数方式特例(千星商会 STAR3)、阵营过滤 list_all;
 - 装备域:精确(配方拼接)、星徽类效果文本、分类过滤 list_all、多命中 ambiguous;
 - 道具域:精确命中透传注册表条目(效果原文与注册表一致)、别名与圆点写法归一
@@ -29,7 +30,12 @@ from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel
 
+from sr_od.application.currency_war.knowledge.cw_char_base_skills import (
+    CharBaseSkill,
+    get_char_base_skills,
+)
 from sr_od.backend.mcp.cw_lookup_tools import (
+    CwCharInfo,
     lookup_cw_affix,
     lookup_cw_char,
     lookup_cw_equip,
@@ -39,27 +45,40 @@ from sr_od.backend.mcp.cw_lookup_tools import (
     lookup_cw_trait,
     register_cw_lookup_tools,
 )
+from sr_od.services.character.character_service import CharacterService
 from sr_od.services.currency_war.currency_war_service import CurrencyWarService
 
 _CW = CurrencyWarService()
 
 
+def _stub_base_skills(name: str) -> tuple[CharBaseSkill, ...]:
+    """返回固定内容的常规技能来源:这里只锁「接上了与没接上」,内容归 test_cw_char_base_skills。"""
+    return (CharBaseSkill(tag='战技', name='桩技能', desc='固定内容'),)
+
+
+class _FakeBackend:
+    """带 char_base_skills 的假收敛层:注册冒烟与调用层测试用(真 backend 会经官方 wiki 取数)。"""
+
+    def char_base_skills(self, cw_name: str) -> tuple[CharBaseSkill, ...]:
+        return _stub_base_skills(cw_name)
+
+
 def _registered_tools() -> dict[str, object]:
     mcp = MCPServer('test')
-    register_cw_lookup_tools(mcp, backend=None)
+    register_cw_lookup_tools(mcp, backend=_FakeBackend())
     return dict(mcp._tool_manager._tools)
 
 
 def test_char_exact_and_multi_cost_merge() -> None:
     """精确命中带羁绊所属;星神★阿哈同名多档合并为 costs=[4,5,7] 单条。"""
-    walter = lookup_cw_char('瓦尔特')
+    walter = lookup_cw_char('瓦尔特', base_skills_of=_stub_base_skills)
     assert walter.status == 'success'
     entry = walter.matches[0]
     assert entry.costs == [1]
     assert '开拓银轨' in entry.factions
     assert entry.position in ('front', 'back', 'common')
 
-    aha = lookup_cw_char('星神★阿哈')
+    aha = lookup_cw_char('星神★阿哈', base_skills_of=_stub_base_skills)
     assert aha.status == 'success'
     assert len(aha.matches) == 1
     assert aha.matches[0].costs == [4, 5, 7]
@@ -67,14 +86,14 @@ def test_char_exact_and_multi_cost_merge() -> None:
 
 def test_char_system_unit_and_hidden() -> None:
     """系统赠送单位 costs=[0] 带来源说明、skills 空;隐藏单位(丹恒·腾荒)带 is_hide 标记且技能块照给。"""
-    peipei = lookup_cw_char('佩佩')
+    peipei = lookup_cw_char('佩佩', base_skills_of=_stub_base_skills)
     assert peipei.status == 'success'
     assert peipei.matches[0].costs == [0]
     assert peipei.matches[0].system_note != ''
     assert peipei.matches[0].skills == []
     assert peipei.matches[0].base_skills == []
 
-    tenghuang = lookup_cw_char('丹恒·腾荒')
+    tenghuang = lookup_cw_char('丹恒·腾荒', base_skills_of=_stub_base_skills)
     assert tenghuang.status == 'success'
     assert tenghuang.matches[0].is_hide is True
     assert tenghuang.matches[0].skills
@@ -84,67 +103,107 @@ def test_char_system_unit_and_hidden() -> None:
 def test_char_skills_with_sides_on_every_path() -> None:
     """技能原文随 skills 返回:双技能角色两条同名技能分属 front/back、原文非空;
     list_all 条目同样带(形状单一,无开关)。出处 = CwSkillInfo 字段注释。"""
-    walter = lookup_cw_char('瓦尔特').matches[0]
+    walter = lookup_cw_char('瓦尔特', base_skills_of=_stub_base_skills).matches[0]
     assert {s.front_back for s in walter.skills} == {'front', 'back'}
     assert len({s.name for s in walter.skills}) == 1  # 前后台两技能常同名,靠 front_back 区分
     assert all(s.desc and s.category_tags for s in walter.skills)
 
-    all_4cost = lookup_cw_char(cost=4, list_all=True).matches
+    all_4cost = lookup_cw_char(cost=4, list_all=True, base_skills_of=_stub_base_skills).matches
     assert all(m.skills for m in all_4cost)
-    assert all(m.base_skills for m in all_4cost)
 
 
 def test_char_bwiki_block_joined_on_every_path() -> None:
     """bwiki 数值块列表随条目返回:瓦尔特单档含两侧逐星百分数;GAPS 角色(克拉拉)与系统单位(佩佩)为空列表;
     星神★阿哈按 4/5/7 费各带一块且各自数值不同;list_all 条目恒带。出处 = cw_lookup_tools 模块 docstring 三块口径。"""
-    walter = lookup_cw_char('瓦尔特').matches[0]
+    walter = lookup_cw_char('瓦尔特', base_skills_of=_stub_base_skills).matches[0]
     assert len(walter.bwiki) == 1
     assert walter.bwiki[0].cost == 1
     assert [s.title for s in walter.bwiki[0].sides] == ['前台', '后台']
     assert '72%/90%/130%/202%' in walter.bwiki[0].sides[0].skills[0].desc
     assert walter.bwiki[0].page == '瓦尔特'
 
-    assert lookup_cw_char('克拉拉').matches[0].bwiki == []  # GAPS 名单
-    assert lookup_cw_char('佩佩').matches[0].bwiki == []  # 系统赠送单位
+    assert lookup_cw_char('克拉拉', base_skills_of=_stub_base_skills).matches[0].bwiki == []  # GAPS 名单
+    assert lookup_cw_char('佩佩', base_skills_of=_stub_base_skills).matches[0].bwiki == []  # 系统赠送单位
 
-    aha = lookup_cw_char('星神★阿哈')
+    aha = lookup_cw_char('星神★阿哈', base_skills_of=_stub_base_skills)
     assert len(aha.matches) == 1
     assert [b.cost for b in aha.matches[0].bwiki] == [4, 5, 7]
     assert '70%' in aha.matches[0].bwiki[0].sides[0].skills[1].desc
     assert '87%' in aha.matches[0].bwiki[1].sides[0].skills[1].desc
     assert '105%/131%/875%' in aha.matches[0].bwiki[2].sides[0].skills[1].desc
 
-    all_4cost = lookup_cw_char(cost=4, list_all=True).matches
+    all_4cost = lookup_cw_char(cost=4, list_all=True, base_skills_of=_stub_base_skills).matches
     assert all(all(b.sides for b in m.bwiki) for m in all_4cost)  # 恒带:非空列表每块必有内容
 
 
 def test_char_fuzzy_ambiguous_and_not_found() -> None:
-    """子串模糊多命中返回全部条目(ambiguous);查无与空 query 均 not_found。"""
-    result = lookup_cw_char('三月七')
+    """子串模糊恰好命中一个照常 success 且带常规技能;多命中返回全部条目(ambiguous)
+    且常规技能为空;查无与空 query 均 not_found。"""
+    result = lookup_cw_char('三月七', base_skills_of=_stub_base_skills)
     assert result.status == 'success'  # 精确名命中(区别于模糊)
 
-    fuzzy = lookup_cw_char('饮月')
+    fuzzy = lookup_cw_char('饮月', base_skills_of=_stub_base_skills)
     assert fuzzy.status == 'success'
     assert fuzzy.matches[0].name == '丹恒·饮月'
+    assert fuzzy.matches[0].base_skills  # 模糊恰好命中一个也算按名字单查
 
-    assert lookup_cw_char('不存在的角色').status == 'not_found'
-    assert lookup_cw_char('').status == 'not_found'
+    ambiguous = lookup_cw_char('丹恒', base_skills_of=_stub_base_skills)
+    assert ambiguous.status == 'ambiguous'
+    assert {m.name for m in ambiguous.matches} == {'丹恒·饮月', '丹恒·腾荒'}
+    assert all(m.base_skills == [] for m in ambiguous.matches)
+
+    assert lookup_cw_char('不存在的角色', base_skills_of=_stub_base_skills).status == 'not_found'
+    assert lookup_cw_char('', base_skills_of=_stub_base_skills).status == 'not_found'
 
 
 def test_char_list_all_with_cost_filter() -> None:
     """list_all 按费用过滤返回全量(多档角色计入对应费档);缺过滤拒绝。"""
-    all_4cost = lookup_cw_char(cost=4, list_all=True)
+    all_4cost = lookup_cw_char(cost=4, list_all=True, base_skills_of=_stub_base_skills)
     assert all_4cost.status == 'success'
     assert len(all_4cost.matches) > 10
     assert all(any(c == 4 for c in m.costs) for m in all_4cost.matches)
     assert '星神★阿哈' in {m.name for m in all_4cost.matches}
 
     try:
-        lookup_cw_char(list_all=True)
+        lookup_cw_char(list_all=True, base_skills_of=_stub_base_skills)
     except ValueError as e:
         assert 'cost' in str(e)
     else:
         raise AssertionError('list_all 缺过滤应 ValueError')
+
+
+def test_char_base_skills_single_hit_only() -> None:
+    """常规技能只在按名字查到恰好一个角色时才带(内容来自 base_skills_of);
+    列清单与模糊多命中为空;字段说明写着空列表的几种来路(对局里的 agent 读不到
+    服务日志,只能靠字段说明分清空列表的来路)。出处 = CwCharInfo.base_skills 字段说明。"""
+    walter = lookup_cw_char('瓦尔特', base_skills_of=_stub_base_skills)
+    assert [(s.tag, s.name, s.desc) for s in walter.matches[0].base_skills] == [('战技', '桩技能', '固定内容')]
+
+    all_4cost = lookup_cw_char(cost=4, list_all=True, base_skills_of=_stub_base_skills)
+    assert all_4cost.status == 'success'
+    assert all(m.base_skills == [] for m in all_4cost.matches)
+
+    ambiguous = lookup_cw_char('丹恒', base_skills_of=_stub_base_skills)
+    assert ambiguous.status == 'ambiguous'
+    assert all(m.base_skills == [] for m in ambiguous.matches)
+
+    field_desc = CwCharInfo.model_fields['base_skills'].description or ''
+    assert '只有按名字查到恰好一个角色时才带' in field_desc
+    assert '列清单与模糊命中多个时为空列表' in field_desc
+    assert '官方接口不通' in field_desc and '官方词条还没做完' in field_desc and '没登记对' in field_desc
+    assert '服务日志' in field_desc
+
+
+def test_char_base_skills_empty_when_source_fails() -> None:
+    """来源抛异常时常规技能为空、整次查询照常成功:费用/羁绊/角色赋能不连坐。
+    链路 = base_skills_of 接真 ``get_char_base_skills`` + 没传取数客户端的角色服务
+    (取行迹那一步抛 ValueError,在 cw_char_base_skills 里被包住转空元组并打告警)。"""
+    result = lookup_cw_char('瓦尔特',
+                            base_skills_of=lambda name: get_char_base_skills(name, CharacterService()))
+    assert result.status == 'success'
+    assert result.matches[0].base_skills == []
+    assert result.matches[0].skills  # 角色赋能照常给出
+    assert result.matches[0].factions  # 羁绊所属照常给出
 
 
 def test_trait_exact_and_star3() -> None:
@@ -379,7 +438,7 @@ def test_register_smoke_and_output_schema() -> None:
     }
 
     samples: dict[str, BaseModel] = {
-        'cw_char_lookup': lookup_cw_char('瓦尔特'),
+        'cw_char_lookup': lookup_cw_char('瓦尔特', base_skills_of=_stub_base_skills),
         'cw_trait_lookup': lookup_cw_trait('欢愉'),
         'cw_equip_lookup': lookup_cw_equip('蓄能帆'),
         'cw_item_lookup': lookup_cw_item('冶金炉'),
@@ -408,7 +467,8 @@ def _resolve_schema(output_schema: dict) -> dict:
 
 
 def test_char_matches_via_async_call() -> None:
-    """经 MCPServer 调用层(非直调函数)取数,确认闭包注册与参数传递正常。"""
+    """经 MCPServer 调用层(非直调函数)取数,确认闭包注册与参数传递正常;
+    常规技能经 backend.char_base_skills(假收敛层)接上。"""
     import asyncio
 
     tools = _registered_tools()
@@ -417,6 +477,7 @@ def test_char_matches_via_async_call() -> None:
     assert result.status == 'success'
     assert result.matches[0].name == '砂金·戏浪'
     assert '千星商会' in result.matches[0].factions
+    assert [(s.tag, s.name, s.desc) for s in result.matches[0].base_skills] == [('战技', '桩技能', '固定内容')]
 
 
 def test_equip_alias_resolves_to_the_equipment() -> None:
