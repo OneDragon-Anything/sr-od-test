@@ -12,6 +12,8 @@
   「认不出的格子如实上报」);
 - 合成特效窗的写端门有时长上限:门连续命中时,没到上限的帧备战席和上阵两排都不写;到了上限的帧照判照写
   (规则出处 flow/guards.md「不判也不写的帧」);
+- 合成特效窗内:读数里认不出的格子是未知格;对局状态照旧不写,不取第二帧、不留证,回执里三个域仍是 None;
+- 备战席读成全空(判了、不在窗内):给 agent 的读数给活跃容量个空格,对局状态走沿用;窗内的全空读数不给;
 - 备战席读成零占用(视图是空的,不是「9 格全空」)→ 走沿用;
 - 商店开着时不清空、不覆盖已上阵的阵容、已穿装备、右侧装备栏和晶矿,备战席照常更新。
 
@@ -31,6 +33,7 @@ import numpy as np
 import pytest
 from test.sr_od.application.currency_war.operations.cw_screen.cw_screen_prep_observer.harness import (
     _NO_SLOTS,
+    _OCCUPIED,
     _PREP_FRAME,
     _UNKNOWN_SETS,
     _assert_unknown_slots_agree,
@@ -38,6 +41,7 @@ from test.sr_od.application.currency_war.operations.cw_screen.cw_screen_prep_obs
     _fields_written,
     _live_frame,
     _rows_written_by,
+    _slot_rects,
     _stub_frame_readers,
     _stub_frame_recognition,
     _unknown_slots_of_extras,
@@ -54,6 +58,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     game_state_of,
 )
 from sr_od.application.currency_war.kernel.cw_prep_actions import PrepObservation
+from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
 from sr_od.application.currency_war.obs import cw_observe_full as full_mod
 from sr_od.application.currency_war.obs.cw_observation import GameStateReadReceipt
 from sr_od.application.currency_war.operations.cw_screen import (
@@ -425,3 +430,47 @@ def test_merge_window_marks_unread_slots_in_reading_but_writes_nothing(
     assert [s['kind'] for s in extras['back_line']][2] == 'unknown', '后排第 3 格:读数是未知格'
     assert receipt['unknown_slots'] == _NO_SLOTS, '没写进状态的域,回执里是 null'
     assert taken == [] and obs.reading.unknown_evidence == (), '窗内不复核、不留证'
+
+
+@pytest.mark.parametrize('in_window', [False, True], ids=['不在窗内', '窗内'])
+def test_vacant_bench_empty_slots_in_reading_and_carried_in_state(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, in_window: bool) -> None:
+    """备战席读成全空:读数给空格,对局状态沿用上一次的值;窗内的空读不给。
+    不在窗内那一项把活跃容量钉成 6,验格数跟着活跃容量走。
+
+    期望表现(打桩同上一条,备战席改成没人):占用判断只在上阵两排那三个认不出的格子中心说有人,
+    备战席九格判了、逐格都是空;识别打桩已把读口换成恒假,不在窗内那一项直接走假读口。"""
+    frame = _stub_frame_recognition(manual_env, monkeypatch)
+    rects = _slot_rects(manual_env.ctx)
+
+    def _centre(rect) -> tuple[int, int]:   # noqa: ANN001
+        return (rect.x1 + rect.x2) // 2, (rect.y1 + rect.y2) // 2
+
+    occupied_at = {_centre(rects[d][s]) for d in ('front', 'back') for s in _OCCUPIED[d]}
+
+    def occupied(screen, x, y, *_a, **_k) -> bool:   # noqa: ANN001
+        return (x, y) in occupied_at
+
+    monkeypatch.setattr(full_mod, 'slot_occupied', occupied)
+    monkeypatch.setattr(identity_mod, 'slot_occupied', occupied)
+    monkeypatch.setattr(full_mod, 'identify_bench_row', lambda *_a, **_k: [])
+    if in_window:
+        monkeypatch.setattr(full_mod, 'is_merge_effect_window',
+                            cw_reconcile.is_merge_effect_window)
+        monkeypatch.setattr(cw_reconcile, 'time',
+                            types.SimpleNamespace(monotonic=lambda: 1000.0))
+        cw_reconcile.set_merge_effect_gate(lambda _screen: True)
+    else:
+        monkeypatch.setattr(identity_mod, 'active_capacity_limit', lambda _gs: 6)
+    gs = _seed_bench_and_deployed(manual_env.match.session)
+
+    receipt, obs, _rows = _observe(manual_env, monkeypatch, frame)
+
+    assert gs.bench.value == _SEEDED_BENCH and gs.bench.source == 'carried', '空读:状态沿用上一次的值'
+    assert obs.slots_written['bench'] is False
+    assert receipt['unknown_slots']['bench'] is None
+    if in_window:
+        assert receipt['extras']['bench'] is None, '窗内的空读不当真'
+    else:
+        assert [s['kind'] for s in receipt['extras']['bench']['slots']] == ['empty'] * 6, \
+            '活跃容量 6:6 个空格'

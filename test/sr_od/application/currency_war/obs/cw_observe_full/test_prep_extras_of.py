@@ -7,6 +7,7 @@
 
 出过的事故:备战画面上金币是 1,金币图标没找到、这一帧没读到,给 agent 的 ``gold`` 却是 0,agent 以为自己没钱。
 对局状态那一侧不受影响(没读到就沿用上一次的值),这里只管给 agent 的那一份。
+备战席同理:这一帧判了、九格全空,给空格;没判,或者这一帧不可信(合成特效窗内),给 None,不拿空格顶。
 """
 from __future__ import annotations
 
@@ -143,3 +144,22 @@ def test_prep_extras_of_shop_cards_cost_follows_badges() -> None:
         read_receipt=GameStateReadReceipt(shop=receipt.shop)))['shop_cards']
     assert [c['card']['cost'] for c in no_badges] == [None, None, None, None], \
         '没给 shop_badges(这一帧没读商店牌)时费用都是 None'
+
+
+@pytest.mark.parametrize(('bench_view', 'all_empty', 'expected'), [
+    pytest.param(None, BenchView(slots=[BenchSlot(kind='empty')] * 9), ['empty'] * 9,
+                 id='判了全空'),
+    pytest.param(None, None, None, id='没判'),
+    pytest.param(BenchView(), None, None, id='零格的空视图'),
+])
+def test_prep_extras_of_bench_all_empty_only_when_judged(
+        bench_view: BenchView | None, all_empty: BenchView | None,
+        expected: list[str] | None) -> None:
+    """给 agent 的 ``bench``:判了、逐格都是空 → 空格列表;没判 → None;手工造的零格空视图不当读数。
+    商店关着(full_read 真)和开着(假)两种拼法给的一样。"""
+    reading = mod.PrepFrameReading(
+        light=mod.PrepFrameLight(), read_receipt=GameStateReadReceipt(),
+        portraits_loaded=True, bench_view=bench_view, bench_all_empty=all_empty)
+    for full_read in (True, False):
+        data = mod.prep_extras_of(reading, full_read=full_read)['bench']
+        assert (None if data is None else [s['kind'] for s in data['slots']]) == expected

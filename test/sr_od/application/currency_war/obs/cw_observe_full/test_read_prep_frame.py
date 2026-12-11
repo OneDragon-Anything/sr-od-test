@@ -9,7 +9,11 @@
 - **后排占用按当帧档位的槽位表算**：画面人数和占用数对得上，人数交叉核对不留「双源分歧」；
 - **一帧只截一次第二帧**：备战席和前后排都有要复核的格子时，取第二帧的函数只被调一次，三处共用同一张；
 - **备战席复核连物品精确档一起重跑**：第二帧认出是物品的格子算认出了，这一格这一帧写的是那件物品，不是未知格；
-- **过门不重复识别浮层**：读链把并行段读到的浮层状态交给门，门不再自己识别。
+- **过门不重复识别浮层**：读链把并行段读到的浮层状态交给门，门不再自己识别；
+- **合成特效窗内照常判未知格**：窗内只出读数（不查表、不复核、不留证），备战席里占用却认不出的格子是未知格，
+  不是空格；门换成恒命中，窗是用例的前提、不是被测的东西；
+- **备战席全空给空格**：判了、九格占用判断全空、又不在窗内，给 agent 的读数里是空格；读数载体的
+  ``bench_view`` 仍是空值。
 
 样本（入画奇航赛季实机帧，存档在 ``货币战争-备战/``，文件名照归档库的惯例写这张帧画的是什么；括号里是原存档名和
 拍摄时间；真值逐格看图核对过）：
@@ -21,6 +25,13 @@
   8 格全有人，只认得出第 4、6、7 格；前排 4 个都认得出；画面上阵规模 13/13。这一帧带奇兽花园横幅。
 - ``未知格-后排8格档6格有人``（原存档 ``screenshot_20261205_152522_087201``，2026-12-05 15:25 拍）：前排 4 个、
   后排 8 格里第 1、2、3、4、5、8 格有人；画面上阵规模 10/10。
+- ``紫旋涡卡-备战席第6格认不出``（原存档 ``7-3-7首领备战-拾完5加1颗矿后-…-1051``，2026-12-11 拍）：备战席
+  第 1 到 4 格是角色，第 5 格是进阶武装箱，第 6 格是一张没翻开的紫色旋涡卡（模板库认不出），第 7 到 9 格空。
+  这张帧合成特效门命中，窗内用例把门换成恒命中。
+- ``紫旋涡卡-备战席前6格认不出``（原存档 ``7-3-5备战-出战前-…-1035``，2026-12-11 拍）：备战席第 1 到 6 格
+  都是紫色旋涡卡，第 7 到 9 格空。文件名里的「备战席全空」不是事实，引用这张帧别说它全空。
+- ``奇兽花园横幅-满级光环替换后``（已在库）：备战席 9 格全空、上阵 13/13、没有浮层；这张帧门会命中，
+  全空用例把读口换成恒不命中。
 
 真帧用例读链全真（不打桩），按历史图跑（不睡、不截图、不落留证图），登记在慢速集；缺帧 → skip。
 """
@@ -288,6 +299,23 @@ def test_merge_window_reports_occupied_unrecognized_bench_as_unknown(
     assert reading.merge_effect is True, '前提:这一帧在合成特效窗内'
     data = mod.prep_extras_of(reading, full_read=True)
     assert [s['kind'] for s in data['bench']['slots']] == expected
+
+
+def test_vacant_bench_outside_merge_window_is_nine_empty_slots(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """不在合成特效窗内、备战席判了又读成全空:读数里是 9 个空格,不是 null。
+    这张帧场上没有未知格可验,备战席 9 格全空;门在它上面命中,所以把读口换成恒不命中。"""
+    monkeypatch.setattr(mod, 'is_merge_effect_window', lambda *_a, **_k: False)
+    img = _load(test_context, '奇兽花园横幅-满级光环替换后')
+
+    reading = _read_offline(test_context, img)
+
+    assert reading.prep_block is None and reading.portraits_loaded, '前提:这一帧备战席判了'
+    assert reading.bench_view is None, '读数函数照旧不给全空视图(写状态那一侧靠它当空读沿用)'
+    for full_read in (True, False):
+        data = mod.prep_extras_of(reading, full_read=full_read)
+        assert [s['kind'] for s in data['bench']['slots']] == ['empty'] * 9, f'full_read={full_read}'
+        assert [s['slot'] for s in data['bench']['slots']] == list(range(1, 10))
 
 
 def test_item_recognized_only_on_second_frame_is_written_as_that_item(
