@@ -14,9 +14,10 @@ logic_rand 以外的基线保旧,随机态基线星差直采。
 4. 合成特效窗优先于来源判定:窗内随机态基线仍保旧(前缀 =
    STAR_HOLD_WINDOW_PREFIX,零采新行),撤窗后直采;
 5. 合成特效窗的连续时长有上限(``is_merge_effect_window``):门恒真时窗内只到上限
-   ``MERGE_EFFECT_FREEZE_MAX_S``,到了上限算超限、门放行;门变假一帧清计时,下一段从零再计。
+   ``MERGE_EFFECT_FREEZE_MAX_S``,到了上限算超限、门放行;门变假一帧清计时,下一段从零再计;
+   星级门问读口时带对局会话——超限的帧不再保旧,回到两帧确认。
 
-披露行契约锁:test 1 / 2 / 4 以 monkeypatch 捕手 ``_conflict``(门内以 4 位置
+披露行契约锁:test 1 / 2 / 4 / 5 以 monkeypatch 捕手 ``_conflict``(门内以 4 位置
 参数 + kwargs 调用,捕手须收 ``*a, **k``);测试环境 obs_event_board 为 None
 本就不落 journal 行,监控脚本筛选键在此处锁。搭建口径:session = 可弱引用的
 普通类实例(候选旁表 WeakKeyDictionary 随对象回收);局状态容器建立即带
@@ -328,6 +329,54 @@ def test_merge_effect_window_unfreezes_after_limit(
         cw_reconcile.set_merge_effect_gate(lambda _screen: True)
         assert cw_reconcile.is_merge_effect_window(frame, session=session) is True, \
             '门变假一帧清计时:新的一段从零计时'
+    finally:
+        cw_reconcile.set_merge_effect_gate(None)
+
+
+def test_star_gate_unfreezes_after_merge_window_limit(
+        conflict_log: list[tuple[tuple, dict]],
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """合成特效窗到了时长上限以后星级门不再保旧(``_gate_star_jitter`` 问读口时带对局会话):
+    门恒真,观察态基线备战席 5 = 黑天鹅★1,每帧读到 ★2——没到上限的那一帧保旧(披露行前缀 =
+    保旧-合成特效窗);时钟到上限后的第一帧仍保旧(前缀 = 保旧-星级抖动门);再读一帧同值就采新(★2)。
+
+    期望表现(合成特效窗的连续时长有上限,flow/guards.md「不判也不写的帧」):超限的帧不算窗内,
+    星级门回到平常的「连续两帧读到同一个新星级才采新」;没到上限的窗内帧照旧保旧。
+    星级门问读口时要是不带会话,它那边永远算窗内,升星的读数会一直保旧。"""
+    now = [1000.0]
+    monkeypatch.setattr(cw_reconcile, 'time',
+                        types.SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(cw_reconcile, '_MERGE_FREEZE', weakref.WeakKeyDictionary())
+    monkeypatch.setattr(cw_reconcile, '_MERGE_FREEZE_BY_ID', {})
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.bench, BenchView(slots=[_E] * 4 + [_u('黑天鹅')] + [_E] * 4,
+                                   capacity=9), sig=_SIG_OBS)
+    consume_defect_sink()   # 开局种子 → 真值的首个 observe 落 logic_rand_outcome
+    assert gs.bench.source == 'observation'
+    read = BenchView(slots=[_E] * 4 + [_u('黑天鹅', 2)] + [_E] * 4, capacity=9)
+    frame = numpy.zeros((2, 2, 3), dtype=numpy.uint8)
+
+    def gate_once() -> BenchView:
+        """读一帧(每帧只问读口一次),返回星级门后面的备战席视图。"""
+        _, gated, _ = cw_reconcile.reconcile_tracking(
+            session, read, DeployedView(), screen=frame, source='director')
+        return gated
+
+    cw_reconcile.set_merge_effect_gate(lambda _screen: True)
+    try:
+        assert _slot(gate_once(), 5) == '黑天鹅★1', '没到上限:窗内,星级保旧'
+        assert _star_calls(conflict_log)[-1][1]['verdict'].startswith(
+            cw_reconcile.STAR_HOLD_WINDOW_PREFIX), '没到上限:按窗内保旧记披露行'
+
+        now[0] += cw_reconcile.MERGE_EFFECT_FREEZE_MAX_S
+        assert _slot(gate_once(), 5) == '黑天鹅★1', '到了上限后的第一帧:登记候选,仍保旧'
+        assert _star_calls(conflict_log)[-1][1]['verdict'].startswith(
+            cw_reconcile.STAR_HOLD_JITTER_PREFIX), \
+            '到了上限:星级门按平常的星级抖动门处理,不再按窗内'
+
+        assert _slot(gate_once(), 5) == '黑天鹅★2', '超限的帧上连续两帧读到同值:采新'
+        assert len(_star_calls(conflict_log)) == 2, '采新不产披露行'
     finally:
         cw_reconcile.set_merge_effect_gate(None)
 
