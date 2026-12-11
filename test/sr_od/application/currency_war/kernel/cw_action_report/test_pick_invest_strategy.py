@@ -2,7 +2,7 @@
 
 锁的约定:上报函数只接 ``param.slot``(1 基),按 ``gs.invest_strategy_opts``
 取卡名再归一;``active_strategies`` 追加与「阿哈大悦」弹窗登记与搬入前逐位一致;
-名单缺席或槽位越界 → AssertionError。
+名单缺席或槽位越界 → AssertionError;分组形态下 ``slot`` 落在「两个都带走」组里 → 整组每张卡各走一遍。
 """
 from __future__ import annotations
 
@@ -72,3 +72,31 @@ def test_pick_invest_strategy_missing_or_oob_asserts(
     with pytest.raises(AssertionError, match='越界|缺席'):
         report_action_pick_invest_strategy_param(
             gs, CwActionPickInvestStrategyParam(slot=slot), _SIG_LOGIC)
+
+
+def test_take_both_group_registers_the_whole_group() -> None:
+    """分组形态:右组里的卡位 → 整组每张卡都进 active_strategies,组里的「阿哈大悦」照常登记弹窗;
+    左组的卡位 → 只写这一张;组里的卡位超出名单 = 分组和名单对不上,AssertionError。
+    没观察到分组、不分组时只写 slot 那一张,由上面三条原有用例和模拟局盖住。"""
+    opts = ['火药味', '特战资金', '阿哈大悦']
+
+    def _gs_with(groups) -> GameState:
+        gs = _make_gs()
+        gs.observe(gs.invest_strategy_opts, opts, sig=_SIG_OBS)
+        if groups is not None:
+            gs.observe(gs.invest_strategy_groups, groups, sig=_SIG_OBS)
+        return gs
+
+    groups = (('选择一个', (1,)), ('两个都带走', (2, 3)))
+    gs = _gs_with(groups)
+    report_action_pick_invest_strategy_param(gs, CwActionPickInvestStrategyParam(slot=3), _SIG_LOGIC)
+    assert gs.active_strategies.value == ['特战资金', '阿哈大悦']
+    assert any(p.kind == 'aha' for p in gs.screen_changes.pending)
+
+    gs = _gs_with(groups)
+    report_action_pick_invest_strategy_param(gs, CwActionPickInvestStrategyParam(slot=1), _SIG_LOGIC)
+    assert gs.active_strategies.value == ['火药味'] and gs.screen_changes.pending == []
+
+    with pytest.raises(AssertionError, match='对不上'):
+        report_action_pick_invest_strategy_param(
+            _gs_with((('两个都带走', (2, 5)),)), CwActionPickInvestStrategyParam(slot=2), _SIG_LOGIC)

@@ -6,7 +6,8 @@ details/action-ops.md §2.6(联合类型的 ``param`` 经字典传来要带 ``__
 对局状态没就绪 → 带原因失败、零点击;模拟局坐标域恒 None、不报错)与 §3.5(这两屏的确认钮
 是胶囊形按钮,确认步 = 画面档「按钮-确认」中心的微距拖拽;模拟局点击段跳过、确认步按已发出
 簿记)。通用契约在 ``test_action_registry`` 的选择族参数化用例里,本文件只锁本 op 特有的
-部分:两类参数的字典构造、点卡落点、确认微距拖拽的起点与方向、上报效果、坐标域缺席、模拟局。
+部分:两类参数的字典构造、点卡落点、确认微距拖拽的起点与方向、上报效果、坐标域缺席、模拟局、
+投资策略分组形态整组入账。
 """
 from __future__ import annotations
 
@@ -139,3 +140,22 @@ def test_sim_skips_clicks_but_still_reports_and_notes_receipt(
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1, receipts
     assert receipts[0]['op'] == 'CwActionPickInvestEnvParam'
+
+
+def test_grouped_strategy_pick_takes_the_whole_group_with_one_click(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """投资策略分组形态:对局状态里写着右组是卡位 2、3。传 slot=2 → 只点第 2 张卡(游戏里点了这一张就是选这一组),
+    两张都记进对局状态,回执把两张的名字都写上。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    gs.observe(gs.invest_strategy_groups,
+               (('选择一个', (1,)), ('两个都带走', (2, 3))), sig=_OBS)
+    op = mod.CwActionPickInvestOp(test_context, mod.CwActionPickInvestStrategyParam(slot=2))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert [(p.x, p.y) for p in ctrl.recorded_clicks] == [_XY[1]]
+    assert gs.active_strategies.value == ['经验到账', '免费午餐']
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and receipts[0]['detail'] == 'slot=2 name=经验到账|免费午餐'
