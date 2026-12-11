@@ -392,3 +392,36 @@ def test_merge_effect_window_blocks_writes_until_limit(
         '到了上限:超限,两排照常写'
     assert game_state_of(manual_env.match.session).bench.value.slots[5] == BenchSlot(
         kind='supply_box', item='特权武装箱'), '超限的帧照常认物品,不记成未知格'
+
+
+def test_merge_window_marks_unread_slots_in_reading_but_writes_nothing(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """合成特效窗内:读数里认不出的格子是未知格;对局状态一步不写、不沿用;不取第二帧、不留证;
+    回执里三个域都是 None。
+
+    期望表现(窗是本用例的前提,不是被测的东西):门换成恒命中、时钟没到上限;识别已打桩
+    (备战席第 1 格、前排第 1 格认得出,占用判断在备战席第 6 格、前排第 2 格、后排第 3 格说有人)。"""
+    frame = _stub_frame_recognition(manual_env, monkeypatch)
+    monkeypatch.setattr(full_mod, 'is_merge_effect_window',
+                        cw_reconcile.is_merge_effect_window)
+    now = [1000.0]
+    monkeypatch.setattr(cw_reconcile, 'time',
+                        types.SimpleNamespace(monotonic=lambda: now[0]))
+    cw_reconcile.set_merge_effect_gate(lambda _screen: True)
+    gs = _seed_bench_and_deployed(manual_env.match.session)
+    taken: list[int] = []
+    real_take = full_mod.reread_frame_after_wait
+    monkeypatch.setattr(full_mod, 'reread_frame_after_wait',
+                        lambda ctx: (taken.append(1), real_take(ctx))[1])
+
+    receipt, obs, _rows = _observe(manual_env, monkeypatch, frame)
+
+    assert obs.slots_written == {'bench': False, 'front': False, 'back': False}, '窗内:三个域都不写'
+    assert gs.bench.value == _SEEDED_BENCH and gs.bench.source == 'observation'
+    assert gs.deployed.value == _SEEDED_DEPLOYED and gs.deployed.source == 'observation'
+    extras = receipt['extras']
+    assert [s['kind'] for s in extras['bench']['slots']][5] == 'unknown', '备战席第 6 格:读数是未知格'
+    assert [s['kind'] for s in extras['front_line']][1] == 'unknown', '前排第 2 格:读数是未知格'
+    assert [s['kind'] for s in extras['back_line']][2] == 'unknown', '后排第 3 格:读数是未知格'
+    assert receipt['unknown_slots'] == _NO_SLOTS, '没写进状态的域,回执里是 null'
+    assert taken == [] and obs.reading.unknown_evidence == (), '窗内不复核、不留证'

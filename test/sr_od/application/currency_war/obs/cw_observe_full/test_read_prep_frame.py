@@ -38,6 +38,7 @@ from test.harness.cw_prep_read_stubs import stub_prep_frame_recognition
 from one_dragon.base.screen import screen_utils
 from one_dragon.base.screen.screen_utils import FindAreaResultEnum
 from sr_od.application.currency_war.kernel import cw_observe as observe_mod
+from sr_od.application.currency_war.kernel import cw_reconcile
 from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchSlot,
     deployed_view_of_hits,
@@ -264,6 +265,29 @@ def test_second_frame_is_taken_once_for_all_domains(
     assert reading.unknown_evidence == (('bench', 6), ('front', 2), ('back', 3))
     assert 'unknown_slot_overlay' not in evidence_rows, '场上认出 1 个、画面上阵规模 8:分不清,候选格照写未知'
     assert not stub.shot_dir.exists() or not any(stub.shot_dir.iterdir()), '读链只算不写盘'
+
+
+@pytest.mark.parametrize(('frame', 'expected'), [
+    pytest.param('紫旋涡卡-备战席第6格认不出',
+                 ['unit', 'unit', 'unit', 'unit', 'supply_box', 'unknown', 'empty', 'empty', 'empty'],
+                 id='第6格认不出'),
+    pytest.param('紫旋涡卡-备战席前6格认不出',
+                 ['unknown'] * 6 + ['empty'] * 3,
+                 id='前6格认不出'),
+])
+def test_merge_window_reports_occupied_unrecognized_bench_as_unknown(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        frame: str, expected: list[str]) -> None:
+    """合成特效窗内,备战席里占用却认不出的格子是未知格,不是空格。
+    窗是本用例的前提,不是被测的东西:门换成恒命中;按历史图读,没有对局上下文,窗内不计时。"""
+    monkeypatch.setattr(cw_reconcile, '_IS_MERGE_EFFECT_FRAME', lambda _screen: True)
+    img = _load(test_context, frame)
+
+    reading = _read_offline(test_context, img)
+
+    assert reading.merge_effect is True, '前提:这一帧在合成特效窗内'
+    data = mod.prep_extras_of(reading, full_read=True)
+    assert [s['kind'] for s in data['bench']['slots']] == expected
 
 
 def test_item_recognized_only_on_second_frame_is_written_as_that_item(
