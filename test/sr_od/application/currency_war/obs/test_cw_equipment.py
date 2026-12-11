@@ -552,9 +552,10 @@ def test_owned_band_cache_key_includes_tool_templates(test_context: SrTestContex
 ], ids=['数据拷贝仪', '炫酷墨镜'])
 def test_worn_hack_mod_in_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, object],
                                        sample: str, hack_name: str) -> None:
-    """穿在角色身上的骇客改件(卡片左上角)进 ``read_row_equipped``:认出的插到该槽名单最前面(卡下的
-    读数跟在后面;卡片下带装备而模板库里没有时照旧报 ``EQUIP_UNKNOWN``,见 ``equipped_flame_badge_unknown``);
-    骇客改件只出现在认出的那一槽(前排 3 号位),后排不认出;不带这两张模板时行为和以前完全一样。"""
+    """穿在角色身上的骇客改件(卡片左上角)进 ``read_row_equipped``:认出的插到该槽名单最前面,卡下
+    装备的读数跟在后面(本用例装备模板只放一件诱饵,两帧样本卡下的装备在该配置下读出为空,
+    不带这两张模板时前排返回空名单);骇客改件只出现在认出的那一槽(前排 3 号位),后排不认出;
+    不带这两张模板时行为和以前完全一样。"""
     img = _load(sample)
     if img is None:
         pytest.skip(f'样本缺失 {sample}')
