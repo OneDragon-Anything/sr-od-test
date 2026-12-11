@@ -117,6 +117,7 @@ def test_prep_extras_of_star_follows_unread_sets() -> None:
 
 def test_prep_extras_of_shop_cards_cost_follows_badges() -> None:
     """商店牌只给徽章读数:cost = 回执 ``shop_badges`` 里那一槽的数(徽章没读到是 None);
+    affordable = 回执 ``shop_affordable`` 里那一槽的买不买得起(没给时是 None);
     star、cost_source 两个键不返回(画面上没有这两样);
     回执没给 ``shop_badges``(这一帧没读商店牌)时每张牌的费用都是 None。"""
 
@@ -129,21 +130,27 @@ def test_prep_extras_of_shop_cards_cost_follows_badges() -> None:
               ShopSlot(kind='content', card=_card(2, '刃')),
               ShopSlot(kind='content', card=_card(3, '?')),
               ShopSlot(kind='content', card=_card(5, '折叠小刀', card_type='aha_equip'))],
-        shop_badges={1: 3, 2: None, 3: 9, 5: 4})
+        shop_badges={1: 3, 2: None, 3: 9, 5: 4},
+        shop_affordable={1: True, 2: False, 3: None, 5: False})
     reading = mod.PrepFrameReading(light=mod.PrepFrameLight(shop_open=True),
                                    read_receipt=receipt)
     data = mod.shop_open_extras_of(reading)['shop_cards']
 
     assert [c['card']['cost'] for c in data] == [3, None, 9, 4], '费用 = 各槽徽章读数'
+    assert [c['card']['affordable'] for c in data] == [True, False, None, False], \
+        '买不买得起 = 各槽回执值'
     for c in data:
-        assert set(c['card']) == {'slot', 'cx', 'faction', 'name', 'cost', 'trial', 'card_type'}, \
-            'star、cost_source 两个键不返回'
+        assert set(c['card']) == {'slot', 'cx', 'faction', 'name', 'cost',
+                                  'affordable', 'trial', 'card_type'}, \
+            'star、cost_source 两个键不返回;affordable 在键集里'
 
     no_badges = mod.shop_open_extras_of(mod.PrepFrameReading(
         light=mod.PrepFrameLight(shop_open=True),
         read_receipt=GameStateReadReceipt(shop=receipt.shop)))['shop_cards']
     assert [c['card']['cost'] for c in no_badges] == [None, None, None, None], \
         '没给 shop_badges(这一帧没读商店牌)时费用都是 None'
+    assert [c['card']['affordable'] for c in no_badges] == [None, None, None, None], \
+        '没给 shop_affordable 时买不买得起都是 None'
 
 
 @pytest.mark.parametrize(('bench_view', 'all_empty', 'expected'), [

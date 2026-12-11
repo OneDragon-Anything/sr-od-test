@@ -93,6 +93,14 @@ def test_receipt_carries_scalar_fields_and_refresh_button(
     monkeypatch.setattr(mod, 'read_xp_progress', lambda *a, **k: (2, 6))
     monkeypatch.setattr(mod, 'read_level_up_cost', lambda *a, **k: 4)
     monkeypatch.setattr(mod, 'read_refresh_probs', lambda *a, **k: {1: 30.0})
+
+    def _fake_read_cards(ctx, screen, full_ocr=None, *, badge_costs=None,
+                         gold=None, affordable=None) -> None:
+        if affordable is not None:
+            affordable.update({1: False, 2: True})
+        return None   # 与原桩同形:店没开,shop 域空载荷
+
+    monkeypatch.setattr(mod, 'read_shop_cards', _fake_read_cards)
     button_calls: list = []
     sentinel = object()
     monkeypatch.setattr(
@@ -119,11 +127,25 @@ def test_receipt_carries_scalar_fields_and_refresh_button(
 
     opened = mod.read_game_state(_ctx(None), object(), screen_name=SHOP_SCREEN_NAME)
     assert opened.refresh_btn is sentinel and len(button_calls) == 1, '全量路径 + 开商店画面:读一次'
+    assert opened.shop_affordable == {1: False, 2: True}, \
+        '读牌那一步记下什么,回执的 shop_affordable 就是什么(全量路径)'
 
     button_calls.clear()
     phase_read = mod.read_game_state(_ctx(None), object(), phase=mod.PHASE_PREP_SHOP_OPEN,
                                      screen_name='货币战争-备战')
     assert phase_read.refresh_btn is sentinel and len(button_calls) == 1, '开店动作期:读一次'
+    assert phase_read.shop_affordable == {1: False, 2: True}, \
+        '开店动作期回执同样带 shop_affordable'
+
+    clean = mod.read_game_state(_ctx(None), object(), phase=mod.PHASE_PREP_CLEAN,
+                                screen_name='货币战争-备战')
+    assert clean.shop_affordable is None and clean.shop_badges is None, \
+        '不读商店牌的阶段:两个出参字段都是 None'
+
+    monkeypatch.setattr(mod, 'read_shop_cards', lambda *a, **k: None)
+    shut = mod.read_game_state(_ctx(None), object(), screen_name=SHOP_SCREEN_NAME)
+    assert shut.shop_affordable == {} and shut.shop_badges == {}, \
+        '读商店牌的阶段但店没开:空字典,不是 None'
 
 
 def test_gold_probe_is_handed_to_settle_gate(monkeypatch: pytest.MonkeyPatch) -> None:

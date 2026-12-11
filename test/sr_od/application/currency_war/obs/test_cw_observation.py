@@ -3,11 +3,12 @@
 锁的设计约定(试用形态识别批,证据 fixture 见 sr-od-test/screens/
 货币战争-备战-开商店/ 目录):
 - 「试用」标签检查对内容亮度域(≥50)无条件执行——同一试用形态有灰暗化
-  (亮度落 50-60 灰带)与正常亮度(≥60)两种渲染,标签是唯一跨形态判别:
+  (亮度落 50-60 灰带)与正常亮度(≥60)两种渲染;灰带放行依据 = 「试用」
+  标签或名字条白字(买不起的牌卡面压暗,名字条白字还在),两样占一样:
   灰带 + 标签命中 → trial=True 放行既有 SIFT 链(试用景元灰带帧);
   正常亮度 + 标签命中 → trial=True(正常亮度试用四连帧,四卡同帧);
-  灰带无标签 → 维持 unknown 不猜(防线不放松,放行仅限标签确证的
-  试用形态);
+  灰带无标签且名字条无白字 → 维持 unknown 不猜(防线不放松,两样
+  都没有不放行);
 - TM 阈值下界样本:preview_star 帧槽5 标签 TM=0.750(跨卡渲染方差最低
   实测点,阈值 0.68 上方)仍须命中——标签底为半透明,透出卡面背景致
   底色随卡浮动,阈值依据见 cw_observation 形态裁决注释;
@@ -126,14 +127,29 @@ def _fake_ctx(frame: np.ndarray) -> types.SimpleNamespace:
 
 
 def test_trial_card_grayband_recognized_with_badge(
-        monkeypatch, trial_frame, portrait_templates) -> None:
-    """灰带 + 试用标签 → content(name=景元, trial=True);空槽维持 empty。"""
+        monkeypatch, trial_frame, portrait_templates, test_context) -> None:
+    """灰带放行两依据各锁一槽:槽2 压暗桂乃芬(无标签)凭名字条白字放行读出,
+    槽5 试用景元凭标签放行读出;空槽维持 empty。
+    桩并进名字条坐标表(写法照 test_aha_equip_card_recognized);ctx 带真文字
+    识别引擎:槽2 粉红「1」第一级没过线走第二级。"""
     _stub_read_chain(monkeypatch, portrait_templates)
-    slots = obs.read_shop_cards(_fake_ctx(trial_frame), trial_frame,
-                                full_ocr=_FAKE_FULL_OCR)
+    rects = {**_RECTS, **{f'商店牌-{i}-名字': r for i, r in _NAME_RECTS.items()}}
+    monkeypatch.setattr(obs, '_area_rect',
+                        lambda ctx, name, screen=None: types.SimpleNamespace(
+                            x1=rects[name][0], y1=rects[name][1],
+                            x2=rects[name][2], y2=rects[name][3])
+                        if name in rects else None)
+    ctx = types.SimpleNamespace(
+        currency_war_service=_SVC,
+        screen_loader=types.SimpleNamespace(get_screen=lambda name: si_none()),
+        ocr_service=test_context.ocr_service)
+    slots = obs.read_shop_cards(ctx, trial_frame, full_ocr=_FAKE_FULL_OCR)
     assert slots is not None
     kinds = [s.kind for s in slots]
-    assert kinds == ['empty', 'empty', 'empty', 'empty', 'content']
+    assert kinds == ['empty', 'content', 'empty', 'empty', 'content']
+    card2 = slots[1].card
+    assert card2 is not None
+    assert (card2.name, card2.trial) == ('桂乃芬', False)
     card = slots[4].card
     assert card is not None
     assert card.name == '景元'
@@ -141,9 +157,10 @@ def test_trial_card_grayband_recognized_with_badge(
     assert card.slot == 5
 
 
-def test_grayband_without_badge_stays_unknown(
+def test_grayband_without_badge_or_name_text_stays_unknown(
         monkeypatch, synth_no_badge_frame, portrait_templates) -> None:
-    """灰带无标签 → unknown(防线不放松;标签是放行唯一依据)。"""
+    """灰带无标签、名字条也读不到白字 → unknown(防线不放松;放行依据 =
+    「试用」标签或名字条白字,两样占一样,两样都没有不猜)。"""
     _stub_read_chain(monkeypatch, portrait_templates)
     slots = obs.read_shop_cards(_fake_ctx(synth_no_badge_frame),
                                 synth_no_badge_frame,
@@ -151,6 +168,23 @@ def test_grayband_without_badge_stays_unknown(
     assert slots is not None
     assert slots[4].kind == 'unknown'
     assert slots[4].card is None
+
+
+def test_grayband_card_without_name_text_stays_unknown(
+        test_context, synth_no_badge_frame, monkeypatch) -> None:
+    """名字条没有白字就不放行(修后也不许变):标签抹除合成帧再把槽 5 的名字条
+    涂黑 → 灰带无标签也无白字,槽 5 维持 unknown、不猜。"""
+    from one_dragon.base.screen import screen_utils
+    monkeypatch.setattr(screen_utils, 'find_area_in_screen',
+                        lambda *a, **k: types.SimpleNamespace(value=1))
+    dark = synth_no_badge_frame.copy()
+    x1, y1, x2, y2 = _NAME_RECTS[5]
+    dark[y1:y2, x1:x2] = 0
+    from sr_od.context.frame_source import offline_frame
+    with offline_frame():
+        slots = obs.read_shop_cards(test_context, dark)
+    assert slots is not None
+    assert slots[4].kind == 'unknown' and slots[4].card is None
 
 
 def test_brightness_trial_cards_flagged_by_badge(
@@ -163,8 +197,8 @@ def test_brightness_trial_cards_flagged_by_badge(
     费用徽章读取打桩(本帧槽4 字形模板分类不出,慢路 OCR 需真引擎;
     费用链非本测试锁点,真值由真帧探查与 analyze 端到端辖)。"""
     _stub_read_chain(monkeypatch, portrait_templates)
-    monkeypatch.setattr(obs, 'read_shop_card_cost',
-                        lambda ctx, screen, slot: None)
+    monkeypatch.setattr(obs, 'read_shop_card_cost_form',
+                        lambda ctx, screen, slot: (None, ''))
     slots = obs.read_shop_cards(_fake_ctx(bright_trial_frame),
                                 bright_trial_frame,
                                 full_ocr=_FAKE_FULL_OCR)
@@ -675,8 +709,8 @@ def test_shop_badge_costs_out_param(monkeypatch, portrait_templates) -> None:
     monkeypatch.setattr(obs, 'resolve_char_name', lambda _aid: '景元')
     monkeypatch.setattr(_SVC, 'get_char',
                         lambda _name: types.SimpleNamespace(cost=3, factions=['云上五骁']))
-    monkeypatch.setattr(obs, 'read_shop_card_cost',
-                        lambda ctx, scr, i: (3 if i == 1 else None))
+    monkeypatch.setattr(obs, 'read_shop_card_cost_form',
+                        lambda ctx, scr, i: ((3, 'white') if i == 1 else (None, '')))
     screen = np.full((1080, 1920, 3), 100, dtype=np.uint8)
     ctx = _fake_ctx(screen)
 
