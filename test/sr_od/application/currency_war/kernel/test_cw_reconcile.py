@@ -12,7 +12,9 @@ logic_rand 以外的基线保旧,随机态基线星差直采。
 3. 逻辑态基线星差:仍保旧一帧;保旧窗内落确定写者第二帧真失配照报
    (检出网原样);
 4. 合成特效窗优先于来源判定:窗内随机态基线仍保旧(前缀 =
-   STAR_HOLD_WINDOW_PREFIX,零采新行),撤窗后直采。
+   STAR_HOLD_WINDOW_PREFIX,零采新行),撤窗后直采;
+5. 合成特效窗的连续时长有上限(``is_merge_effect_window``):门恒真时窗内只到上限
+   ``MERGE_EFFECT_FREEZE_MAX_S``,到了上限算超限、门放行;门变假一帧清计时,下一段从零再计。
 
 披露行契约锁:test 1 / 2 / 4 以 monkeypatch 捕手 ``_conflict``(门内以 4 位置
 参数 + kwargs 调用,捕手须收 ``*a, **k``);测试环境 obs_event_board 为 None
@@ -22,6 +24,9 @@ logic_rand 以外的基线保旧,随机态基线星差直采。
 """
 
 from __future__ import annotations
+
+import types
+import weakref
 
 import numpy
 import pytest
@@ -288,6 +293,43 @@ def test_merge_effect_window_outranks_rand_baseline_adoption(
     assert len(after) == 2, after
     _, kw = after[1]
     assert kw['verdict'].startswith(cw_reconcile.STAR_ADOPT_RAND_BASELINE_PREFIX)
+
+
+def test_merge_effect_window_unfreezes_after_limit(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """合成特效窗的连续时长有上限(``is_merge_effect_window``):门恒真时,同一个会话连续问——
+    不到上限算窗内;到了上限算超限(门放行,对局状态不再被拦着);门变假一帧把这一段的计时
+    清掉,再变真就是新的一段、从零计时(离上一段的起点已过上限,照样算窗内)。
+
+    期望表现(flow/guards.md「不判也不写的帧」):门在普通备战帧上会误报,窗没有上限时对局状态
+    会一直冻着。所以窗内 = 门命中,并且这一局里门连续命中的时长还没到上限
+    ``MERGE_EFFECT_FREEZE_MAX_S``。时钟和计时表换成用例自己的,计时不留给别的用例。"""
+    now = [1000.0]
+    monkeypatch.setattr(cw_reconcile, 'time',
+                        types.SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(cw_reconcile, '_MERGE_FREEZE', weakref.WeakKeyDictionary())
+    monkeypatch.setattr(cw_reconcile, '_MERGE_FREEZE_BY_ID', {})
+    session = _Sess()
+    frame = numpy.zeros((2, 2, 3), dtype=numpy.uint8)
+    limit = cw_reconcile.MERGE_EFFECT_FREEZE_MAX_S
+
+    cw_reconcile.set_merge_effect_gate(lambda _screen: True)
+    try:
+        assert cw_reconcile.is_merge_effect_window(frame, session=session) is True
+        now[0] += limit / 2
+        assert cw_reconcile.is_merge_effect_window(frame, session=session) is True, \
+            '不到上限:窗内'
+        now[0] += limit / 2
+        assert cw_reconcile.is_merge_effect_window(frame, session=session) is False, \
+            '到了上限:超限,门放行'
+
+        cw_reconcile.set_merge_effect_gate(lambda _screen: False)
+        assert cw_reconcile.is_merge_effect_window(frame, session=session) is False
+        cw_reconcile.set_merge_effect_gate(lambda _screen: True)
+        assert cw_reconcile.is_merge_effect_window(frame, session=session) is True, \
+            '门变假一帧清计时:新的一段从零计时'
+    finally:
+        cw_reconcile.set_merge_effect_gate(None)
 
 
 def test_identity_unreadable_then_restored_via_sidecar(

@@ -62,7 +62,7 @@ def stub_prep_frame_recognition(
     monkeypatch.setattr(mod, 'read_armory_boxes', lambda *_a: [])
     monkeypatch.setattr(mod, 'write_equipped_logs', lambda _logs: None)
     monkeypatch.setattr(mod, 'after_deployed_row_read', lambda *_a, **_k: None)
-    monkeypatch.setattr(mod, 'is_merge_effect_window', lambda _s: False)
+    monkeypatch.setattr(mod, 'is_merge_effect_window', lambda *_a, **_k: False)
     monkeypatch.setattr(mod, 'read_front_aura_slot', lambda *_a, **_k: None)
     monkeypatch.setattr(mod, '_read_synthesis_overlay', lambda *_a: (None, None, None))
     monkeypatch.setattr(mod, '_read_overflow_card', lambda *_a: '')

@@ -10,6 +10,8 @@
   回执里给 None:有上层画面盖着、合成确认浮层在场 → 备战席和上阵两排;金币说明浮层开着 → 只有备战席;
   门的读数抛异常 → 不挡,照判照写,认不出的格子记成未知格(规则出处 flow/guards.md
   「认不出的格子如实上报」);
+- 合成特效窗的写端门有时长上限:门连续命中时,没到上限的帧备战席和上阵两排都不写;到了上限的帧照判照写
+  (规则出处 flow/guards.md「不判也不写的帧」);
 - 备战席读成零占用(视图是空的,不是「9 格全空」)→ 走沿用;
 - 商店开着时不清空、不覆盖已上阵的阵容、已穿装备、右侧装备栏和晶矿,备战席照常更新。
 
@@ -359,3 +361,34 @@ def test_zero_occupancy_read_carries_bench(
     assert gs.bench.source == 'carried' and gs.bench.value == _SEEDED_BENCH
     assert obs.slots_written == {'bench': False, 'front': True, 'back': True}
     assert receipt['unknown_slots'] == {'bench': None, 'front': [], 'back': []}
+
+
+def test_merge_effect_window_blocks_writes_until_limit(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """合成特效窗的写端门有时长上限:门恒真时,没到上限的帧备战席和上阵两排都不写(状态里留上一次的值);
+    时钟拨到上限再读一帧,这一帧两排照常写进状态,备战席上认出的物品是那件物品、不是未知格。
+
+    期望表现(认不出的格子如实上报,flow/guards.md「不判也不写的帧」):窗内 = 门命中,并且这一局里门
+    连续命中的时长还没到上限(``cw_reconcile.MERGE_EFFECT_FREEZE_MAX_S``);到了上限的帧不算窗内,照判照写。
+    门在普通备战帧上会误报,写端的门没有上限时对局状态会一直冻着。打桩工厂把读口换成了恒假的桩,
+    这里要测有界的读口,所以换回真的;计时表和门的原值由 ``manual_env`` 隔离、还原。"""
+    frame = _stub_frame_recognition(manual_env, monkeypatch)
+    monkeypatch.setattr(full_mod, 'is_merge_effect_window',
+                        cw_reconcile.is_merge_effect_window)
+    monkeypatch.setattr(full_mod, '_bench_item_kind_by_slot',
+                        lambda _ctx, _screen: {6: ('supply_box', '特权武装箱')})
+    now = [1000.0]
+    monkeypatch.setattr(cw_reconcile, 'time',
+                        types.SimpleNamespace(monotonic=lambda: now[0]))
+    cw_reconcile.set_merge_effect_gate(lambda _screen: True)
+
+    _receipt, obs, _rows = _observe(manual_env, monkeypatch, frame)
+    assert obs.slots_written == {'bench': False, 'front': False, 'back': False}, \
+        '没到上限:窗内,两排都不写'
+
+    now[0] += cw_reconcile.MERGE_EFFECT_FREEZE_MAX_S
+    _receipt, obs, _rows = _observe(manual_env, monkeypatch, frame)
+    assert obs.slots_written == {'bench': True, 'front': True, 'back': True}, \
+        '到了上限:超限,两排照常写'
+    assert game_state_of(manual_env.match.session).bench.value.slots[5] == BenchSlot(
+        kind='supply_box', item='特权武装箱'), '超限的帧照常认物品,不记成未知格'

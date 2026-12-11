@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import types
+import weakref
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from test.conftest import SrTestContext, narrow_cw_frame_libraries
 
-from sr_od.application.currency_war.kernel import cw_state_journal
+from sr_od.application.currency_war.kernel import cw_reconcile, cw_state_journal
 from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
 from sr_od.application.currency_war.obs.cw_observation import reset_phase_round_cache
 from sr_od.application.currency_war.operations.cw_screen import (
@@ -34,7 +35,8 @@ def _small_frame_libraries(test_context: SrTestContext, monkeypatch: pytest.Monk
 def manual_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
                tmp_path: Path) -> Iterator[types.SimpleNamespace]:
     """有对局上下文的环境:上下文挂一个对局容器,状态流水装到 tmp_path;模块级状态(节点图标采集
-    防抖表、已确认是未知格的小表、位面轮次缓存)都换成本用例自己的,不留给别的用例。
+    防抖表、已确认是未知格的小表、位面轮次缓存、合成特效窗的计时表)都换成本用例自己的,不留给别的用例;
+    合成特效窗的门(注入槽)进来时记下原值,退出时设回去,用例里换上的门不留给别的用例。
     状态流水的缓冲阈值调到很大:落盘只可能来自本用例显式调的 flush。
 
     这些用例按实时帧跑(观察器在实机上跑的也是实时帧;历史图不写状态,另有用例锁)。
@@ -47,6 +49,9 @@ def manual_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     monkeypatch.setattr(identity_mod, '_UNKNOWN_SLOT_CONFIRMED_BY_ID', {})
     monkeypatch.setattr(identity_mod, 'UNKNOWN_SLOT_RECHECK_WAIT', 0.0)
     monkeypatch.setattr(pmod, '_NODE_ICON_SHOT_TS', {})
+    monkeypatch.setattr(cw_reconcile, '_MERGE_FREEZE', weakref.WeakKeyDictionary())
+    monkeypatch.setattr(cw_reconcile, '_MERGE_FREEZE_BY_ID', {})
+    merge_gate = cw_reconcile._IS_MERGE_EFFECT_FRAME
     reset_phase_round_cache()
     journal = tmp_path / 'state' / 'journal.jsonl'
     cw_state_journal.install_state_telemetry(
@@ -58,4 +63,5 @@ def manual_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         stop_running=lambda **kwargs: None))
     yield types.SimpleNamespace(ctx=test_context, match=match, journal=journal,
                                 shots=tmp_path / 'shots')
+    cw_reconcile.set_merge_effect_gate(merge_gate)
     cw_state_journal.reset_state_telemetry()
