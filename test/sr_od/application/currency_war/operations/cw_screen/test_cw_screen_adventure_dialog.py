@@ -13,7 +13,12 @@ tasks 3.3,design §2.2):
   (箭头复现)→ 交回主循环;卡选项 opts/xy 同序等长断言;
 - 剧本 4 = 分诊全 miss 过渡帧自愈失败治理:连续全 miss → round_wait
   重跑 → TRIAGE_MISS_MAX 耗尽 fail;
-- 剧本 5 = 两段式上限:卡恒不消失 → CARD_ATTEMPT_MAX 耗尽 fail。
+- 剧本 5 = 两段式上限:卡恒不消失 → CARD_ATTEMPT_MAX 耗尽 fail;
+- 剧本 6 = 选项页入口全链(入口锚 = 选项步档,珠珠鱼线缺口):观察门认出
+  选项档 → 分诊卡出口 → 两段式(mock 正面卡)→ 生效交回;全程零箭头点击
+  (选项页无箭头,入口路由跳过推进);
+- 剧本 7 = 选项页入口真实读帧全负三选一:真识别读到三卡(全负面 + 返回)
+  → 决策产 None 显式失败,零点击(禁盲选)。
 
 帧资产 = 归档帧进仓(对话页 = 144711 / 选择卡 = 120053 / 选择卡确认 =
 120117);备战帧 = 现役存档;茶歇分支帧 = 茶歇建档帧。
@@ -55,6 +60,10 @@ _F_PREP_MAX_LEVEL: tuple[str, str] = ('货币战争-备战', '奇兽花园横幅
 _F_TEA: tuple[str, str] = ('货币战争-幕后茶歇', '分支选项')
 #: 位面过渡帧(四出口全 miss 的过渡帧形态;现役存档 state 名)。
 _F_TRANSITION: tuple[str, str] = ('货币战争-位面过渡', 'plane_1to2')
+#: 选项步档两帧(同一对话屏的选项卡子态独立画面档;姬奇猫事件,与旧档
+#: 选择卡*.webp 同源帧,2026-12-11 随新画面档入库)。
+_F_OPT: tuple[str, str] = ('货币战争-茶歇对话-选项', '选项卡')
+_F_OPT_CONFIRM: tuple[str, str] = ('货币战争-茶歇对话-选项', '选中确认')
 
 #: mock 卡选项(正面样本:R1 命中 + 返回排除;box 用选择卡帧实读卡位)。
 _MOCK_UNITS: list[tuple[str, tuple[int, int, int, int]]] = [
@@ -229,3 +238,66 @@ def test_card_phase_attempt_cap_fails(
     assert len(ctrl.recorded_clicks) <= max_clicks, \
         (f'点击应有界(箭头推进 1 + 点卡 ≤{card_max} 次),'
          f'实际 {len(ctrl.recorded_clicks)} 次')
+
+
+def test_options_entry_full_chain_skips_advance(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """剧本 6 选项页入口全链:观察门认选项档(箭头缺席 ∨ 选项档锚)→ 分诊卡出口
+    → 两段式(mock 正面卡)→ 生效(箭头复现)交回主循环;全程零箭头点击
+    (选项页无箭头,入口路由必须跳过推进节点)。"""
+    _require_frames(test_context, _F_OPT, _F_OPT_CONFIRM, _F_DIALOG)
+    _attach_gs(test_context, monkeypatch)
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    ctrl.set_phases([
+        # 选项卡帧:点卡(mock 点击框落选项读带)推进到确认态帧
+        {'frame': _F_OPT,
+         'exit': ('on_click_in', _ADV, '读区-选项卡按钮区')},
+        # 确认态帧:点卡上确认钮推进回对话页(生效形态 = 箭头复现)
+        {'frame': _F_OPT_CONFIRM,
+         'exit': ('on_click_in', _ADV, '按钮-卡上确认')},
+        {'frame': _F_DIALOG},
+    ])
+    op = CwScreenAdventureDialog(test_context)
+    monkeypatch.setattr(obs_mod, 'read_card_units',
+                        lambda ctx, screen: list(_MOCK_UNITS))
+    result = _run_op(test_context, op)
+
+    assert result.success, \
+        f'选项页入口两段式全链应 success,实际 {result.status!r}'
+    assert '交回主循环' in (result.status or ''), \
+        f'出口应为两段式生效交回语义,实际 {result.status!r}'
+    assert ctrl.click_hit_area(_ADV, '读区-选项卡按钮区'), \
+        f'应按现读坐标点卡,实际点击 {ctrl.recorded_clicks}'
+    assert ctrl.click_hit_area(_ADV, '按钮-卡上确认'), \
+        f'应点卡上确认钮,实际点击 {ctrl.recorded_clicks}'
+    assert not ctrl.click_hit_area(_ADV, '标识-对话箭头'), \
+        f'选项页入口不应点箭头(无箭头可点),实际点击 {ctrl.recorded_clicks}'
+
+
+def test_options_entry_real_frames_all_negative_fail_no_blind_click(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """剧本 7 选项页入口真实读帧:观察门认选项档(接线后可达)→ 分诊卡出口
+    (真识别读到三卡写入 game state)→ 决策全负面产 None 显式失败,零点击
+    (禁盲选;判别力根因 = 接线前箭头锚缺席该帧进不了本 op)。"""
+    _require_frames(test_context, _F_OPT)
+    _attach_gs(test_context, monkeypatch)
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    ctrl.set_phases([
+        {'frame': _F_OPT},
+    ])
+    op = CwScreenAdventureDialog(test_context)
+    result = _run_op(test_context, op)
+
+    assert not result.success, \
+        f'全负面三选一应显式失败交外环,实际 {result.status!r}'
+    assert '卡选择无合规项' in (result.status or ''), \
+        (f'应走到卡选择决策(入口门+分诊卡出口已通),实际 '
+         f'{result.status!r}')
+    gs = game_state_of(test_context.cw_match.session)
+    opts = list(gs.adventure_card_opts.value or [])
+    assert len(opts) == 3, \
+        f'选项档帧真识别应读出三卡写入 game state,实际 {opts!r}'
+    assert ctrl.recorded_clicks == [], \
+        f'决策 None 应零点击(禁盲选),实际 {ctrl.recorded_clicks}'

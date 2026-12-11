@@ -117,6 +117,39 @@ def test_route_clear_keeps_own_screen_and_clears_off_screen(
         '无屏名语境应全清(映射外建档屏/非身份分支语义)'
 
 
+def test_route_clear_treats_options_screen_as_dialog_own_screen(
+        test_context: SrTestContext,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """同屏分档别名:当前画面 = 茶歇对话-选项(同一对话屏的选项卡子态档)→
+    adventure 三槽视作属屏在屏保活(观察刚写进状态的卡选项不被清点清掉),
+    其他属屏槽(幕后茶歇/光环)照常清;别名登记见 _PAYLOAD_SCREEN_ALIASES
+    (消费点 = kernel clear_stale_payloads,主循环路由清点与观察器清场同体)。"""
+    gs = _new_game_state()
+    _seeded = {
+        'adventure_partner_name': '姬奇猫',
+        'adventure_card_opts': ['强化选项', '金卡选项'],
+        'adventure_card_opts_xy': [(1300, 600), (1500, 600)],
+        'tea_break_opts': ['摇茶加成'],
+        'aura_select_opts': ['光环甲'],
+    }
+    for name, value in _seeded.items():
+        gs.observe(getattr(gs, name), value, sig=_TEST_SIG)
+    loop = CwLoop.__new__(CwLoop)
+    loop.ctx = test_context
+    monkeypatch.setattr(test_context, 'cw_match', SimpleNamespace(gs=gs))
+
+    loop._route_clear_stale_payloads('货币战争-茶歇对话-选项')
+
+    for name in ('adventure_partner_name', 'adventure_card_opts',
+                 'adventure_card_opts_xy'):
+        assert getattr(gs, name).value == _seeded[name], \
+            f'选项档在屏时 {name} 应保活(同屏分档别名,不清场)'
+    assert gs.tea_break_opts.value is None, \
+        '他屏槽(幕后茶歇)应照常被清点(别名只豁免属屏自己)'
+    assert gs.aura_select_opts.value is None, \
+        '他屏槽(主角光环)应照常被清点(别名只豁免属屏自己)'
+
+
 def test_payload_registry_closure_no_orphan_keys() -> None:
     """注册表闭合:_PAYLOAD_DOMAINS 每键 = GameState 真实 Field 属性
     (全表不变量——映射键摸不到真实字段时 leave_screen/清点即断);

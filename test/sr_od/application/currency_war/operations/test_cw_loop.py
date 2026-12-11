@@ -1111,6 +1111,8 @@ class TestDispatchNewScreens:
          'CwScreenTeaBreakReward'),
         ('货币战争-茶歇对话', '茶歇对话', 'flow_adventure_dialog',
          'CwScreenAdventureDialog'),
+        ('货币战争-茶歇对话-选项', '茶歇对话', 'flow_adventure_dialog',
+         'CwScreenAdventureDialog'),
         ('货币战争-主角光环选择', '主角光环', 'flow_aura_select',
          'CwScreenAuraSelect'),
         ('货币战争-主角光环选择-替换确认', '主角光环替换确认',
