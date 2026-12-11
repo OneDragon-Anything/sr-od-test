@@ -59,6 +59,12 @@ def test_data_quality() -> None:
                 assert t.max_values or t.desc, (aid, t.name)
 
 
+def test_wiki_content_id_positive_int() -> None:
+    """名单每条都登记了官方词条编号 wiki_content_id，且是正整数（0 = 没登记，仓库名单不允许）。"""
+    for character in _SERVICE.characters:
+        assert isinstance(character.wiki_content_id, int) and character.wiki_content_id > 0, character.cn
+
+
 def test_anchor_acheron_and_bailu() -> None:
     """基准：黄泉普攻满级（等级7 + ('110%',)）；白露 E1 名称与生息效果。"""
     ts = _SERVICE.resolve_traces(_ACHERON)
