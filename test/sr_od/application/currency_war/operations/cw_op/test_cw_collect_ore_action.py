@@ -5,18 +5,25 @@
 - 参数能从字典来(坐标点列表转整数对);逐点按参数顺序点;上报按坐标摘矿、
   恰一条回执(画面名 = 备战);
 - 每个点必须落在备战画面档「区域-奖励」矩形内,有一个不在就报错、一个都不点;
-- 没有对局上下文先失败、零点击。
+- 没有对局上下文先失败、零点击;
+- 收尾重读(零读屏的唯一登记例外):上报落了 bench/gold 随机态 → op 出口前强制
+  重读备战帧转正;过渡帧/晶矿未消不读;读不出 = 保随机态 + 回执注记,不拒出口。
 """
 
 from __future__ import annotations
 
 import types
+import weakref
+from pathlib import Path
 
 import pytest
-from test.conftest import SrTestContext
+from test.conftest import SrTestContext, narrow_cw_frame_libraries
 from test.harness.cw_fixture_controller import CwFixtureController
+from test.harness.cw_prep_read_stubs import stub_prep_frame_recognition
 from test.harness.fixture_controller import fast_sleep
 
+from one_dragon.base.geometry.point import Point
+from sr_od.application.currency_war.kernel import cw_reconcile
 from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchSlot,
     BenchView,
@@ -27,9 +34,15 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
 )
 from sr_od.application.currency_war.kernel.cw_ore_reward import OreReward
 from sr_od.application.currency_war.kernel.cw_vocab import CwActionCollectOreParam
+from sr_od.application.currency_war.obs import cw_identity_obs as identity_mod
+from sr_od.application.currency_war.obs import cw_observe_full as full_mod
+from sr_od.application.currency_war.operations.cw_op import (
+    cw_collect_ore_action as op_mod,
+)
 from sr_od.application.currency_war.operations.cw_op.cw_collect_ore_action import (
     CwActionCollectOreOp,
 )
+from sr_od.application.currency_war.operations.cw_operation_base import CwOperation
 
 _OBS = ChannelSig(family='obs', actor='test')
 
@@ -214,3 +227,211 @@ def test_bench_full_partial_skips_noted_in_detail(
     assert '备战席满被跳过' in row['detail']
     assert gs.spheres.value is not None
     assert gs.spheres.value.points == (('gold', 1450, 430, 18),)
+
+
+# ===== 收尾重读(修法 A:上报落 bench/gold 随机态 → 出口前重读备战帧转正)=====
+
+#: 归档备战帧(单帧剧本:截图恒回这一张)。
+_PREP_FRAME: tuple[str, str] = ('货币战争-备战', 'deployed_p1r9')
+
+
+def _make_reread_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+                     tmp_path: Path,
+                     *, block: str | None = None
+                     ) -> tuple[CwFixtureController, object]:
+    """收尾重读全链环境:单帧备战存档的假控制器 +「认一遍」识别打桩(备战席第 1 格
+    认出爻光,占用只在这一格;门 = ``block``,None = 不挡)+ 金读数桩(识别打桩把真
+    ``read_game_state`` 一并替掉,本桩照真链同位补回金观察写)。返回 (控制器, 状态容器)。"""
+    if not test_context.has_screen(*_PREP_FRAME):
+        pytest.skip(f'存档截图缺失:screens/{_PREP_FRAME[0]}/{_PREP_FRAME[1]}.webp')
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    match = types.SimpleNamespace(session=types.SimpleNamespace())
+    monkeypatch.setattr(test_context, 'cw_match', match)
+    ctrl.set_phases([{'frame': _PREP_FRAME}])
+    gs = game_state_of(match.session)
+    # 模块级状态隔离(跨用例残留防,与备战观察器测试 manual_env 同族):
+    # 未知格确认表/复核等待、留证目录(禁写项目目录)、合成特效窗冻结表
+    monkeypatch.setattr(identity_mod, '_UNKNOWN_SLOT_CONFIRMED_BY_ID', {})
+    monkeypatch.setattr(identity_mod, 'UNKNOWN_SLOT_RECHECK_WAIT', 0.0)
+    import sr_od.application.currency_war.kernel.cw_observe as observe_mod
+    monkeypatch.setattr(observe_mod, '_SHOT_DIR', tmp_path / 'shots')
+    monkeypatch.setattr(cw_reconcile, '_MERGE_FREEZE', weakref.WeakKeyDictionary())
+    monkeypatch.setattr(cw_reconcile, '_MERGE_FREEZE_BY_ID', {})
+    narrow_cw_frame_libraries(test_context, monkeypatch)
+    # 「认一遍」识别打桩:轻段也给空读(锁编排不锁识别),备战席只第 1 格有人
+    slot_rect = dict(identity_mod._ctx_slots(test_context, '备战栏', 9))[1]
+    stub_prep_frame_recognition(
+        monkeypatch, test_context,
+        occupied_at={((slot_rect.x1 + slot_rect.x2) // 2,
+                      (slot_rect.y1 + slot_rect.y2) // 2)},
+        deploy_count=0, block=block)
+    monkeypatch.setattr(full_mod, 'read_prep_frame_light',
+                        lambda *_a, **_k: full_mod.PrepFrameLight())
+
+    def fake_read_game_state(*_a, **_k):
+        from sr_od.application.currency_war.obs.cw_observation import (
+            GameStateReadReceipt,
+        )
+        gs.observe(gs.gold, 34, sig=ChannelSig(family='obs', actor='cw_observation',
+                                               screen='货币战争-备战', mode='read'))
+        return GameStateReadReceipt(gold=34, gold_readable=True, deploy_count=0)
+
+    monkeypatch.setattr(full_mod, 'read_game_state', fake_read_game_state)
+    # 稳定性预检的晶矿读数:缺省 = 点击晶矿已消失(动画完毕,帧稳定可读)
+    monkeypatch.setattr(op_mod, 'read_ore_sights', lambda *_a, **_k: [])
+    return ctrl, gs
+
+
+def _seed_incident_scene(gs: object) -> None:
+    """事故同款种子(探索报告 §1 时间线):备战席 7 实 2 空、金账 32、晶矿附着 =
+    生成侧掷好的猜测(角色:砂金 1★),点击 1 点。"""
+    slots = ([BenchSlot(kind='unit', unit=Unit(char_id=f'c{i}', star=1))
+              for i in range(7)]
+             + [BenchSlot(kind='empty')] * 2)
+    gs.observe(gs.bench, BenchView(slots=slots), sig=_OBS)
+    gs.observe(gs.gold, 32, sig=_OBS)
+    gs.observe(gs.spheres, OreSight(count=1, colors=('gray',),
+                                    points=(('gray', 1300, 400, 18),)), sig=_OBS)
+    gs.observe(gs.level, 8, sig=_OBS)
+    gs.observe(gs.ore_rewards,
+               {'1300,400': OreReward(kind='char', char_id='砂金', char_star=1)},
+               sig=_OBS)
+
+
+def _count_observe_calls(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """给 op 模块引用的 ``observe_prep_screen`` 包一层计数(真函数照跑)。"""
+    seen: list[int] = []
+    real = op_mod.observe_prep_screen
+
+    def counting(*args, **kwargs):   # noqa: ANN001, ANN002
+        seen.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(op_mod, 'observe_prep_screen', counting)
+    return seen
+
+
+def test_rand_write_rereads_prep_frame_and_converts_before_exit(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path) -> None:
+    """修法 A 判别(修后口径):上报把猜测的砂金写进主域备战席、金标 32 随机态 →
+    op 出口前强制重读备战帧,主域翻观察——砂金不裸露(实读爻光@1 + 空格),金被
+    实读 34 覆盖;回执 detail 带「已转正」注记。"""
+    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
+    param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
+    op = CwActionCollectOreOp(test_context, param)
+    _seed_incident_scene(gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [(1300, 400)]
+    assert 'bench' not in gs.logic_rand_fields()
+    assert 'gold' not in gs.logic_rand_fields()
+    assert gs.bench.source == 'observation'
+    assert gs.bench.value.slots[0] == BenchSlot(kind='unit', unit=Unit('爻光', star=1)), \
+        '猜测的砂金被实读覆盖'
+    assert all(s.kind == 'empty' for s in gs.bench.value.slots[1:])
+    assert gs.gold.source == 'observation' and gs.gold.value == 34
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1
+    row = receipts[0]
+    assert row['detail'].startswith('采晶矿 1 个')
+    assert '随机态已转正' in row['detail']
+
+
+def test_reread_gives_up_on_transition_frames_keeps_rand(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path) -> None:
+    """重读失败既定口径(过渡帧形态):帧非备战画面 → 一次观察链都不跑,重试预算
+    耗尽后保随机态 + 回执注记「未转正」,op 仍按成功出口(点击已机械完成,自愈
+    归下一帧读屏,拒出口只会白烧重试预算)。"""
+    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
+    seen = _count_observe_calls(monkeypatch)
+    monkeypatch.setattr(CwOperation, 'current_prep_screen',
+                        lambda self, screen, extra_screens=(): None)
+    param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
+    op = CwActionCollectOreOp(test_context, param)
+    _seed_incident_scene(gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert seen == [], '过渡帧:重读一次观察链都不跑'
+    assert gs.bench.source == 'logic_rand', '随机态保留(不裸露问题交给下一帧读屏)'
+    row = list(gs.receipts.value or [])[0]
+    assert '未转正' in row['detail']
+
+
+def test_blocked_frame_keeps_bench_rand_but_converts_gold(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path) -> None:
+    """重读失败既定口径(门挡形态):合成确认浮层在场 → 备战席整帧不写不沿用,
+    bench 随机态保留 + 回执「未转正」;金不被门挡 → 照实读转正(部分转正也重试,
+    预算尽后如实注记)。"""
+    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path,
+                                block='synthesis_overlay')
+    param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
+    op = CwActionCollectOreOp(test_context, param)
+    _seed_incident_scene(gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert gs.bench.source == 'logic_rand'
+    assert gs.gold.source == 'observation' and gs.gold.value == 34
+    row = list(gs.receipts.value or [])[0]
+    assert '未转正' in row['detail']
+
+
+def test_ore_still_on_frame_skips_reread_no_regeneration(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path) -> None:
+    """飞行动画未完(点击晶矿还在奖励区)→ 不读:观察链零调用,猜测附着不会被
+    重挂/重掷(防重复生成),随机态保留 + 回执「未转正」。"""
+    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
+    seen = _count_observe_calls(monkeypatch)
+    monkeypatch.setattr(op_mod, 'read_ore_sights',
+                        lambda *_a, **_k: [('gray', Point(1305, 402), 18)])
+    param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
+    op = CwActionCollectOreOp(test_context, param)
+    _seed_incident_scene(gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert seen == [], '晶矿未消:重读不跑(防重挂)'
+    assert gs.bench.source == 'logic_rand'
+    row = list(gs.receipts.value or [])[0]
+    assert '未转正' in row['detail']
+
+
+def test_no_rand_write_skips_reread(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path) -> None:
+    """上报零写(载荷与画面晶矿无交集)→ 无新增随机态 → 不触发重读、detail 不带
+    重读注记(既有出口语义零变化;开局种子本就把 bench/gold 种成随机态,本用例
+    先把两域观察转正,锁「上报零写不加窗」这一语义)。"""
+    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
+    seen = _count_observe_calls(monkeypatch)
+    param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
+    op = CwActionCollectOreOp(test_context, param)
+    slots = [BenchSlot(kind='empty')] * 9
+    gs.observe(gs.bench, BenchView(slots=slots), sig=_OBS)
+    gs.observe(gs.gold, 32, sig=_OBS)
+    gs.observe(gs.spheres, OreSight(count=1, colors=('gray',),
+                                    points=(('gray', 999, 999, 18),)), sig=_OBS)
+    gs.observe(gs.level, 8, sig=_OBS)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert seen == [], '无随机态:零重读'
+    row = list(gs.receipts.value or [])[0]
+    assert '收尾重读' not in row['detail']
