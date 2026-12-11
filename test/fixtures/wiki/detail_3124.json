@@ -1,0 +1,202 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "content": {
+      "id": 3124,
+      "title": "开拓者·毁灭",
+      "content": "",
+      "ext": "{\"c_18\":{\"filter\":{\"text\":\"[\\\"属性/物理\\\",\\\"命途/毁灭\\\",\\\"星级/五星\\\"]\"},\"picture\":{\"list\":[\"https://act-upload.mihoyo.com/sr-wiki/2025/09/03/159300832/04ffbb9efd8d260a3bad606806bf1c4c_5888647474870285462.png\"]}}}",
+      "author_name": "是寂爱爱",
+      "editor_name": "刀刀真好玩",
+      "ctime": "2024-06-12 18:12:14",
+      "mtime": "2026-07-24 19:34:16",
+      "version": 26,
+      "icon": "https://act-upload.mihoyo.com/sr-wiki/2025/09/20/159300832/4b3f2fbabc7b8dade3ded14981eade7e_2571811957491908869.png",
+      "summary": "角色-开拓者•毁灭（男）",
+      "url": "",
+      "type": 0,
+      "bbs_url": "",
+      "article_user_name": "",
+      "article_time": "0",
+      "avatar_url": "",
+      "contents": [],
+      "forbid_correct_error": false,
+      "tmp_type": "RpgTemplateTypeGoldTemp",
+      "rpg_new_tmp_content": {
+        "type": "role",
+        "base": {
+          "userInfo": {
+            "avatarId": "8001",
+            "name": "开拓者·毁灭",
+            "icon": "https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/4eef24165b73215efe2ebaceb9467701_5003186379758995621.png",
+            "figurePath": "https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/435b2b9a2c7a11210bdbba6980a42aa6_4397710822532152483.png",
+            "baseType": "Destruction",
+            "elementId": "physical",
+            "rarity": 5,
+            "isFigurePath": true
+          }
+        },
+        "modules": [
+          {
+            "id": "12",
+            "name": "角色晋阶",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "role_ascension",
+                "layout": "",
+                "data": "{\"list\":[{\"tabName\":\"1级属性/晋阶所需材料\",\"materials\":[{\"amount\":\"28\",\"version\":12,\"id\":398,\"record_id\":0,\"originIdx\":0,\"title\":\"深邃的星外质\",\"status\":\"ContentStatusOnline\",\"base\":{},\"checked\":true,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/130b7035c79e60b33619d6dea60dc863_4327980966432427638.png\",\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}]},{\"originIdx\":0,\"title\":\"掠夺的本能\",\"checked\":true,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/04/4852126/c1fcb6eff326294c90c4aa55e2fb5a3c_1422173910060823665.png\",\"base\":{},\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"id\":77,\"status\":\"ContentStatusOnline\",\"record_id\":0,\"amount\":\"12\",\"version\":15},{\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"checked\":true,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/7615bddbd2c6d6c8804a54e4a0c7ba5f_8857133218507724075.png\",\"id\":208,\"record_id\":0,\"amount\":\"13\",\"title\":\"篡改的野心\",\"version\":14,\"base\":{},\"originIdx\":0,\"status\":\"ContentStatusOnline\"},{\"base\":{},\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/42ceba88f43261ccbcdb43ecf3a7dab6_5226505950103464273.png\",\"id\":250,\"version\":13,\"title\":\"践踏的意志\",\"originIdx\":0,\"amount\":\"12\",\"status\":\"ContentStatusOnline\",\"checked\":true,\"record_id\":0},{\"base\":{},\"amount\":\"246000\",\"version\":8,\"checked\":true,\"originIdx\":1,\"record_id\":0,\"id\":204,\"status\":\"ContentStatusOnline\",\"title\":\"信用点\",\"channels\":[{\"channel_name\":\"其他材料\",\"channel_id\":55},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\"}],\"attr\":[{\"key\":\"生命值\",\"value\":[\"163\"]},{\"value\":[\"84\"],\"key\":\"攻击力\"},{\"value\":[\"62\"],\"key\":\"防御力\"},{\"value\":[\"100\"],\"key\":\"速度\"}],\"tab_id\":\"1756790999500_0\"},{\"tabName\":\"80级属性\",\"materials\":[],\"attr\":[{\"value\":[\"1203\"],\"key\":\"生命值\"},{\"value\":[\"620\"],\"key\":\"攻击力\"},{\"value\":[\"460\"],\"key\":\"防御力\"},{\"value\":[\"100\"],\"key\":\"速度\"},{\"key\":\"行迹加成\",\"value\":[\"生命值18%、攻击力28%、防御力12.5%\"]},{\"value\":[\"120点能量\"],\"key\":\"终结技启动所需\"}],\"tab_id\":\"1756790999500_1\"},{\"tabName\":\"20级晋阶\",\"materials\":[{\"amount\":\"4\",\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"checked\":true,\"title\":\"掠夺的本能\",\"id\":77,\"status\":\"ContentStatusOnline\",\"originIdx\":0,\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/04/4852126/c1fcb6eff326294c90c4aa55e2fb5a3c_1422173910060823665.png\",\"version\":15,\"record_id\":0},{\"checked\":true,\"channels\":[{\"channel_name\":\"其他材料\",\"channel_id\":55},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"amount\":\"3200\",\"version\":8,\"id\":204,\"base\":{},\"record_id\":0,\"originIdx\":1,\"status\":\"ContentStatusOnline\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"title\":\"信用点\"}],\"attr\":[{\"value\":[\"319\"],\"key\":\"晋阶前生命值\"},{\"value\":[\"384\"],\"key\":\"晋阶后生命值\"},{\"value\":[\"164\"],\"key\":\"晋阶前攻击力\"},{\"value\":[\"198\"],\"key\":\"晋阶后攻击力\"},{\"value\":[\"122\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"147\"]}],\"tab_id\":\"1756790999500_2\"},{\"tab_id\":\"1756790999500_3\",\"tabName\":\"30级晋阶\",\"materials\":[{\"checked\":true,\"amount\":\"8\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/04/4852126/c1fcb6eff326294c90c4aa55e2fb5a3c_1422173910060823665.png\",\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"originIdx\":0,\"record_id\":0,\"status\":\"ContentStatusOnline\",\"base\":{},\"id\":77,\"version\":15,\"title\":\"掠夺的本能\"},{\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"version\":8,\"originIdx\":1,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"amount\":\"6400\",\"status\":\"ContentStatusOnline\",\"checked\":true,\"record_id\":0,\"base\":{},\"title\":\"信用点\",\"id\":204}],\"attr\":[{\"value\":[\"466\"],\"key\":\"晋阶前生命值\"},{\"value\":[\"531\"],\"key\":\"晋阶后生命值\"},{\"key\":\"晋阶前攻击力\",\"value\":[\"240\"]},{\"value\":[\"274\"],\"key\":\"晋阶后攻击力\"},{\"value\":[\"178\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"203\"]}]},{\"tabName\":\"40级晋阶\",\"materials\":[{\"version\":12,\"title\":\"深邃的星外质\",\"id\":398,\"checked\":true,\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/130b7035c79e60b33619d6dea60dc863_4327980966432427638.png\",\"record_id\":0,\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"amount\":\"4\",\"originIdx\":0,\"status\":\"ContentStatusOnline\"},{\"id\":208,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/7615bddbd2c6d6c8804a54e4a0c7ba5f_8857133218507724075.png\",\"amount\":\"5\",\"checked\":true,\"version\":14,\"record_id\":0,\"status\":\"ContentStatusOnline\",\"title\":\"篡改的野心\",\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"originIdx\":0,\"base\":{}},{\"title\":\"信用点\",\"checked\":true,\"record_id\":0,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"base\":{},\"status\":\"ContentStatusOnline\",\"version\":8,\"originIdx\":1,\"id\":204,\"amount\":\"12800\"}],\"attr\":[{\"value\":[\"613\"],\"key\":\"晋阶前生命值\"},{\"key\":\"晋阶后生命值\",\"value\":[\"679\"]},{\"key\":\"晋阶前攻击力\",\"value\":[\"316\"]},{\"key\":\"晋阶后攻击力\",\"value\":[\"350\"]},{\"key\":\"晋阶前防御力\",\"value\":[\"235\"]},{\"key\":\"晋阶后防御力\",\"value\":[\"260\"]}],\"tab_id\":\"1756790999500_4\"},{\"materials\":[{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/130b7035c79e60b33619d6dea60dc863_4327980966432427638.png\",\"version\":12,\"title\":\"深邃的星外质\",\"base\":{},\"status\":\"ContentStatusOnline\",\"originIdx\":0,\"record_id\":0,\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"checked\":true,\"amount\":\"6\",\"id\":398},{\"record_id\":0,\"version\":14,\"checked\":true,\"id\":208,\"amount\":\"8\",\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"base\":{},\"title\":\"篡改的野心\",\"originIdx\":0,\"status\":\"ContentStatusOnline\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/7615bddbd2c6d6c8804a54e4a0c7ba5f_8857133218507724075.png\"},{\"checked\":true,\"status\":\"ContentStatusOnline\",\"record_id\":0,\"version\":8,\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"originIdx\":1,\"id\":204,\"title\":\"信用点\",\"amount\":\"32000\",\"base\":{}}],\"attr\":[{\"value\":[\"761\"],\"key\":\"晋阶前生命值\"},{\"value\":[\"826\"],\"key\":\"晋阶后生命值\"},{\"key\":\"晋阶前攻击力\",\"value\":[\"392\"]},{\"key\":\"晋阶后攻击力\",\"value\":[\"426\"]},{\"value\":[\"291\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"316\"]}],\"tab_id\":\"1756790999500_5\",\"tabName\":\"50级晋阶\"},{\"attr\":[{\"value\":[\"908\"],\"key\":\"晋阶前生命值\"},{\"value\":[\"973\"],\"key\":\"晋阶后生命值\"},{\"value\":[\"468\"],\"key\":\"晋阶前攻击力\"},{\"key\":\"晋阶后攻击力\",\"value\":[\"502\"]},{\"key\":\"晋阶前防御力\",\"value\":[\"347\"]},{\"value\":[\"373\"],\"key\":\"晋阶后防御力\"}],\"tab_id\":\"1756790999500_6\",\"tabName\":\"60级晋阶\",\"materials\":[{\"status\":\"ContentStatusOnline\",\"title\":\"深邃的星外质\",\"amount\":\"8\",\"base\":{},\"originIdx\":0,\"id\":398,\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"version\":12,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/130b7035c79e60b33619d6dea60dc863_4327980966432427638.png\",\"record_id\":0,\"checked\":true},{\"status\":\"ContentStatusOnline\",\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"originIdx\":0,\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/42ceba88f43261ccbcdb43ecf3a7dab6_5226505950103464273.png\",\"checked\":true,\"title\":\"践踏的意志\",\"id\":250,\"version\":13,\"record_id\":0,\"amount\":\"5\"},{\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"base\":{},\"amount\":\"64000\",\"version\":8,\"originIdx\":1,\"title\":\"信用点\",\"record_id\":0,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"id\":204,\"checked\":true,\"status\":\"ContentStatusOnline\"}]},{\"tabName\":\"70级晋阶\",\"materials\":[{\"id\":398,\"record_id\":0,\"version\":12,\"status\":\"ContentStatusOnline\",\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"title\":\"深邃的星外质\",\"checked\":true,\"originIdx\":0,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/130b7035c79e60b33619d6dea60dc863_4327980966432427638.png\",\"amount\":\"10\",\"base\":{}},{\"record_id\":0,\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"id\":250,\"amount\":\"7\",\"title\":\"践踏的意志\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/42ceba88f43261ccbcdb43ecf3a7dab6_5226505950103464273.png\",\"checked\":true,\"status\":\"ContentStatusOnline\",\"originIdx\":0,\"version\":13,\"base\":{}},{\"originIdx\":1,\"id\":204,\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"status\":\"ContentStatusOnline\",\"checked\":true,\"record_id\":0,\"amount\":\"128000\",\"base\":{},\"title\":\"信用点\",\"version\":8,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\"}],\"attr\":[{\"value\":[\"1055\"],\"key\":\"晋阶前生命值\"},{\"key\":\"晋阶后生命值\",\"value\":[\"1121\"]},{\"key\":\"晋阶前攻击力\",\"value\":[\"544\"]},{\"key\":\"晋阶后攻击力\",\"value\":[\"578\"]},{\"value\":[\"404\"],\"key\":\"晋阶前防御力\"},{\"value\":[\"429\"],\"key\":\"晋阶后防御力\"}],\"tab_id\":\"1756790999500_7\"}]}",
+                "style": ""
+              }
+            ]
+          },
+          {
+            "id": "13",
+            "name": "角色行迹",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "trace_graph",
+                "layout": "",
+                "data": "{\"roleId\":\"8001\",\"path\":\"destruction\",\"points\":[{\"subList\":[{\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/4470ca3109e064a6456a174b793930d7_9115825671603171853.gif\",\"subDesc\":\"<p>对指定敌方单体造成等同于开拓者<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【50%/100%】</strong></span>攻击力的物理属性伤害。</p>\",\"subTag\":[\"回能20\",\"战技点+1\",\"单攻\",\"削韧 10\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":960,\"height\":513,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/4470ca3109e064a6456a174b793930d7_9115825671603171853.gif\"}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/4dbe20f5dff27356e3647d3685c19123_2825620125860500604.png\",\"tag\":\"再见安打\",\"name\":\"普攻\",\"tableData\":{\"rows\":[[\"等级1\",\"50%\"],[\"等级2\",\"60%\"],[\"等级3\",\"70%\"],[\"等级4\",\"80%\"],[\"等级5\",\"90%\"],[\"等级6\",\"100%\"],[\"等级7\",\"110%\"]],\"headers\":[\"等级\",\"数值1\"]}},{\"tag\":\"安息全垒打\",\"subList\":[{\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/293e298d550b4ee257725ee0309472a9_4853125945693608969.gif\",\"width\":960,\"height\":513}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/293e298d550b4ee257725ee0309472a9_4853125945693608969.gif\",\"subDesc\":\"<p>对指定敌方单体及其相邻目标造成等同于开拓者<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【62%/125%】</strong></span>攻击力的物理属性伤害。</p>\",\"subTag\":[\"回能 30\",\"战技点 -1\",\"扩散\",\"削韧 20+10*2\"],\"subTitle\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\",\"62%\"],[\"等级2\",\"68%\"],[\"等级3\",\"75%\"],[\"等级4\",\"81%\"],[\"等级5\",\"87%\"],[\"等级6\",\"93%\"],[\"等级7\",\"101%\"],[\"等级8\",\"109%\"],[\"等级9\",\"117%\"],[\"等级10\",\"125%\"],[\"等级11\",\"131%\"],[\"等级12\",\"137%\"]],\"headers\":[\"等级\",\"数值1\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/7b5bf1534e2f099907be9e75d0d6d7da_7881168288299089902.png\",\"name\":\"战技\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/4d583a65926e659788f0b3169a15087e_7445443334956240987.png\",\"name\":\"终结技\",\"tag\":\"星尘王牌/全胜•再见安打/全胜•安息全垒打\",\"subList\":[{\"subTag\":[\"能量120\",\"回能5\",\"强化\"],\"subTitle\":\"星尘王牌\",\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/5da61029e07c1e741dc66eaf093692a2_5227746635222410003.gif\",\"width\":960,\"height\":514}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/5da61029e07c1e741dc66eaf093692a2_5227746635222410003.gif\",\"subDesc\":\"<p>在两种攻击模式中选择其一挥出全力一击。</p>\"},{\"imageMeta\":{\"image\":{\"height\":513,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/1416815a030fb9be5841d0221c5514d8_3779353652702151343.gif\",\"width\":960}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/1416815a030fb9be5841d0221c5514d8_3779353652702151343.gif\",\"subDesc\":\"<p>对指定敌方单体造成等同于开拓者<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【300%/450%】</strong></span>攻击力的物理属性伤害。</p>\",\"subTag\":[\"战技点 +0\",\"单攻\",\"削韧 30\"],\"subTitle\":\"全胜•再见安打\"},{\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/3da21205a0fd924220e4e21fc7f6dc6f_6003054393859254470.gif\",\"subDesc\":\"<p>对指定敌方单体造成等同于开拓者<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【180%/270%】</strong></span>攻击力的物理属性伤害，并对其相邻目标造成等同于开拓者<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【108%/162%】</strong></span>攻击力的物理属性伤害。</p>\",\"subTag\":[\"战技点 -0\",\"扩散\",\"削韧 20+10*2\"],\"subTitle\":\"全胜•安息全垒打\",\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/3da21205a0fd924220e4e21fc7f6dc6f_6003054393859254470.gif\",\"width\":960,\"height\":513}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\",\"300%\",\"180%\",\"108%\"],[\"等级2\",\"315%\",\"189%\",\"113%\"],[\"等级3\",\"330%\",\"198%\",\"118%\"],[\"等级4\",\"345%\",\"206%\",\"124%\"],[\"等级5\",\"360%\",\"225%\",\"129%\"],[\"等级6\",\"375%\",\"225%\",\"135%\"],[\"等级7\",\"393%\",\"236%\",\"141%\"],[\"等级8\",\"412%\",\"247%\",\"148%\"],[\"等级9\",\"431%\",\"258%\",\"155%\"],[\"等级10\",\"450%\",\"270%\",\"162%\"],[\"等级11\",\"465%\",\"279%\",\"167%\"],[\"等级12\",\"480%\",\"288%\",\"172%\"]],\"headers\":[\"等级\",\"数值1\",\"数值2\",\"数值3\"]}},{\"name\":\"天赋\",\"tag\":\"牵制盗垒\",\"subList\":[{\"image\":\"\",\"subDesc\":\"<p>每次击破敌方目标的弱点后，攻击力提高<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【10%/20%】</strong></span>，该效果最多叠加2层。</p>\",\"subTag\":[\"强化\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"headers\":[\"等级\",\"数值1\"],\"rows\":[[\"等级1\",\"10%\"],[\"等级2\",\"11%\"],[\"等级3\",\"12%\"],[\"等级4\",\"13%\"],[\"等级5\",\"14%\"],[\"等级6\",\"15%\"],[\"等级7\",\"16%\"],[\"等级8\",\"17%\"],[\"等级9\",\"18%\"],[\"等级10\",\"20%\"],[\"等级11\",\"21%\"],[\"等级12\",\"22%\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/edb551764c6ce0036b78e52394887f0f_6630552599966226829.png\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/d324d5f11232792391f8d4e89e48cb12_8933922135083785991.png\",\"name\":\"秘技\",\"tag\":\"不灭三振\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":960,\"height\":513,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/1b002888924a3fced6ad48358454813f_2968829978235120562.gif\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/1b002888924a3fced6ad48358454813f_2968829978235120562.gif\",\"subDesc\":\"<p>使用秘技后立即为我方全体回复等同于各自生命上限15%的生命值。</p>\",\"subTag\":[\"回复\"]}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]}},{\"subList\":[{\"image\":\"\",\"subDesc\":\"<p>战斗开始时，立刻恢复15点能量。</p>\",\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/9751fd6b4aeaf0afbe2b94dc5ec4da60_3622187666485638117.png\",\"name\":\"额外能力\",\"tag\":\"蓄势\"},{\"tag\":\"坚韧\",\"subList\":[{\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>天赋的效果每层同时使开拓者的防御力提高10%。</p>\",\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/5727bb0644e00f8b1f5c05f456206698_1329508945323087240.png\",\"name\":\"额外能力\"},{\"tag\":\"斗志\",\"subList\":[{\"subDesc\":\"<p>施放战技或终结技【全胜•安息全垒打】时，对指定敌方目标造成的伤害提高25%。</p>\",\"subTag\":[\"角色晋阶6\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/18c61910eae57ca2f75f3cc66f073a1c_4502741909904931108.png\",\"name\":\"额外能力\"},{\"tag\":\"攻击强化\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高4.0%</p>\",\"subTag\":[\"角色等级1\"]}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_5017482670412664922.png\",\"name\":\"属性加成\"},{\"name\":\"属性加成\",\"tag\":\"生命强化\",\"subList\":[{\"subDesc\":\"<p>生命值上限提高4.0%</p>\",\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/eb3729916fc20a690efad9087c94eb6c_44607628581043718.png\"},{\"tag\":\"攻击强化\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高4.0%</p>\",\"subTag\":[\"角色晋阶3\"]}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_487731144361545920.png\",\"name\":\"属性加成\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/c0fc244cf9f240dd564872961afcbd60_3377955823967573306.png\",\"name\":\"属性加成\",\"tag\":\"防御强化\",\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>防御力提高5.0%</p>\",\"subTag\":[\"角色晋阶3\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]}},{\"name\":\"属性加成\",\"tag\":\"攻击强化\",\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高6.0%</p>\",\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_6996875431648101470.png\"},{\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>生命值上限提高6.0%</p>\",\"subTag\":[\"角色晋阶5\"]}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/eb3729916fc20a690efad9087c94eb6c_6624407986709048173.png\",\"name\":\"属性加成\",\"tag\":\"生命强化\"},{\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高6.0%</p>\",\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}}}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_7957361914101351369.png\",\"name\":\"属性加成\",\"tag\":\"攻击强化\"},{\"tag\":\"防御强化\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>防御力提高7.5%</p>\",\"subTag\":[\"角色晋阶6\"]}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/c0fc244cf9f240dd564872961afcbd60_3563048880561347638.png\",\"name\":\"属性加成\"},{\"name\":\"属性加成\",\"tag\":\"生命强化\",\"subList\":[{\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>生命值上限提高8.0%</p>\",\"subTag\":[\"角色等级75\"],\"subTitle\":\"\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/eb3729916fc20a690efad9087c94eb6c_6625825423961050746.png\"},{\"tag\":\"攻击强化\",\"subList\":[{\"subTag\":[\"角色等级80\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高8.0%</p>\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/09/02/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_3069846907658203988.png\",\"name\":\"属性加成\"},{},{},{}],\"isEnhanced\":false}",
+                "style": ""
+              }
+            ]
+          },
+          {
+            "id": "14",
+            "name": "角色星魂",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "character_rich",
+                "layout": "",
+                "data": "{\"richText\":\"<table class=\\\"tableWrapperContent\\\" style=\\\"width: 936px\\\"><colgroup><col style=\\\"width: 135px\\\"><col style=\\\"width: 801px\\\"></colgroup><tbody><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/34d43139cbc424e4933420cfd40441c7_2996548583670247370.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/34d43139cbc424e4933420cfd40441c7_2996548583670247370.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/34d43139cbc424e4933420cfd40441c7_2996548583670247370.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【1】坠临万界的星芒</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>施放终结技消灭敌方目标时，开拓者额外恢复10点能量，该效果每次攻击只能触发1次。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/f25f1972a5d16d8adb1e4e78dfd6fca2_9159528671714989351.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/f25f1972a5d16d8adb1e4e78dfd6fca2_9159528671714989351.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/f25f1972a5d16d8adb1e4e78dfd6fca2_9159528671714989351.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【2】因缘假合的人身</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>施放攻击后，若击中的敌方目标弱点为物理属性，则回复等同于开拓者5%攻击力的生命值。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/07d222c5e6a81152987d12f8fb394d6c_6853575247918160478.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/07d222c5e6a81152987d12f8fb394d6c_6853575247918160478.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/07d222c5e6a81152987d12f8fb394d6c_6853575247918160478.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【3】揭示前路的言灵</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>战技等级+2，最多不超过15级；天赋等级+2，最多不超过15级。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/9da9c0ee1637282ef6c89f1ce5a4e223_7763202584456375776.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/9da9c0ee1637282ef6c89f1ce5a4e223_7763202584456375776.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/9da9c0ee1637282ef6c89f1ce5a4e223_7763202584456375776.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【4】凝眸毁灭的瞬间</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>击中处于弱点击破状态的敌方目标时，暴击率提高25%。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/adfcdf3d7e895479ada2571b2718d86e_8019524226501351226.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/adfcdf3d7e895479ada2571b2718d86e_8019524226501351226.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/adfcdf3d7e895479ada2571b2718d86e_8019524226501351226.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【5】劫余重生的希望</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>终结技等级+2，最多不超过15级；普攻等级+1，最多不超过10级。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/435841e649533efd0a9bf907c2444497_9018582007814983468.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/435841e649533efd0a9bf907c2444497_9018582007814983468.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/14/276833758/435841e649533efd0a9bf907c2444497_9018582007814983468.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【6】拓宇行天的意志</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>开拓者消灭敌方目标时，也会触发天赋。</p></td></tr></tbody></table>\"}",
+                "style": ""
+              }
+            ]
+          }
+        ],
+        "tabs": [
+          {
+            "tabId": "11",
+            "tabName": "基础信息",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "11",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "12",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "13",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "14",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "11",
+                "name": "基础信息",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "12",
+            "tabName": "养成攻略",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "15",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "16",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "17",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "18",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "12",
+                "name": "养成攻略",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "13",
+            "tabName": "角色百科",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "19",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "20",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "21",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "22",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "23",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "24",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "96",
+                "name": "角色百科",
+                "parentGroupId": "0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "channel_list": [
+      {
+        "slice": [
+          {
+            "channel_id": 18,
+            "name": "角色",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"4\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"largeModelCard\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[{\\\"label\\\":\\\"属性\\\",\\\"children\\\":[{\\\"label\\\":\\\"物理\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"火\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"冰\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"雷\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"风\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"量子\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚数\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"命途\\\",\\\"children\\\":[{\\\"label\\\":\\\"毁灭\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"巡猎\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"智识\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"同谐\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚无\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"存护\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"丰饶\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"记忆\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"欢愉\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"星级\\\",\\\"children\\\":[{\\\"label\\\":\\\"五星\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"四星\\\",\\\"children\\\":[]}]}]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"/sr/wiki/channel/map/17/18?bbs_presentation_style=no_header\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"首页更多文案\",\"attribute_key\":\"home_more_text\",\"value\":\"\"}]",
+            "is_hidden": false
+          },
+          {
+            "channel_id": 17,
+            "name": "游戏图鉴",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"3\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"filter\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"https://act-upload.mihoyo.com/sr-wiki/2023/04/23/288909604/19f8d946ec0c9e85d6efce68f8765bbf_3995531572424969981.png\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"}]",
+            "is_hidden": false
+          }
+        ]
+      }
+    ]
+  }
+}

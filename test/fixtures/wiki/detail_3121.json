@@ -1,0 +1,176 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "content": {
+      "id": 3121,
+      "title": "仙舟三月七",
+      "content": "",
+      "ext": "{\"c_18\":{\"filter\":{\"text\":\"[\\\"属性/虚数\\\",\\\"命途/巡猎\\\",\\\"星级/四星\\\"]\"},\"picture\":{\"list\":[\"https://act-upload.mihoyo.com/sr-wiki/2025/09/18/159300832/483f1c9b50cd851917a55c092582386c_9045884912621911469.png\"]}}}",
+      "author_name": "是寂爱爱",
+      "editor_name": "小笙路过此地",
+      "ctime": "2024-06-12 18:08:56",
+      "mtime": "2026-08-10 15:02:18",
+      "version": 33,
+      "icon": "https://act-upload.mihoyo.com/sr-wiki/2025/09/20/159300832/72a4515990438f6fcca79204831ebd0f_2642506094289206250.png",
+      "summary": "角色-仙舟三月七（巡猎三月七、虚数三月七、新三月七）",
+      "url": "",
+      "type": 0,
+      "bbs_url": "",
+      "article_user_name": "",
+      "article_time": "0",
+      "avatar_url": "",
+      "contents": [],
+      "forbid_correct_error": false,
+      "tmp_type": "RpgTemplateTypeGoldTemp",
+      "rpg_new_tmp_content": {
+        "type": "role",
+        "base": {
+          "userInfo": {
+            "avatarId": "1224",
+            "name": "仙舟三月七",
+            "icon": "https://act-upload.mihoyo.com/sr-wiki/2025/08/06/281496331/e7c1229a74b2ab8968319bbda78ecde1_2344128223896716653.png",
+            "figurePath": "https://act-upload.mihoyo.com/sr-wiki/2025/08/06/281496331/87757046fcd7644b685c0d51e011f242_2452303955027980096.png",
+            "baseType": "TheHunt",
+            "elementId": "imaginary",
+            "rarity": 4,
+            "isFigurePath": true
+          }
+        },
+        "modules": [
+          {
+            "id": "13",
+            "name": "角色行迹",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "trace_graph",
+                "layout": "",
+                "data": "{\"isEnhanced\":false,\"roleId\":\"1224\",\"path\":\"hunt\",\"points\":[{\"name\":\"\",\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\",\"50%\",\"40%\"],[\"等级2\",\"60%\",\"48%\"],[\"等级3\",\"70%\",\"56%\"],[\"等级4\",\"80%\",\"64%\"],[\"等级5\",\"90%\",\"72%\"],[\"等级6\",\"100%\",\"80%\"],[\"等级7\",\"110%\",\"88%\"]]},\"subList\":[{\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/c35271080a9c0b6de3802cbc1ffb2c85_3525576706006619450.gif\",\"subDesc\":\"<p>对指定敌方单体造成等同于三月七<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【50%/100%】</strong></span>攻击力的虚数属性伤害，随后获得1点充能。</p>\",\"subTag\":[\"回能 20\",\"战技点 +1\",\"单攻\",\"削韧 10\"],\"subTitle\":\"荡涤妖邪琉璃剑\",\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/c35271080a9c0b6de3802cbc1ffb2c85_3525576706006619450.gif\",\"width\":960,\"height\":514}},\"specialTag\":\"\"},{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/fce2789365ecef7c0fc8796f363d5808_6263646065794044664.gif\",\"subDesc\":\"<p>初始造成3段伤害，每段对指定敌方单体造成等同于三月七<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【40%/80%】</strong></span>攻击力的虚数属性伤害。每当造成最后1段伤害后，有60%的固定概率再造成1段伤害，最多额外造成3段伤害。施放强化普攻恢复的能量不随段数提高而提高。<br>强化普攻无法恢复战技点。</p>\",\"subTag\":[\"回能 30\",\"单攻\",\"削韧 5每段\"],\"subTitle\":\"一扎眉攒，二扎心\",\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/fce2789365ecef7c0fc8796f363d5808_6263646065794044664.gif\",\"width\":960,\"height\":514}}}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/153828adafb666fbc7b5b0d14d2fd491_8137063597603271478.png\",\"tag\":\"普攻\"},{\"tag\":\"战技\",\"subList\":[{\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/0e99d6a4e8afe9a0858aa2c984508e42_2116447078020754063.gif\",\"width\":960,\"height\":514}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/0e99d6a4e8afe9a0858aa2c984508e42_2116447078020754063.gif\",\"subDesc\":\"<p>使除自身以外的我方指定单体成为【师父】，【师父】的速度提高<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【6.0%/10.0%】</strong></span>。仅战技最新的施放目标被视为三月七的【师父】。<br>每当施放普攻或造成1段强化普攻的伤害时，若场上存在指定命途的【师父】，则触发对应效果：<br>「智识」、「毁灭」、「巡猎」、「记忆」、「欢愉」：额外造成等同于三月七<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【10%/20%】</strong></span>攻击力的基于【师父】属性的附加伤害。<br>「同谐」、「虚无」、「存护」、「丰饶」：本次伤害的削韧值提高100%。</p>\",\"subTag\":[\"回能 30\",\"战技点 -1\",\"辅助\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\",\"6.0%\",\"10%\"],[\"等级2\",\"6.4%\",\"11%\"],[\"等级3\",\"6.8%\",\"12%\"],[\"等级4\",\"7.2%\",\"13%\"],[\"等级5\",\"7.6%\",\"14%\"],[\"等级6\",\"8.0%\",\"15%\"],[\"等级7\",\"8.5%\",\"16%\"],[\"等级8\",\"9.0%\",\"17%\"],[\"等级9\",\"9.5%\",\"18%\"],[\"等级10\",\"10.0%\",\"20%\"],[\"等级11\",\"10.4%\",\"21%\"],[\"等级12\",\"10.8%\",\"22%\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/b06b681b0b2cd5f86c8edf3b94afb282_5153852300919489934.png\",\"name\":\"师父，请喝茶！\"},{\"tableData\":{\"rows\":[[\"等级1\",\"144%\"],[\"等级2\",\"153%\"],[\"等级3\",\"163%\"],[\"等级4\",\"172%\"],[\"等级5\",\"182%\"],[\"等级6\",\"192%\"],[\"等级7\",\"204%\"],[\"等级8\",\"216%\"],[\"等级9\",\"228%\"],[\"等级10\",\"240%\"],[\"等级11\",\"249%\"],[\"等级12\",\"259%\"]],\"headers\":[\"等级\",\"数值1\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/8dd2445d4d94f60de0fb8506a2279568_5395182100099424602.png\",\"name\":\"盖世女侠三月七\",\"tag\":\"终结技\",\"subList\":[{\"subTag\":[\"能量 110\",\"回能 5\",\"单攻\",\"削韧 30\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/3bb0344a33a33d03bbd8846b714936e0_7852149920909508410.gif\",\"width\":960,\"height\":514}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/3bb0344a33a33d03bbd8846b714936e0_7852149920909508410.gif\",\"subDesc\":\"<p>对指定敌方单体造成等同于三月七<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【144%/240%】</strong></span>攻击力的虚数属性伤害。<br>使下一次强化普攻的初始段数增加2段，额外造成伤害的固定概率提高20%。</p>\"}]},{\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/f2c99afd5c6e03722d2b33a89f5eaea1_6372761663331883336.gif\",\"subDesc\":\"<p>【师父】施放攻击或终结技后，三月七每次获得最多1点充能。<br>充能大于等于7点时，三月七立即行动，造成的伤害提高<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【40%/80%】</strong></span>，普攻得到强化且无法施放战技。施放强化普攻后，消耗7点充能。充能上限10点。</p>\",\"subTag\":[\"强化\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/f2c99afd5c6e03722d2b33a89f5eaea1_6372761663331883336.gif\",\"width\":960,\"height\":514}}}],\"tableData\":{\"headers\":[\"等级\",\"数值1\"],\"rows\":[[\"等级1\",\"40%\"],[\"等级2\",\"44%\"],[\"等级3\",\"48%\"],[\"等级4\",\"52%\"],[\"等级5\",\"56%\"],[\"等级6\",\"60%\"],[\"等级7\",\"65%\"],[\"等级8\",\"70%\"],[\"等级9\",\"75%\"],[\"等级10\",\"80%\"],[\"等级11\",\"84%\"],[\"等级12\",\"88%\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/918dc1dafbfefb09a3b1ecdcd531ff9f_7072531742205097934.png\",\"name\":\"师父，我悟了！\",\"tag\":\"天赋\"},{\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/2758c7798157bdb38152f9e4469b573c_2587631315333345252.png\",\"name\":\"一气化三餐\",\"tag\":\"秘技\",\"subList\":[{\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/b09ab686628de17a51d9fe7fcd030a19_2870131103680495326.gif\",\"subDesc\":\"<p>若三月七在队伍中，每当队友施放1次秘技，下一次战斗开始时三月七获得1点充能，最多获得3点。<br>使用秘技后，下一次战斗开始时三月七恢复30点能量。</p>\",\"subTag\":[\"强化\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":960,\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/b09ab686628de17a51d9fe7fcd030a19_2870131103680495326.gif\"}},\"specialTag\":\"\"}]},{\"tag\":\"额外能力\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>战斗开始时，三月七的行动提前25%。</p>\",\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}}}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/bddf2174350e1f594dbd8811196b661c_992153949212328646.png\",\"name\":\"惊鸿\"},{\"subList\":[{\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>三月七能够削减具有【师父】属性弱点的敌方目标的韧性。击破弱点时，触发虚数属性的弱点击破效果。</p>\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/58bb6f3ee3db4b181f7cefa9cf495173_7760283040366072037.png\",\"name\":\"玲珑\",\"tag\":\"额外能力\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/7f0cd46e4baaf41631d97dfe0679c31c_7686027050906007222.png\",\"name\":\"斡波\",\"tag\":\"额外能力\",\"subList\":[{\"subTag\":[\"角色晋阶6\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>施放强化普攻后，使【师父】的暴击伤害提高60%，击破特攻提高36%，持续2回合。</p>\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]}},{\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高4.0%</p>\",\"subTag\":[\"角色等级1\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}}}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/96bc14c867b1f6bb4d9de1e06c26d35a_704412284594017580.png\",\"name\":\"攻击强化\",\"tag\":\"属性加成\"},{\"name\":\"暴击伤害强化\",\"tag\":\"属性加成\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>暴击伤害提高5.3%</p>\",\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}}}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/24c6467ccc162e84ae7a7b58c3122523_5837552331431853958.png\"},{\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高4.0%</p>\",\"subTag\":[\"角色晋阶3\"]}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/96bc14c867b1f6bb4d9de1e06c26d35a_4864568162089748855.png\"},{\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/c0fc244cf9f240dd564872961afcbd60_3430884432194571277.png\",\"name\":\"防御强化\",\"tag\":\"属性加成\",\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p> 防御力提高5.0%</p>\",\"subTag\":[\"角色晋阶3\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\"}]},{\"subList\":[{\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高6.0%</p>\",\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/96bc14c867b1f6bb4d9de1e06c26d35a_1393444138981006328.png\",\"name\":\"攻击强化\",\"tag\":\"属性加成\"},{\"tag\":\"属性加成\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>暴击伤害提高8.0%</p>\",\"subTag\":[\"角色晋阶5\"]}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/24c6467ccc162e84ae7a7b58c3122523_7675429058537304831.png\",\"name\":\"暴击伤害强化\"},{\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/96bc14c867b1f6bb4d9de1e06c26d35a_221087838818433512.png\",\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高6.0%</p>\",\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}}}]},{\"subList\":[{\"subDesc\":\"<p>防御力提高7.5%</p>\",\"subTag\":[\"角色晋阶6\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/c0fc244cf9f240dd564872961afcbd60_7644747896363907934.png\",\"name\":\"防御强化\",\"tag\":\"属性加成\"},{\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>暴击伤害提高10.7%</p>\",\"subTag\":[\"角色等级75\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/24c6467ccc162e84ae7a7b58c3122523_8401405461275979009.png\",\"name\":\"暴击伤害强化\",\"tag\":\"属性加成\"},{\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"image\":\"\",\"subDesc\":\"<p>攻击力提高8.0%</p>\",\"subTag\":[\"角色等级80\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/12/281496331/96bc14c867b1f6bb4d9de1e06c26d35a_7351731417371212994.png\"},{},{},{}]}",
+                "style": ""
+              }
+            ]
+          }
+        ],
+        "tabs": [
+          {
+            "tabId": "11",
+            "tabName": "基础信息",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "11",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "12",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "13",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "14",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "11",
+                "name": "基础信息",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "12",
+            "tabName": "养成攻略",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "15",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "16",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "17",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "18",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "12",
+                "name": "养成攻略",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "13",
+            "tabName": "角色百科",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "19",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "20",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "21",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "22",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "23",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "24",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "96",
+                "name": "角色百科",
+                "parentGroupId": "0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "channel_list": [
+      {
+        "slice": [
+          {
+            "channel_id": 18,
+            "name": "角色",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"4\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"largeModelCard\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[{\\\"label\\\":\\\"属性\\\",\\\"children\\\":[{\\\"label\\\":\\\"物理\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"火\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"冰\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"雷\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"风\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"量子\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚数\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"命途\\\",\\\"children\\\":[{\\\"label\\\":\\\"毁灭\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"巡猎\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"智识\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"同谐\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚无\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"存护\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"丰饶\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"记忆\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"欢愉\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"星级\\\",\\\"children\\\":[{\\\"label\\\":\\\"五星\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"四星\\\",\\\"children\\\":[]}]}]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"/sr/wiki/channel/map/17/18?bbs_presentation_style=no_header\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"首页更多文案\",\"attribute_key\":\"home_more_text\",\"value\":\"\"}]",
+            "is_hidden": false
+          },
+          {
+            "channel_id": 17,
+            "name": "游戏图鉴",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"3\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"filter\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"https://act-upload.mihoyo.com/sr-wiki/2023/04/23/288909604/19f8d946ec0c9e85d6efce68f8765bbf_3995531572424969981.png\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"}]",
+            "is_hidden": false
+          }
+        ]
+      }
+    ]
+  }
+}
