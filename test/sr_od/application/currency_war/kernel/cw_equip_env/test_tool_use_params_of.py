@@ -11,7 +11,11 @@ kernel/cw_equip_env.tool_use_params_of):
 - 伴随域未就绪(None)= 全跳过零产出;
 - action_kind 值域封闭(furnace_single/privilege_upgrade),词表外键 =
   AssertionError 响亮暴露;char 模式原子不经本 helper(无 back_slot_count
-  写入位,gs.back_layout 不消费)。
+  写入位,gs.back_layout 不消费);
+- 落点守卫(实机):目标候选在装备栏左列(tgt_cx < 1800)不可当落点 → 推进
+  目标游标换下一候选(左列件只当拖拽源),候选全左列 = 本帧不产计数;工具源
+  候选不判列;sim 形态(机械 IO 不可达)占位坐标不判列(出处 = 探索报告
+  2026-12-06「货币战争-备战-装备栏拖拽落点」§修法 A①)。
 """
 
 import pytest
@@ -28,6 +32,7 @@ from sr_od.application.currency_war.kernel.cw_vocab import (
     CwActionFurnaceUseParam,
     CwActionPrivilegeCardUseParam,
 )
+from sr_od.application.currency_war.sim import cw_sim_ports
 
 _OBS = ChannelSig(family='obs', actor='test')
 
@@ -41,8 +46,8 @@ def _gs(xy) -> GameState:
 
 def test_both_coords_present_builds_params_bitwise() -> None:
     """双坐标齐备产原子:字段逐位断言(两类各一)。"""
-    xy = {'冶金炉': [(1660, 120)], '量产型装甲': [(1740, 210)],
-          '特权赋予卡': [(1661, 121)], '武器大师': [(1741, 211)]}
+    xy = {'冶金炉': [(1660, 120)], '量产型装甲': [(1843, 210)],
+          '特权赋予卡': [(1661, 121)], '武器大师': [(1844, 211)]}
     gs = _gs(xy)
     params, skipped = tool_use_params_of(gs, [
         ('冶金炉', 'furnace_single', '量产型装甲'),
@@ -54,20 +59,20 @@ def test_both_coords_present_builds_params_bitwise() -> None:
     assert isinstance(p1, CwActionFurnaceUseParam)
     assert p1.target_kind == 'equip'
     assert (p1.tool_cx, p1.tool_cy) == (1660, 120)
-    assert (p1.tgt_cx, p1.tgt_cy) == (1740, 210)
+    assert (p1.tgt_cx, p1.tgt_cy) == (1843, 210)
     assert p1.item_name == '量产型装甲'
     p2 = params[1]
     assert isinstance(p2, CwActionPrivilegeCardUseParam)
     assert p2.target_kind == 'equip'
     assert (p2.tool_cx, p2.tool_cy) == (1661, 121)
-    assert (p2.tgt_cx, p2.tgt_cy) == (1741, 211)
+    assert (p2.tgt_cx, p2.tgt_cy) == (1844, 211)
     assert p2.item_name == '武器大师'
 
 
 def test_missing_tool_or_target_coord_skips_with_count() -> None:
     """工具名/目标名坐标缺席 → 该原子跳过 + 计数;缺席原子不白耗候选
     (后续原子仍消费首候选)。"""
-    xy = {'冶金炉': [(1660, 120)], '量产型装甲': [(1740, 210)]}
+    xy = {'冶金炉': [(1660, 120)], '量产型装甲': [(1843, 210)]}
     gs = _gs(xy)
     # 工具名缺席(拆装扳手不在伴随域)
     params, skipped = tool_use_params_of(gs, [
@@ -85,7 +90,7 @@ def test_missing_tool_or_target_coord_skips_with_count() -> None:
     ])
     assert skipped3 == 0 and len(params3) == 1
     assert (params3[0].tool_cx, params3[0].tool_cy) == (1660, 120)
-    assert (params3[0].tgt_cx, params3[0].tgt_cy) == (1740, 210)
+    assert (params3[0].tgt_cx, params3[0].tgt_cy) == (1843, 210)
 
 
 def test_xy_none_skips_all() -> None:
@@ -101,7 +106,8 @@ def test_cursor_sequential_consumption_per_name() -> None:
     """游标序贯消费(单次调用内;游标为每次调用新建,生产单动作收敛形态
     下每帧至多消费一次):同名两原子各消费一候选,候选耗尽后第三原子
     缺席计数(工具与目标游标独立推进)。"""
-    xy = {'冶金炉': [(1, 1), (2, 2)], '量产型装甲': [(10, 10), (20, 20)]}
+    xy = {'冶金炉': [(1, 1), (2, 2)],
+          '量产型装甲': [(1843, 247), (1844, 322)]}
     gs = _gs(xy)
     params, skipped = tool_use_params_of(gs, [
         ('冶金炉', 'furnace_single', '量产型装甲'),
@@ -110,9 +116,45 @@ def test_cursor_sequential_consumption_per_name() -> None:
     ])
     assert len(params) == 2 and skipped == 1
     assert ((params[0].tool_cx, params[0].tool_cy),
-            (params[0].tgt_cx, params[0].tgt_cy)) == ((1, 1), (10, 10))
+            (params[0].tgt_cx, params[0].tgt_cy)) == ((1, 1), (1843, 247))
     assert ((params[1].tool_cx, params[1].tool_cy),
-            (params[1].tgt_cx, params[1].tgt_cy)) == ((2, 2), (20, 20))
+            (params[1].tgt_cx, params[1].tgt_cy)) == ((2, 2), (1844, 322))
+
+
+def test_left_column_target_candidates_skipped_to_right() -> None:
+    """落点守卫(实机):目标候选在装备栏左列(tgt_cx=1768,槽 10..15)不可当
+    落点 → 推进目标游标换下一候选产原子;候选全左列 → 该原子本帧不产计数;
+    工具源候选在左列不受守卫(左列件只当拖拽源)。"""
+    # 左列候选让位:换同行右列候选产原子
+    gs = _gs({'冶金炉': [(1842, 151)],
+              '量产型装甲': [(1768, 401), (1843, 401)]})
+    params, skipped = tool_use_params_of(
+        gs, [('冶金炉', 'furnace_single', '量产型装甲')])
+    assert skipped == 0 and len(params) == 1
+    assert (params[0].tgt_cx, params[0].tgt_cy) == (1843, 401)
+    # 候选全左列:换尽后缺席计数,零产出
+    gs2 = _gs({'冶金炉': [(1842, 151)],
+               '量产型装甲': [(1768, 401), (1768, 472)]})
+    params2, skipped2 = tool_use_params_of(
+        gs2, [('冶金炉', 'furnace_single', '量产型装甲')])
+    assert params2 == [] and skipped2 == 1
+    # 源候选在左列不受守卫
+    gs3 = _gs({'冶金炉': [(1768, 401)], '量产型装甲': [(1843, 401)]})
+    params3, skipped3 = tool_use_params_of(
+        gs3, [('冶金炉', 'furnace_single', '量产型装甲')])
+    assert skipped3 == 0 and len(params3) == 1
+    assert (params3[0].tool_cx, params3[0].tool_cy) == (1768, 401)
+
+
+def test_sim_placeholder_coords_not_guarded(monkeypatch) -> None:
+    """sim 形态(机械 IO 不可达):占位哨兵坐标(负值域)不判列,照常产原子
+    (sim 拖拽不发生,记账靠占位反查,左列缺陷无从触发)。"""
+    monkeypatch.setattr(cw_sim_ports, 'mechanical_io_allowed', lambda: False)
+    gs = _gs({'冶金炉': [(-1001, -1000)], '量产型装甲': [(-1002, -1000)]})
+    params, skipped = tool_use_params_of(
+        gs, [('冶金炉', 'furnace_single', '量产型装甲')])
+    assert skipped == 0 and len(params) == 1
+    assert (params[0].tgt_cx, params[0].tgt_cy) == (-1002, -1000)
 
 
 def test_unknown_action_kind_raises() -> None:
@@ -125,7 +167,7 @@ def test_unknown_action_kind_raises() -> None:
 def test_back_layout_not_consumed() -> None:
     """equip 分支无 back_slot_count 写入位:gs.back_layout 不入本 helper
     (值任意/未观察均不影响产出字段)。"""
-    xy = {'冶金炉': [(1, 1)], '量产型装甲': [(2, 2)]}
+    xy = {'冶金炉': [(1, 1)], '量产型装甲': [(1843, 247)]}
     gs = _gs(xy)
     gs.observe(gs.back_layout, 8, sig=_OBS)
     params, _ = tool_use_params_of(gs, [

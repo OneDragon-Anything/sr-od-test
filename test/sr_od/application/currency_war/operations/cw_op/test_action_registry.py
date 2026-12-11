@@ -198,7 +198,7 @@ _PREP_OP_CASES: tuple[tuple[str, object, str, bool], ...] = (
      'unit', False),
     ('ToolUse',
      CwActionFurnaceUseParam(target_kind='equip', tool_cx=1660, tool_cy=120,
-                             tgt_cx=1740, tgt_cy=210, item_name='量产型装甲'),
+                             tgt_cx=1843, tgt_cy=210, item_name='量产型装甲'),
      'unit', False),
     ('OpenBox', CwActionOpenBoxParam(slot=1), 'supply_box', False),
     ('OpenTome', CwActionOpenTomeParam(slot=1), 'tome', False),

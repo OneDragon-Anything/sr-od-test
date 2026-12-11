@@ -149,7 +149,7 @@ def test_tool_atom_emission_sets_flag(monkeypatch) -> None:
     _stub_tools_usable(monkeypatch)
     _stub_direction_comp(monkeypatch, ['量产型装甲·特权'])
     session = StrategySession()
-    gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1740, 210)]},
+    gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1843, 210)]},
                   owned=['特权赋予卡', '量产型装甲'])
     st = state_of(session)
     out1 = entry._step6_equip_tools(session, gs, None)
@@ -158,7 +158,7 @@ def test_tool_atom_emission_sets_flag(monkeypatch) -> None:
     assert isinstance(atom, CwActionPrivilegeCardUseParam)
     assert atom.target_kind == 'equip'
     assert (atom.tool_cx, atom.tool_cy) == (1660, 120)
-    assert (atom.tgt_cx, atom.tgt_cy) == (1740, 210)
+    assert (atom.tgt_cx, atom.tgt_cy) == (1843, 210)
     assert atom.item_name == '量产型装甲'
     assert out1[0].reason == 'm7_5_tool_consume'
     assert st.cw4_equip_xy_pending is True
@@ -172,7 +172,7 @@ def test_pending_frame_skips_tool_segment(monkeypatch) -> None:
     _stub_tools_usable(monkeypatch)
     _stub_direction_comp(monkeypatch, ['量产型装甲·特权'])
     session = StrategySession()
-    gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1740, 210)]},
+    gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1843, 210)]},
                   owned=['特权赋予卡', '量产型装甲'])
     st = state_of(session)
     st.cw4_equip_xy_pending = True   # 上帧已发穿装/工具原子
@@ -192,7 +192,7 @@ def test_tool_alternation_two_frames(monkeypatch) -> None:
     _stub_tools_usable(monkeypatch)
     _stub_direction_comp(monkeypatch, ['量产型装甲·特权'])
     session = StrategySession()
-    gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1740, 210)]},
+    gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1843, 210)]},
                   owned=['特权赋予卡', '量产型装甲'])
     st = state_of(session)
     out1 = entry._step6_equip_tools(session, gs, None)

@@ -14,7 +14,11 @@
   发生,账未落)」段,正常记账帧不带;
 - sim 形态(port 关闭)机械零调用,自上报照走(占位坐标反查记账);
 - 拖到角色上时目标格是未知件(有东西但认不出)→ 构造 op 时抛 ValueError、零拖拽;带
-  ``force_unknown=True`` 构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」)。
+  ``force_unknown=True`` 构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」);
+- equip 模式落点禁入装备栏左列(tgt_cx < 1800):构造 op 抛 ValueError 带纠正文案
+  (游戏拖放落点命中判定不认左列,放左列格会登记到同行右列装备;出处 = 探索报告
+  2026-12-06「货币战争-备战-装备栏拖拽落点」§修法 A①);左列件当拖拽源不受限,
+  char 模式与材料带源坐标不受守卫波及;sim 形态(机械 IO 不可达)占位坐标不判列。
 
 回执形态与没有对局上下文时的入口失败由注册表参数化测试统一锁
 (operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
@@ -142,20 +146,71 @@ def test_guard_assertions(tool_ctx, monkeypatch) -> None:
         assert controller.recorded_drags == []
 
 
+def test_equip_tgt_left_column_rejected_at_construction(
+        tool_ctx, monkeypatch) -> None:
+    """equip 模式落点在装备栏左列(tgt_cx=1768,槽 10..15 格心 x≈1768):
+    构造 op 抛 ValueError 带纠正文案(引导改传同行右列槽),零拖拽。
+    出处 = 探索报告 2026-12-06「货币战争-备战-装备栏拖拽落点」§修法 A①
+    (游戏拖放落点命中判定不认左列,放左列格会登记到同行右列装备)。"""
+    _attach_match(tool_ctx, monkeypatch)
+    controller = tool_ctx.controller
+    param = CwActionFurnaceUseParam(
+        target_kind='equip', tool_cx=1842, tool_cy=151,
+        tgt_cx=1768, tgt_cy=401, item_name='折叠小刀')
+    with pytest.raises(ValueError) as exc_info:
+        CwActionToolUseOp(tool_ctx, param)
+    message = str(exc_info.value)
+    assert '左列' in message and '右列' in message
+    assert controller.recorded_drags == [] \
+        and controller.recorded_mouse_moves == []
+
+
+def test_left_column_source_with_same_row_right_target_passes(
+        tool_ctx, monkeypatch) -> None:
+    """方向规则正面形态:左列件当拖拽源不受守卫限制(拾取无限制),落点用
+    同行右列槽 → 构造放行,拖拽双端按显式坐标透传。"""
+    param = CwActionFurnaceUseParam(
+        target_kind='equip', tool_cx=1768, tool_cy=401,
+        tgt_cx=1843, tgt_cy=401, item_name='量产型装甲')
+    _attach_match_gs(tool_ctx, monkeypatch,
+                     xy={'冶金炉': [(1768, 401)], '量产型装甲': [(1843, 401)]},
+                     owned=['冶金炉', '量产型装甲'])
+    op, controller = _make_op(tool_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert controller.recorded_drags == [((1768, 401), (1843, 401))]
+    assert result.is_success
+
+
+def test_char_mode_material_strip_source_unaffected(
+        tool_ctx, monkeypatch) -> None:
+    """守卫只看 equip 模式落点:char 模式源坐标在材料带左位(x<1800)照常
+    构造并按档案拖点拖拽,不受波及。"""
+    _attach_match(tool_ctx, monkeypatch)
+    param = CwActionWrenchUseParam(tool_cx=1768, tool_cy=160, row='front',
+                                   slot=1)
+    op, controller = _make_op(tool_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    expected = _expected_drag_point(tool_ctx, '前排-1')
+    assert controller.recorded_drags == [((1768, 160), expected)]
+    assert result.is_success
+
+
 def test_live_equip_drag_uses_explicit_coords(tool_ctx, monkeypatch) -> None:
-    """实机形态(equip 模式):拖拽双端 = 显式坐标,env=None 全链;正常记账帧
-    detail 不带拒单段。"""
+    """实机形态(equip 模式):拖拽双端 = 显式坐标(落点取同行右列槽格心
+    x≈1843),env=None 全链;正常记账帧 detail 不带拒单段。"""
     param = CwActionFurnaceUseParam(
         target_kind='equip', tool_cx=1660, tool_cy=120,
-        tgt_cx=1740, tgt_cy=210, item_name='量产型装甲')
+        tgt_cx=1843, tgt_cy=247, item_name='量产型装甲')
     _attach_match_gs(tool_ctx, monkeypatch,
-                     xy={'冶金炉': [(1660, 120)], '量产型装甲': [(1740, 210)]},
+                     xy={'冶金炉': [(1660, 120)], '量产型装甲': [(1843, 247)]},
                      owned=['冶金炉', '量产型装甲'])
     op, controller = _make_op(tool_ctx, param)
     with fast_sleep(op):
         result = op.run()
     assert controller.recorded_mouse_moves == [(1660, 120)]
-    assert controller.recorded_drags == [((1660, 120), (1740, 210))]
+    assert controller.recorded_drags == [((1660, 120), (1843, 247))]
     assert result.is_success
     assert '记账拒单' not in (result.status or '')
 
@@ -248,10 +303,10 @@ def test_round_detail_carries_reject_code(tool_ctx, monkeypatch) -> None:
     (特权卡双键反查拒单)。"""
     param = CwActionPrivilegeCardUseParam(
         target_kind='equip', tool_cx=1660, tool_cy=120,
-        tgt_cx=1740, tgt_cy=210, item_name='武器大师')
+        tgt_cx=1843, tgt_cy=247, item_name='武器大师')
     gs = _attach_match_gs(tool_ctx, monkeypatch,
                           xy={'特权赋予卡': [(1, 1)],
-                              '武器大师': [(1740, 210)]},
+                              '武器大师': [(1843, 247)]},
                           owned=['特权赋予卡', '武器大师'])
     op, controller = _make_op(tool_ctx, param)
     with fast_sleep(op):
@@ -267,10 +322,10 @@ def test_round_detail_clean_on_accounted_frame(tool_ctx, monkeypatch) -> None:
     """正常记账帧 detail 不含拒单段(锁 detail 组装形态)。"""
     param = CwActionPrivilegeCardUseParam(
         target_kind='equip', tool_cx=1660, tool_cy=120,
-        tgt_cx=1740, tgt_cy=210, item_name='武器大师')
+        tgt_cx=1843, tgt_cy=247, item_name='武器大师')
     gs = _attach_match_gs(tool_ctx, monkeypatch,
                           xy={'特权赋予卡': [(1660, 120)],
-                              '武器大师': [(1740, 210)]},
+                              '武器大师': [(1843, 247)]},
                           owned=['特权赋予卡', '武器大师'])
     op, _ = _make_op(tool_ctx, param)
     with fast_sleep(op):
