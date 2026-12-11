@@ -175,6 +175,24 @@ def test_back_occupancy_follows_current_layout_so_cross_check_is_clean(
     assert overlay_reads == []
 
 
+def test_owned_band_tools_reach_extras(test_context: SrTestContext) -> None:
+    """材料带上的道具进给 agent 的读数：``owned_equips`` 槽 1、槽 2 是拆装扳手、冶金炉，
+    ``category`` 是「消耗品」（道具注册表的分类）；cx/cy 与对局状态派生的坐标伴随域
+    （``_owned_dual_key_of``）同名条目一致——两份出自同一次识别。"""
+    frame = _load(test_context, '材料带-拆装扳手和冶金炉两格')
+
+    reading = _read_offline(test_context, frame)
+
+    data = mod.prep_extras_of(reading, full_read=True)
+    owned = data['owned_equips'] or []
+    by_slot = {e['slot']: e for e in owned}
+    assert by_slot[1]['name'] == '拆装扳手' and by_slot[2]['name'] == '冶金炉'
+    assert by_slot[1]['category'] == '消耗品' and by_slot[2]['category'] == '消耗品'
+    _names, xy = mod._owned_dual_key_of(reading.owned_hits)
+    assert (by_slot[1]['cx'], by_slot[1]['cy']) == xy['拆装扳手'][0]
+    assert (by_slot[2]['cx'], by_slot[2]['cy']) == xy['冶金炉'][0]
+
+
 def _center(rect) -> tuple[int, int]:
     return (rect.x1 + (rect.x2 - rect.x1) // 2, rect.y1 + (rect.y2 - rect.y1) // 2)
 

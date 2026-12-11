@@ -24,3 +24,4 @@ test/sr_od/application/treasures_lightward/operations/anomaly_arbitration/test_a
 test/sr_od/application/treasures_lightward/operations/anomaly_arbitration/test_aa_battle.py::test_timeout_wrap_up_zero_clicks
 test/sr_od/application/treasures_lightward/operations/anomaly_arbitration/test_team_fill.py::test_fill_flow_clicks_trash_and_first_slot
 test/sr_od/application/treasures_lightward/operations/test_row_slot_fill.py::test_arc_return_to_top_fixed_drags
+test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_owned_band_tools_reach_extras

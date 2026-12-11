@@ -54,6 +54,10 @@
 否定断言（没列出的槽位不在返回里）对每张模板都敏感。缺样本 / 缺模板 → skip。
 模板比对贵：只读断言槽位的样本和装备栏样本用缩窄的模板库（期望读数里出现的名字加若干件诱饵，见 ``_narrowed``）；
 整帧全读的那张样本、``_NEEDS_FULL_LIBRARY`` 点名的两张、表外装备那两条、白勾分辨那条仍用全库，「读空不误报」对全库的检查由它们承担。
+
+**材料带道具与穿着状态的骇客改件**：材料带槽 1..3 认道具注册表里的工具（模板住 ``assets/template/cw_others``，
+匹配池不经装备注册表；两种投影仪共用一张模板、按颜色分名字）；穿在角色身上的骇客改件画在卡片左上角，
+经 ``read_row_equipped`` 的 ``hack_grays`` 进该槽名单第一位。模板读不到 → skip。
 """
 from __future__ import annotations
 
@@ -74,6 +78,7 @@ from sr_od.application.currency_war.obs.cw_identity_obs import (
     avatar_to_below,
     read_row_equipped,
 )
+from sr_od.services.currency_war.currency_war_service import CurrencyWarService
 
 _SCREEN_NAME = '货币战争-备战'
 _SCREEN_DIR = '货币战争-备战'
@@ -474,6 +479,102 @@ def test_owned_bar_resolves_shared_icon_by_check(test_context: SrTestContext, eq
     assert [(h[0], h[3]) for h in hits if h is not same_cell] == [(h[0], h[3]) for h in before if h is not cell]
 
 
+# ===== 材料带道具(消耗品)与穿着状态的骇客改件 =====
+
+#: 材料带 / 骇客改件用例的装备模板诱饵:一件和这几张样本无关的装备(它们只承担「否定断言对一批无关模板也成立」)。
+_CORNER_DECOY: str = '垃圾袋'
+
+
+def test_tool_band_templates_are_consumables(test_context: SrTestContext) -> None:
+    """材料带道具模板交回的名字恰好是四件工具,且都在道具注册表里、类别是「消耗品」——
+    它们不是装备(不进装备注册表与图标库),匹配池的名字源是道具注册表。"""
+    tools = ce.ensure_tool_band_templates(test_context)
+    if tools is None:
+        pytest.skip('材料带道具模板缺失')
+    assert set(tools) == {'员工投影仪', '冶金炉', '拆装扳手', '精密拆装扳手'}
+    items = {i.name: i for i in CurrencyWarService().items}
+    for name in tools:
+        item = items.get(name)
+        assert item is not None and item.category == '消耗品', name
+
+
+@pytest.mark.parametrize('sample, expect', [
+    ('材料带-拆装扳手和冶金炉两格', ((1, '拆装扳手', 1842, 151), (2, '冶金炉', 1767, 151))),
+    ('shop_closed_lowhp', ((1, '精密拆装扳手', 1846, 152), (2, '完美投影仪', 1769, 152))),
+    ('reward_spheres_4', ((1, '拆装扳手', 1842, 151), (2, '冶金炉', 1767, 151), (3, '员工投影仪', 1692, 152))),
+], ids=['两件普通工具', '金框投影仪报完美投影仪', '蓝框投影仪还报员工投影仪'])
+def test_owned_band_tools(test_context: SrTestContext, equip_templates: dict[str, object],
+                          sample: str, expect: tuple) -> None:
+    """材料带逐格认出道具:名字、格心坐标(允许差 3 像素)、期望之外的槽不在返回里。
+    两种投影仪只有一张模板,金框靠颜色定名、蓝框还报员工投影仪。"""
+    img = _load(sample)
+    if img is None:
+        pytest.skip(f'样本缺失 {sample}')
+    tools = ce.ensure_tool_band_templates(test_context)
+    if tools is None:
+        pytest.skip('材料带道具模板缺失')
+    decoy = {_CORNER_DECOY: equip_templates[_CORNER_DECOY]}
+    cells = ce.read_equip_cells_cached(test_context, img, decoy, tools)
+    got = {c.slot: c for c in cells}
+    assert {s for s in got if s <= 3} == {slot for slot, *_ in expect}, sample
+    for slot, name, x, y in expect:
+        assert got[slot].name == name, sample
+        assert abs(got[slot].cx - x) <= 3 and abs(got[slot].cy - y) <= 3, sample
+
+
+def test_owned_band_cache_key_includes_tool_templates(test_context: SrTestContext,
+                                                      equip_templates: dict[str, object]) -> None:
+    """读数缓存的键带道具模板的指纹:同一张图,带道具模板那遍材料带读出两件,不带那遍槽 1 到 3 全空——
+    不带的那遍不能拿走带的那遍的缓存结果;槽 4 起(只由装备模板决定)两遍相同;再带一遍回到带的结果。"""
+    img = _load('材料带-拆装扳手和冶金炉两格')
+    if img is None:
+        pytest.skip('样本缺失 材料带-拆装扳手和冶金炉两格')
+    tools = ce.ensure_tool_band_templates(test_context)
+    if tools is None:
+        pytest.skip('材料带道具模板缺失')
+    decoy = {_CORNER_DECOY: equip_templates[_CORNER_DECOY]}
+    with_tools = ce.read_equip_cells_cached(test_context, img, decoy, tools)
+    got = {c.slot: c for c in with_tools}
+    assert got[1].name == '拆装扳手' and got[2].name == '冶金炉' and 3 not in got
+    without = ce.read_equip_cells_cached(test_context, img, decoy)
+    assert not [c for c in without if c.slot <= 3], '不带道具模板那遍拿到了带的那遍的缓存结果'
+    tail_with = [(c.slot, c.name, c.cx, c.cy) for c in with_tools if c.slot >= 4]
+    tail_without = [(c.slot, c.name, c.cx, c.cy) for c in without if c.slot >= 4]
+    assert tail_with == tail_without, '槽 4 起两遍应当相同'
+    again = ce.read_equip_cells_cached(test_context, img, decoy, tools)
+    assert [(c.slot, c.name, c.cx, c.cy) for c in again if c.slot <= 3] == \
+        [(c.slot, c.name, c.cx, c.cy) for c in with_tools if c.slot <= 3], '带道具模板那遍拿到了不带的那遍的缓存结果'
+
+
+@pytest.mark.parametrize('sample, hack_name', [
+    ('骇客改件-银狼带数据拷贝仪卡下三件', '数据拷贝仪'),
+    ('骇客改件-银狼带炫酷墨镜', '炫酷墨镜'),
+], ids=['数据拷贝仪', '炫酷墨镜'])
+def test_worn_hack_mod_in_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, object],
+                                       sample: str, hack_name: str) -> None:
+    """穿在角色身上的骇客改件(卡片左上角)进 ``read_row_equipped``:认出的插到该槽名单最前面(卡下的
+    读数跟在后面;卡片下带装备而模板库里没有时照旧报 ``EQUIP_UNKNOWN``,见 ``equipped_flame_badge_unknown``);
+    骇客改件只出现在认出的那一槽(前排 3 号位),后排不认出;不带这两张模板时行为和以前完全一样。"""
+    img = _load(sample)
+    if img is None:
+        pytest.skip(f'样本缺失 {sample}')
+    hack = ce.ensure_worn_hack_templates(test_context)
+    if hack is None:
+        pytest.skip('穿着状态骇客改件模板缺失')
+    decoy = {_CORNER_DECOY: tmpl_grays[_CORNER_DECOY]}
+    with_hack = read_row_equipped(test_context, img, decoy, '前排', 4, hack_grays=hack)
+    without_hack = read_row_equipped(test_context, img, decoy, '前排', 4)
+    back_with_hack = read_row_equipped(test_context, img, decoy, '后排7槽', 7, hack_grays=hack)
+    back_without = read_row_equipped(test_context, img, decoy, '后排7槽', 7)
+
+    expected_front = dict(without_hack)
+    expected_front[3] = [hack_name] + without_hack.get(3, [])
+    assert with_hack == expected_front, sample
+    assert with_hack[3][0] == hack_name, '骇客改件在该槽名单最前面'
+    assert back_with_hack == back_without, sample
+    assert not any(hack_name in names for names in back_with_hack.values()), '后排不认出骇客改件'
+
+
 def test_fixed_grids() -> None:
     """两套网格是写死的常量；写错一个数的后果见模块说明「装备栏读数」第二条。"""
     tools = ((0, 2, 1843, 160), (0, 1, 1768, 160), (0, 0, 1693, 160))
@@ -496,7 +597,7 @@ def test_owned_bar_read_once_per_frame(test_context: SrTestContext, equip_templa
     real = ce.read_equip_grid
     templates = _narrowed(equip_templates, {'生命之花', '轮滑鞋', '量产型装甲'})
     monkeypatch.setattr(ce, 'read_equip_grid',
-                        lambda screen, templates_, grid: reads.append(1) or real(screen, templates_, grid))
+                        lambda screen, templates_, grid, tool_scaled_: reads.append(1) or real(screen, templates_, grid, tool_scaled_))
     first = ce.read_equips_cached(test_context, img, templates)
     again = ce.read_equips_cached(test_context, img.copy(), templates)
     assert len(first) == 3 and again == first and len(reads) == 1

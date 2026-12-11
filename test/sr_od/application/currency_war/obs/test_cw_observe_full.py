@@ -150,6 +150,8 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     monkeypatch.setattr(mod, 'ensure_portrait_templates', rec.stub('portraits', {'t': object()}))
     monkeypatch.setattr(mod, 'ensure_equip_tm_templates', rec.stub('equip_grays', {'g': object()}))
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', rec.stub('equip_sift', {'s': object()}))
+    monkeypatch.setattr(mod, 'ensure_tool_band_templates', lambda _ctx: None)
+    monkeypatch.setattr(mod, 'ensure_worn_hack_templates', lambda _ctx: None)
     monkeypatch.setattr(mod, 'identify_bench_row', rec.stub('bench_row', [(1, Unit('爻光', star=1))]))
     monkeypatch.setattr(mod, 'identify_front_row', rec.stub('front_row', front_hits))
     monkeypatch.setattr(mod, 'identify_back_row', rec.stub('back_row', ([(7, Unit('佩佩', star=1))], back_slots)))
@@ -282,6 +284,7 @@ def _stub_prep_read(monkeypatch: pytest.MonkeyPatch, *, portraits, extra: int = 
     monkeypatch.setattr(mod, 'ensure_portrait_templates', rec.stub('portraits', portraits))
     monkeypatch.setattr(mod, 'ensure_equip_tm_templates', rec.stub('equip_grays', {'g': object()}))
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', rec.stub('equip_sift', {'s': object()}))
+    monkeypatch.setattr(mod, 'ensure_worn_hack_templates', lambda _ctx: None)
     monkeypatch.setattr(mod, 'identify_bench_row', rec.stub('bench_row', []))
     monkeypatch.setattr(mod, 'identify_front_row', rec.stub('front_row', front_hits))
     monkeypatch.setattr(mod, 'front_summon_extra', rec.stub('front_extra', extra))
@@ -373,6 +376,7 @@ def test_read_prep_frame_skips_back_row_when_layout_unknown(monkeypatch: pytest.
     monkeypatch.setattr(mod, 'ensure_portrait_templates', lambda _ctx: {'t': object()})
     monkeypatch.setattr(mod, 'ensure_equip_tm_templates', lambda _ctx: {'g': object()})
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: {'s': object()})
+    monkeypatch.setattr(mod, 'ensure_worn_hack_templates', lambda _ctx: None)
     monkeypatch.setattr(mod, 'identify_bench_row', lambda *_a, **_k: [])
     monkeypatch.setattr(mod, 'identify_front_row', lambda *_a, **_k: [(2, Unit('万敌', star=1))])
     monkeypatch.setattr(mod, 'identify_back_row', lambda *_a, **_k: ([], None))
@@ -696,6 +700,7 @@ def test_owned_dual_key_derived_from_one_read(monkeypatch: pytest.MonkeyPatch) -
     """同一次 read_equips_cached 派生双键：名单 + 坐标（同名两件两坐标，序 = 识别命中序）。
     读数里的角标不进这两样（它只给 agent 看）；认不出名字的装备（只有角标）没有名字，不进名单和坐标。"""
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: object())
+    monkeypatch.setattr(mod, 'ensure_tool_band_templates', lambda _ctx: None)
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=1620, y1=90, x2=1918, y2=710))
     reads: list = []
     cells = [
@@ -706,7 +711,7 @@ def test_owned_dual_key_derived_from_one_read(monkeypatch: pytest.MonkeyPatch) -
     ]
     hits = cw_equipment._hits(cells)
 
-    def fake_read(_ctx, _frame, _templates):
+    def fake_read(_ctx, _frame, _templates, _tool_templates):
         reads.append(1)
         return cells
 

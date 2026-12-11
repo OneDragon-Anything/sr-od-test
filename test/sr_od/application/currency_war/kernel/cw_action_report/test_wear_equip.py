@@ -188,3 +188,26 @@ def test_unknown_target_rejects_unless_forced() -> None:
     worn = gs.deployed.value.front_slots[0]
     assert unit_is_unknown(worn) and worn.equips == ['量产型装甲'], \
         '那一件穿到未知条目名下'
+
+
+@pytest.mark.parametrize('worn, incoming, applied', [
+    (['数据拷贝仪', '和平手枪', '光能盾牌'], '幻月游戏星徽', True),
+    (['和平手枪', '光能盾牌', '幻月游戏星徽'], '斩首行动', False),
+], ids=['骇客改件不计上限', '全普通件仍拒单'])
+def test_wear_cap_ignores_hacker_mods(worn: list[str], incoming: str, applied: bool) -> None:
+    """穿戴上限只数非骇客改件:3 件里有 1 件骇客改件(它占卡片左上角的专属位置)时再穿 1 件普通装备,
+    记账成功、角色名单变 4 件、库存少一件;3 件全是普通装备时再穿,仍拒单 ``wear_over_cap_rejected``、零写。
+    (用例的件组互不可合成,合成链不掺入。)"""
+    unit = Unit(char_id='银狼', star=2, equips=list(worn))
+    gs = _seed_gs(owned=[incoming], xy={incoming: [(1740, 210)]}, front_units=[unit])
+
+    outcome = report_action_wear_equip_param(gs, _wear_param(item_name=incoming), _SIG)
+
+    assert outcome.applied is applied
+    if applied:
+        assert gs.deployed.value.front_slots[0].equips == worn + [incoming], '角色名单变 4 件'
+        assert gs.equips.value == [], '库存少一件'
+    else:
+        assert outcome.reason == 'wear_over_cap_rejected'
+        assert gs.equips.value == [incoming], '拒单零写:库存不变'
+        assert gs.deployed.value.front_slots[0].equips == worn, '拒单零写:角色名单不变'

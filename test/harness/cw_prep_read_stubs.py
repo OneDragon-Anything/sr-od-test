@@ -53,6 +53,7 @@ def stub_prep_frame_recognition(
                         lambda *_a, **_k: GameStateReadReceipt(deploy_count=deploy_count))
     monkeypatch.setattr(mod, 'ensure_portrait_templates', lambda _ctx: {'t': object()})
     monkeypatch.setattr(mod, 'ensure_equip_tm_templates', lambda _ctx: {'g': object()})
+    monkeypatch.setattr(mod, 'ensure_worn_hack_templates', lambda _ctx: None)
     monkeypatch.setattr(mod, 'identify_bench_row', lambda *_a, **_k: [(1, Unit('爻光', star=1))])
     monkeypatch.setattr(mod, 'identify_front_row', lambda *_a, **_k: [(1, Unit('绯英', star=2))])
     monkeypatch.setattr(mod, 'identify_back_row', lambda *_a, **_k: ([], back_slots))
