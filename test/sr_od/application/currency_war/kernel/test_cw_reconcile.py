@@ -26,8 +26,10 @@ logic_rand 以外的基线保旧,随机态基线星差直采。
 
 from __future__ import annotations
 
+import logging
 import types
 import weakref
+from collections.abc import Iterator
 
 import numpy
 import pytest
@@ -486,3 +488,76 @@ def test_unknown_entry_equips_continue_by_slot() -> None:
         screen=None, source='director')
     assert unit_is_unknown(d1.front_slots[0])
     assert d1.front_slots[0].equips == ['蓄能帆']
+
+
+class _WarningCollector(logging.Handler):
+    """框架日志采集器(框架 logger 不往外传,pytest 的日志捕获收不到)。"""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.WARNING)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.messages.append(record.getMessage())
+
+
+@pytest.fixture
+def warn_log() -> Iterator[_WarningCollector]:
+    """对账告警日志采集器(纠漂行的按域呈现锁面)。"""
+    from one_dragon.utils.log_utils import log
+    collector = _WarningCollector()
+    log.addHandler(collector)
+    level_before = log.level
+    log.setLevel(logging.WARNING)
+    yield collector
+    log.removeHandler(collector)
+    log.setLevel(level_before)
+
+
+def test_drift_row_per_domain_and_unread_marker(
+        warn_log: _WarningCollector,
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """纠漂行按域判漂呈现(``reconcile_tracking`` 日志;病灶 = match-8-1 第 6 节第 9 条
+    `deployed [6 个人]→[]` 误导):bench 漂、deployed 未读(商店开着不读上阵位)时,
+    日志只打 bench 的差异、deployed 打「未读」不打空读——空读与「上阵名单真丢」不可分辨;
+    bench 没漂(两侧相同)时 bench 不打,只打真漂的 deployed(修前没漂的域也整行打出)。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.bench, BenchView(slots=[_u('刃'), _u('姬子')] + [_E] * 7,
+                                   capacity=9), sig=_SIG_OBS)
+    gs.observe(gs.deployed, DeployedView(front_slots=[Unit(char_id='刃', star=1),
+                                                      None, None, None],
+                                         back_slots=[None] * 6), sig=_SIG_OBS)
+    consume_defect_sink()
+
+    # 病灶形态:bench 真漂 + deployed 未读(None)
+    _, _, _ = cw_reconcile.reconcile_tracking(
+        session, BenchView(slots=[_u('刃')] + [_E] * 8, capacity=9), None,
+        screen=None, source='director')
+    drift_lines = [m for m in warn_log.messages if '对账纠漂' in m]
+    assert len(drift_lines) == 1, warn_log.messages
+    assert "'刃', 1" in drift_lines[0], drift_lines[0]
+    assert 'deployed 未读' in drift_lines[0], drift_lines[0]
+    assert 'deployed []' not in drift_lines[0], drift_lines[0]
+    assert [kw['verdict'] for _, kw in conflict_log] == [
+        '采新-对账纠漂(SIFT 实读)']
+
+    # 形态一:bench 没漂(两侧相同)、deployed 真漂 → 只打 deployed
+    gs.observe(gs.bench, BenchView(slots=[_u('刃')] + [_E] * 8, capacity=9),
+               sig=_SIG_OBS)
+    gs.observe(gs.deployed, DeployedView(front_slots=[Unit(char_id='刃', star=1),
+                                                      None, None, None],
+                                         back_slots=[None] * 6), sig=_SIG_OBS)
+    consume_defect_sink()
+    warn_log.messages.clear()
+    _, _, _ = cw_reconcile.reconcile_tracking(
+        session, BenchView(slots=[_u('刃')] + [_E] * 8, capacity=9),
+        DeployedView(front_slots=[Unit(char_id='姬子', star=1), None, None, None],
+                     back_slots=[None] * 6),
+        screen=None, source='director')
+    drift_lines = [m for m in warn_log.messages if '对账纠漂' in m]
+    assert len(drift_lines) == 1, warn_log.messages
+    assert "'刃', 1" in drift_lines[0] and "'姬子', 1" in drift_lines[0], \
+        drift_lines[0]
+    assert 'bench' not in drift_lines[0], f'没漂的域不打: {drift_lines[0]}'
+    assert 'deployed' in drift_lines[0], drift_lines[0]
