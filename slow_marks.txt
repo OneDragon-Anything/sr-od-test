@@ -17,8 +17,9 @@ test/sr_od/application/currency_war/operations/cw_screen/cw_screen_prep_observer
 test/sr_od/application/currency_war/operations/cw_screen/cw_screen_prep_observer/test_convert_marker_reread.py::test_convert_marker_read_on_archived_frame[marker-off-phainon-deployed]
 
 test/sr_od/application/currency_war/obs/cw_identity_obs/test_after_bench_row_read.py::test_live_frame_still_unknown_when_second_frame_is_the_same
-test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_merge_window_reports_occupied_unrecognized_bench_as_unknown[第6格认不出]
-test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_merge_window_reports_occupied_unrecognized_bench_as_unknown[前6格认不出]
+# 下面两条的参数 id 是中文:pytest 把 nodeid 里的非 ASCII 参数 id 转成 \uXXXX 转义,后缀照实写
+test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_merge_window_reports_occupied_unrecognized_bench_as_unknown[\u7b2c6\u683c\u8ba4\u4e0d\u51fa]
+test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_merge_window_reports_occupied_unrecognized_bench_as_unknown[\u524d6\u683c\u8ba4\u4e0d\u51fa]
 test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_vacant_bench_outside_merge_window_is_nine_empty_slots
 test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_back_row_slots_that_cannot_be_recognized_are_unknown
 test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_back_occupancy_follows_current_layout_so_cross_check_is_clean
