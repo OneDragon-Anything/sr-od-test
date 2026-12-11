@@ -366,6 +366,31 @@ def test_reread_gives_up_on_transition_frames_keeps_rand(
     assert '未转正' in row['detail']
 
 
+def test_reread_survives_observe_exception_keeps_rand(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path) -> None:
+    """重读失败既定口径(观察链异常形态):观察链每次尝试恒抛异常 → 逐次 warning
+    后同口径放弃——op 不崩溃、按成功出口,随机态保留、回执注记「未转正」
+    (异常只落日志不外抛,防节点异常上抛触发框架节点重跑 = 已发点击重放)。"""
+    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
+
+    def _boom(*_a, **_k) -> None:
+        raise RuntimeError('观察链恒炸(测试桩)')
+
+    monkeypatch.setattr(op_mod, 'observe_prep_screen', _boom)
+    param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
+    op = CwActionCollectOreOp(test_context, param)
+    _seed_incident_scene(gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, '异常失败不毒化已完成的动作'
+    assert gs.bench.source == 'logic_rand', '随机态保留(不裸露问题交给下一帧读屏)'
+    row = list(gs.receipts.value or [])[0]
+    assert '未转正' in row['detail']
+
+
 def test_blocked_frame_keeps_bench_rand_but_converts_gold(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path) -> None:
