@@ -197,8 +197,8 @@ def test_cone_lookup_filter_and_list_all(wiki_cache: Path) -> None:
 def test_cone_lookup_with_ascension(wiki_cache: Path) -> None:
     """with_ascension=true 打通「光锥→晋阶材料→所属副本」（常量快照定值锁）：
 
-    惊魂夜分段表（60+70 级突破段累计 永恒之花15/永寿荣枝14 = 2026-11-08
-    实机计数条锚）、材料→副本实例映射；默认 false 不附带（向后兼容）。
+    惊魂夜分段表（60+70 级突破段累计 永恒之花15/永寿荣枝14，出自
+    实机计数条）、材料→副本实例映射；默认 false 不附带（向后兼容）。
     """
     service = _light_cone_service(wiki_cache)
     material_service = MaterialService()
