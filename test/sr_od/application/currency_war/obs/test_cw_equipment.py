@@ -12,11 +12,19 @@
   样本 ``equipped_flame_no_icon`` 的后排 3 号位）——这种格子没有线索可报；带火光的卡片下角色可能一件装备都没穿，火光不能当线索。
 - 读不清：格子带数量数字却读不出图标，整格报 ``EQUIP_UNKNOWN``（``equipped_flame_badge_unknown`` 的后排 3 号位）；
   第一读峰分不到可信线的位置也报 ``EQUIP_UNKNOWN``（``equipped_low_score_unknown`` 的 F4，卡片带高亮框）。
+- 底板占用兜底：两读读不出、又没有数量数字、但图标底板在（无火光）的格子也报 ``EQUIP_UNKNOWN`` 不读空
+  （``test_below_plate_fallback_reports_unknown_without_live_template``；火光不算线索的读空语义由
+  ``test_covered_without_digit_reads_empty`` 守着）。
+- 实机裁片模板：信心注入器官方平面图满底无透明边距，below ~32px 小图标 TM 结构性错配读空——below 链经
+  ``merge_below_icon_tmpl`` 用 cw_others 实机裁片（``equip_below_confidence_injector``）同键替换官方图
+  （``test_read_row_equipped_confidence_injector_via_live_template``，两张 ``equipped_confidence_injector*`` 样本；
+  装备栏与合成浮层仍用官方图）。
 - 关注日志可以延后写（``test_deferred_logs_are_written_later_unchanged``）：传了攒记录的列表，读的时候不写日志、
   不存证据图；回主线程写出去的和不传时逐条相同、顺序不变。
 
 真值来源：八个实机对局的备战画面（截图文件名时间 ``20261118_035012`` / ``20261118_035035`` / ``20261118_035201`` /
 ``20261123_131741`` / ``20261123_155407`` / ``20261123_190355`` / ``20261125_200121`` / ``20261128_160825``），逐槽看图核对；
+``equipped_confidence_injector*`` 两张来自 2026-12-10 的对局实机帧（逐槽看图核对）。
 装备栏样本另见 ``_BAR_EXPECT``（同样逐件看图核对）。
 
 ``test_read_row_equipped`` 另锁调用方按排前缀传「图标顶边行号」这一处接线——挡法补读按它定 5 个候选位置在哪一带找。
@@ -246,6 +254,60 @@ def test_read_row_equipped_outer_slots(test_context: SrTestContext, tmpl_grays: 
         tmpl_grays, {'随便骰子', '虫洞掘进钻头', '冷笑话引擎', '信心注入器', '幻月游戏星徽'}), '后排7槽', 7)
     assert equipped.get(1) == ['随便骰子', '虫洞掘进钻头', '冷笑话引擎']
     assert equipped.get(2) == ['信心注入器', '幻月游戏星徽']
+
+
+def test_read_row_equipped_confidence_injector_via_live_template(
+        test_context: SrTestContext, tmpl_grays: dict[str, object]) -> None:
+    """信心注入器卡下小图标换用实机裁片模板(cw_others ``equip_below_confidence_injector``,经
+    ``merge_below_icon_tmpl`` 同键替换官方平面图):两张实机帧的后排 1 号位都读出「信心注入器」,
+    同帧其他穿戴件照旧、空槽照旧不在返回里。
+
+    官方平面图满底无透明边距,below ~32px 小图标 TM 结构性错配——这两格修复前全库最高峰 0.491、
+    尖锐度 0.170,过不了 0.58 / 0.20 双门,读空。实机裁片判别力:同件异帧 1.000、跨排 0.801、异件格最高 0.518。
+    """
+    expect = {
+        'equipped_confidence_injector': {1: ['信心注入器'], 2: ['和平手枪'], 3: ['光能电池'], 4: ['永动机']},
+        'equipped_confidence_injector_refit': {1: ['信心注入器'], 2: ['和平手枪'], 4: ['永动机']},
+    }
+    for name, row_expect in expect.items():
+        img = _load(name)
+        if img is None:
+            pytest.skip(f'样本缺失 {name}')
+        equipped = read_row_equipped(test_context, img, _narrowed(
+            tmpl_grays, {'信心注入器', '和平手枪', '光能电池', '永动机'}), '后排7槽', 7)
+        assert equipped == row_expect, name
+
+
+def test_below_plate_fallback_reports_unknown_without_live_template(tmpl_grays: dict[str, object]) -> None:
+    """底板占用兜底:两读都读不出、又没有数量数字,但图标底板在(无火光)的格子报 ``EQUIP_UNKNOWN``,不读空。
+
+    用官方平面图库直读 ``equipped_confidence_injector`` 整排(实机模板不参与,等同「模板库没有这件」的未来场景):
+    1 号位从读空变成 ``EQUIP_UNKNOWN``,其余照旧——穿戴件读出名、真空槽不在返回里;火光盖住又无数字的格子
+    仍读空,由 ``test_covered_without_digit_reads_empty`` 守着(火光不算线索,守卫在场才敢兜底)。
+    """
+    img = _load('equipped_confidence_injector')
+    if img is None:
+        pytest.skip('样本缺失 equipped_confidence_injector')
+    _row_key, rects = _row_of('后排7槽', 7)
+    equipped = ce.read_equipped_below(img, tmpl_grays, list(rects.items()),
+                                      icon_top_y=ce.equip_icon_top_y('后排7槽'))
+    assert equipped == {1: [ce.EQUIP_UNKNOWN], 2: ['和平手枪'], 3: ['光能电池'], 4: ['永动机']}
+
+
+def test_merge_below_icon_tmpl_replaces_same_key_only(
+        test_context: SrTestContext, tmpl_grays: dict[str, object]) -> None:
+    """``merge_below_icon_tmpl`` 只对库里已有的键做替换:整库里信心注入器的灰度换成实机裁片(34×34,
+    官方图 128×128),其余键原样;缩窄库里没有这个键就不新加(维持调用方的缩窄口径);传入的库不被原地改
+    (它是 ctx 缓存对象,合成浮层等别的消费方共用同一份)。模板缺失时替换表为空,原样返回。"""
+    if not ce.ensure_below_icon_tmpl(test_context):
+        pytest.skip('below 图标实机模板缺失')
+    merged = ce.merge_below_icon_tmpl(test_context, tmpl_grays)
+    assert merged['信心注入器'].shape == (34, 34), '实机裁片替换了官方平面图'
+    assert tmpl_grays['信心注入器'].shape == (128, 128), '传入的库没被原地改'
+    assert all(merged[n] is t for n, t in tmpl_grays.items() if n != '信心注入器'), '其余键原样'
+    narrowed = {'和平手枪': tmpl_grays['和平手枪']}
+    merged_narrowed = ce.merge_below_icon_tmpl(test_context, narrowed)
+    assert list(merged_narrowed) == ['和平手枪'], '缩窄库没有被加键'
 
 
 def _strip_centre(rect: Rect, row_prefix: str) -> int:
