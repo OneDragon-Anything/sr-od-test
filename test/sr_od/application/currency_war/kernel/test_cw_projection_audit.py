@@ -28,10 +28,11 @@ _OPTION_POINT_DOMAINS: tuple[str, ...] = (
     'invest_strategy_opts_xy',
 )
 
-#: 开拓商店三字段与主角光环选中卡位(观察上报唯一写端;买商品、刷新两个动作 op 上报零写)。
+#: 开拓商店三字段、主角光环选中卡位、投资策略候选的分组(观察上报唯一写端;
+#: 买商品、刷新两个动作 op 上报零写;选卡动作 op 只读分组、不改它)。
 _OBSERVATION_ONLY_FIELDS: tuple[str, ...] = (
     'train_shop_balance', 'train_shop_cards', 'train_shop_spent',
-    'aura_selected_slot',
+    'aura_selected_slot', 'invest_strategy_groups',
 )
 
 

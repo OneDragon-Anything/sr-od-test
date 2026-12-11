@@ -61,3 +61,17 @@ def test_already_empty_slots_are_not_written() -> None:
     clear_stale_payloads(gs, '货币战争-备战', actor='cw_loop_route_clear')
 
     assert gs.write_seq == writes_before, '全是空槽:一次都不写'
+
+
+def test_invest_strategy_groups_clear_off_screen_keep_on_own_screen() -> None:
+    """投资策略的分组和名单同属一屏:在屏时留着;离开这一屏清成 None——不清的话动作 op 会按旧分组整组入账。"""
+    groups = (('选择一个', (1,)), ('两个都带走', (2, 3)))
+    gs = game_state_of(SimpleNamespace())
+    gs.observe(gs.invest_strategy_groups, groups, sig=_SIG)
+
+    clear_stale_payloads(gs, '货币战争-投资策略', actor='mcp_route_clear')
+    assert gs.invest_strategy_groups.value == groups, '属屏在屏:分组留着'
+
+    clear_stale_payloads(gs, '货币战争-备战', actor='cw_loop_route_clear')
+    assert gs.invest_strategy_groups.value is None
+    assert gs.invest_strategy_groups.evidence == 'left_screen'

@@ -6,6 +6,7 @@
   都取自这一次的读数;
 - 读到了卡名、但对不上名单:状态容器一步不写,交回失败;
 - 一张卡名都没读到:状态容器里这一屏会写的两样都不写,交回空候选(画面 op 的决策节点据此显式失败);
+- 分组形态:分组随名单同一次写进状态容器;点击点的纵坐标用分组形态的卡名带;有组里的卡没读全 = 状态容器不写,交回失败;
 - 观察器调它一次,给 agent 的结果取自同一份读数(卡名是画面上的写法);没写状态的那一帧回执带原因,
   读数照样给;
 - 没有对局上下文、传图片路径读的历史图:都不写,回执原因写明,读数照样有。
@@ -29,6 +30,7 @@ from sr_od.application.currency_war.operations.cw_screen import (
     cw_screen_invest_strategy_observer as omod,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_invest_strategy_observer import (
+    STRATEGY_GROUPS_INCOMPLETE_REASON,
     STRATEGY_NAMES_UNLISTED_REASON,
     STRATEGY_NAMES_UNREAD_REASON,
     InvestStrategyObserver,
@@ -47,6 +49,10 @@ _CANONICAL = [('固定理财', 460, 489), ('退化', 960, 489), ('爆晶矿·金
 _SLOTS = [(1, 477, 855), (1, 976, 855), (0, 1474, 855)]
 #: 状态容器里刷新次数的键是名字归一以后的写法。
 _LEFT_MAP = {'固定理财': 1, '退化': 1, '爆晶矿·金': 0}
+#: 分组形态的一帧(存档帧 take_two 的读数):三张卡、两个组;刷新次数一条对应一个组,右组两张卡是同一条。
+_GROUPED_OPTIONS = [('远见', 511, 569), ('伙伴总动员', 1004, 569), ('和平手枪祝福', 1407, 569)]
+_GROUPED_GROUPS = (('选择一个', (1,)), ('两个都带走', (2, 3)))
+_GROUPED_SLOTS = [(1, 525, 840), (1, 1217, 840), (1, 1217, 840)]
 
 
 def _reading(**overrides) -> InvestStrategyFrameReading:
@@ -93,6 +99,7 @@ def test_observe_reads_frame_once_and_reports(test_context: SrTestContext,
     assert obs.invest_strategy.options == _CANONICAL
     assert _state(match.gs) == (['固定理财', '退化', '爆晶矿·金'], _LEFT_MAP)
     assert match.gs.invest_strategy_opts_xy.value == _points(test_context)
+    assert match.gs.invest_strategy_groups.value == (), '常规形态:观察到了、不分组'
 
 
 def test_unlisted_names_write_nothing(test_context: SrTestContext,
@@ -133,7 +140,51 @@ def test_unread_names_write_nothing_and_hand_back_empty_options(
     assert obs.invest_strategy.options == [] and obs.names_unread is True
     assert _state(match.gs) == before
     assert receipt['written'] is False and receipt['reason'] == STRATEGY_NAMES_UNREAD_REASON
-    assert receipt['extras'] == {'strategies': []}
+    assert receipt['extras'] == {'strategies': [], 'strategy_groups': []}
+
+
+def test_grouped_form_writes_groups_and_clicks_on_grouped_name_row(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """分组形态:分组随名单同一次写进状态容器;右组两张卡的刷新次数是组的那一条;点击点的横坐标照卡名,
+    纵坐标用分组形态的卡名带(卡名比常规形态靠下约 80 像素)。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_invest_strategy_frame',
+                        lambda ctx, screen: _reading(options=list(_GROUPED_OPTIONS),
+                                                     options_canonical=list(_GROUPED_OPTIONS),
+                                                     refresh_slots=list(_GROUPED_SLOTS),
+                                                     groups=list(_GROUPED_GROUPS)))
+
+    obs = omod.observe_invest_strategy_screen(test_context, object(), session=match.session)
+
+    assert obs.invest_strategy is not None and obs.invest_strategy.groups == _GROUPED_GROUPS
+    assert match.gs.invest_strategy_opts.value == ['远见', '伙伴总动员', '和平手枪祝福']
+    assert match.gs.invest_strategy_groups.value == _GROUPED_GROUPS
+    assert match.gs.strategy_refresh_left.value == {'远见': 1, '伙伴总动员': 1, '和平手枪祝福': 1}
+    row = area_center(test_context, '区域-卡名行-带走形态', INVEST_STRATEGY_SCREEN)
+    assert row is not None
+    assert match.gs.invest_strategy_opts_xy.value == [(x, row.y) for _n, x, _y in _GROUPED_OPTIONS]
+
+
+def test_grouped_form_with_a_group_not_fully_read_writes_nothing(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """分组形态,但右组只读到一张卡:状态容器里这一屏会写的都不动,交回的载荷是空;回执带原因,
+    读到的两张卡照样给 agent。少一张卡还写的话,选了这组以后对局状态会少一张卡的效果。"""
+    match = _match(test_context, monkeypatch)
+    monkeypatch.setattr(omod, 'read_invest_strategy_frame',
+                        lambda ctx, screen: _reading(
+                            options=_GROUPED_OPTIONS[:2], options_canonical=_GROUPED_OPTIONS[:2],
+                            refresh_slots=_GROUPED_SLOTS[:2],
+                            groups=[('选择一个', (1,)), ('两个都带走', (2,))]))
+    before = _state(match.gs)
+
+    obs = omod.observe_invest_strategy_screen(test_context, object(), session=match.session)
+    receipt = InvestStrategyObserver().observe(test_context, object(), None)
+
+    assert obs.groups_incomplete is True and obs.invest_strategy is None
+    assert _state(match.gs) == before
+    assert match.gs.invest_strategy_groups.value is None
+    assert receipt['written'] is False and receipt['reason'] == STRATEGY_GROUPS_INCOMPLETE_REASON
+    assert [s['name'] for s in receipt['extras']['strategies']] == ['远见', '伙伴总动员']
 
 
 def test_observer_on_historical_image_writes_nothing(test_context: SrTestContext,
