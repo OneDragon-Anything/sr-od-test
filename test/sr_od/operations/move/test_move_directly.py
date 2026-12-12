@@ -1,5 +1,6 @@
-"""MoveDirectly 的战后放宽期:读到战后交接就站住,以锚点为中心放大范围找位置,连续两轮相近才确认。
+"""MoveDirectly 的战后放宽期与被困重找。
 
+放宽期:读到战后交接就站住,以锚点为中心放大范围找位置,连续两轮相近才确认。
 期望表现:巡逻后的有效交接让指令进放宽期,第一轮就算位置(不走「第一轮用起点」的捷径);没确认时
 不转向、不前进,三轮的查找中心都是锚点,第三轮才确认并立即朝目标走;传给匹配的位置检查只查离锚点
 距离、没有直线;满 5 秒没确认以「无法识别坐标」结束;放宽期每一轮都提交攻击检测,检测说被怪锁定
@@ -8,6 +9,14 @@
 出处:MoveDirectly.after_fight_handoff_valid_seconds / after_fight_extra_seconds /
 after_fight_confirm_distance / after_fight_timeout_seconds 四个常量,
 与 _enter_after_fight / _cal_pos_after_fight / _confirm_after_fight_pos 的契约(战后放宽详设)。
+
+被困重找(仅模拟宇宙打开):判定被困时先重找位置,范围按 refind_radii 逐级扩大到整张大地图;
+找到的位置离原以为的不到 refind_near_distance 判确实被挡住、照旧脱困;20 格以上且把握不低于
+refind_min_confidence 判位置错了、改用新位置并进来源「被困重找」的放宽期(走路秒数按 0 算);
+改用过的位置下次被困只在整张大地图上核实;一段移动最多改用 refind_max_adopt_times 次;
+基类不重找,MoveDirectlyInSimUni 打开。
+出处:MoveDirectly.refind_radii / refind_near_distance / refind_min_confidence /
+refind_max_adopt_times 四个常量,与 _refind_position / _judge_refind 的契约(被困重找详设)。
 """
 
 import time
@@ -18,6 +27,9 @@ import numpy as np
 from one_dragon.base.geometry.point import Point
 from one_dragon.base.matcher.match_result import MatchResult
 from one_dragon.base.operation.operation_base import OperationResult
+from sr_od.application.sim_universe.operations.move_v1.move_directly_in_sim_uni import (
+    MoveDirectlyInSimUni,
+)
 from sr_od.context.context_pos_info import ContextPosInfo
 from sr_od.operations.move.move_directly import MoveDirectly
 from sr_od.sr_map import large_map_utils
@@ -31,11 +43,12 @@ START = Point(1014, 478)
 TARGET = Point(2000, 2000)
 
 
-def _make_op() -> MoveDirectly:
+def _make_op(cls: type[MoveDirectly] = MoveDirectly) -> MoveDirectly:
     """构造被测指令:真实 ContextPosInfo 管交接,mock 掉画面/检测/控制器,匹配由测试按剧本喂结果。"""
     ctx = MagicMock()
     ctx.pos_info = ContextPosInfo()
     ctx.controller.is_moving = False
+    ctx.controller.screenshot.return_value = (1.0, MM)  # 重找会现截一帧
     ctx.controller.cal_move_distance_by_time.side_effect = lambda seconds: RUN_SPEED * seconds
     ctx.world_patrol_fx_should_use_tech = False
     ctx.is_fx_world_patrol_tech = False
@@ -45,7 +58,7 @@ def _make_op() -> MoveDirectly:
     ctx.yolo_detector.should_attack_in_world_last_result.return_value = False
     lm_info = MagicMock()
     lm_info.gray.shape = LM_SHAPE
-    op = MoveDirectly(ctx, lm_info, START, TARGET, no_run=True)
+    op = cls(ctx, lm_info, START, TARGET, no_run=True)
     return op
 
 
@@ -251,3 +264,155 @@ def test_internal_fight_after_normal_walk_enters_widen_with_recorded_pos() -> No
     assert _pt_eq(op.after_fight_anchor, op.pos[-1])
     assert _pt_eq(op.after_fight_anchor, walked.center)
     assert op.after_fight_walk_seconds == 2.5
+
+
+def _make_sim_op() -> MoveDirectlyInSimUni:
+    """构造打开了被困重找的模拟宇宙移动指令,其余与 _make_op 相同。"""
+    return _make_op(MoveDirectlyInSimUni)
+
+
+def _stuck_pos(op: MoveDirectly) -> None:
+    """把记录点摆成被困形态:全部挤在起点,首尾距离远小于被困阈值。"""
+    op.pos = [START] * MoveDirectly.max_len
+
+
+def _patch_get_rid_of_stuck():
+    """桩掉脱困指令,execute 返回成功、耗时 1 秒。"""
+    stuck_cls = patch(f'{_MODULE}.GetRidOfStuck')
+    return stuck_cls
+
+
+def test_refind_near_result_verdict_stuck_and_get_rid() -> None:
+    """重找到的位置离原来以为的不到 20 格:判确实被挡住,位置不变,照旧脱困。"""
+    op = _make_sim_op()
+    _stuck_pos(op)
+    near = MatchResult(0.5, 1009, 473, 10, 10)  # 中心 (1014, 478) 与原以为的位置重合
+    _mock_match(op, [near])
+    patch_cut, patch_analyse = _patch_minimap()
+
+    with patch_cut, patch_analyse, _patch_get_rid_of_stuck() as stuck_cls:
+        stuck_cls.return_value.execute.return_value = OperationResult(success=True, data=1.0)
+        result = op.move_in_stuck()
+
+    assert result is None
+    assert stuck_cls.return_value.execute.call_count == 1  # 照旧脱困
+    assert op.do_cal_pos.call_count == 1
+    call = op.do_cal_pos.call_args_list[0]
+    assert call.args[1] == large_map_utils.get_large_map_rect_by_pos(
+        LM_SHAPE, MM.shape[:2], (START.x, START.y, MoveDirectly.refind_radii[0]))
+    assert call.args[2] is None  # 重找不做位置检查
+    assert op.refind_adopt_times == 0
+    assert op.refind_unverified is False
+    assert op.after_fight_anchor is None  # 没进放宽期
+
+
+def test_refind_far_confident_result_adopts_into_widen() -> None:
+    """20 格以上且把握 0.85 以上:改用新位置,不脱困,进来源「被困重找」的放宽期且走路秒数按 0 算。"""
+    op = _make_sim_op()
+    _stuck_pos(op)
+    far = MatchResult(0.9, 1095, 495, 10, 10)  # 中心 (1100, 500) 离原以为的位置约 89 格
+    _mock_match(op, [far])
+    patch_cut, patch_analyse = _patch_minimap()
+
+    with patch_cut, patch_analyse, _patch_get_rid_of_stuck() as stuck_cls:
+        result = op.move_in_stuck()
+
+    assert result is None  # 改用位置 这一次不脱困
+    assert stuck_cls.return_value.execute.call_count == 0
+    assert len(op.pos) == 1 and _pt_eq(op.pos[0], far.center)  # 记录点只剩新位置
+    assert op.refind_adopt_times == 1
+    assert op.refind_unverified is True  # 改用的位置还没核实
+    assert _pt_eq(op.after_fight_anchor, far.center)  # 放宽期锚点是新位置
+    assert op.after_fight_walk_seconds == 0.0
+    assert op.after_fight_pending is None
+    assert op.after_fight_first_cal_time == 0.0  # 站两轮从头数
+
+
+def test_refind_inconclusive_levels_escalate_to_whole_map() -> None:
+    """前几级不下结论:范围按 65、100、200 逐级变大,最后查整张大地图;整张图判被挡住后照旧脱困。"""
+    op = _make_sim_op()
+    _stuck_pos(op)
+    far_low = MatchResult(0.5, 1095, 495, 10, 10)  # 远但把握不到 0.85 不下结论
+    near = MatchResult(0.9, 1009, 473, 10, 10)
+    _mock_match(op, [far_low, far_low, far_low, near])
+    patch_cut, patch_analyse = _patch_minimap()
+
+    with patch_cut, patch_analyse, _patch_get_rid_of_stuck() as stuck_cls:
+        stuck_cls.return_value.execute.return_value = OperationResult(success=True, data=1.0)
+        result = op.move_in_stuck()
+
+    assert result is None
+    assert op.do_cal_pos.call_count == 4
+    calls = op.do_cal_pos.call_args_list
+    expected_rects = [large_map_utils.get_large_map_rect_by_pos(
+        LM_SHAPE, MM.shape[:2], (START.x, START.y, radius)) for radius in MoveDirectly.refind_radii]
+    assert [call.args[1] for call in calls[:3]] == expected_rects  # 逐级变大
+    assert calls[3].args[1] is None  # 最后是整张大地图
+    assert all(call.args[2] is None for call in calls)
+    assert stuck_cls.return_value.execute.call_count == 1  # 整张图判确实被挡住 照旧脱困
+    assert op.refind_adopt_times == 0
+
+
+def test_refind_unverified_checks_whole_map_only() -> None:
+    """上一次改用的位置还没核实:下一次被困不逐级,只在整张大地图上核实,核完清除标记。"""
+    op = _make_sim_op()
+    _stuck_pos(op)
+    op.refind_unverified = True
+    near = MatchResult(0.9, 1009, 473, 10, 10)  # 整张图最佳就在原位置附近 核实通过
+    _mock_match(op, [near])
+    patch_cut, patch_analyse = _patch_minimap()
+
+    with patch_cut, patch_analyse, _patch_get_rid_of_stuck() as stuck_cls:
+        stuck_cls.return_value.execute.return_value = OperationResult(success=True, data=1.0)
+        result = op.move_in_stuck()
+
+    assert result is None
+    assert op.do_cal_pos.call_count == 1
+    call = op.do_cal_pos.call_args_list[0]
+    assert call.args[1] is None and call.args[2] is None  # 只查整张大地图
+    assert op.refind_unverified is False
+    assert op.refind_adopt_times == 0  # 核实通过 保留 不计改用
+    assert stuck_cls.return_value.execute.call_count == 1  # 照旧脱困
+
+
+def test_refind_stops_after_max_adopts() -> None:
+    """改用满 3 次:再被困不再重找,直接按真被挡住脱困。"""
+    op = _make_sim_op()
+    _stuck_pos(op)
+    op.refind_adopt_times = MoveDirectly.refind_max_adopt_times
+    _mock_match(op, [])
+    patch_cut, patch_analyse = _patch_minimap()
+
+    with patch_cut, patch_analyse, _patch_get_rid_of_stuck() as stuck_cls:
+        stuck_cls.return_value.execute.return_value = OperationResult(success=True, data=1.0)
+        result = op.move_in_stuck()
+
+    assert result is None
+    assert op.do_cal_pos.call_count == 0
+    assert stuck_cls.return_value.execute.call_count == 1
+    assert op.refind_adopt_times == MoveDirectly.refind_max_adopt_times
+    assert op.after_fight_anchor is None
+
+
+def test_refind_runs_on_sim_uni_subclass_only() -> None:
+    """基类不重找直接脱困;模拟宇宙子类才先重找。"""
+    near = MatchResult(0.9, 1009, 473, 10, 10)
+    patch_cut, patch_analyse = _patch_minimap()
+
+    base_op = _make_op()
+    _stuck_pos(base_op)
+    _mock_match(base_op, [near])  # 就算能找到也轮不到重找
+    with patch_cut, patch_analyse, _patch_get_rid_of_stuck() as stuck_cls:
+        stuck_cls.return_value.execute.return_value = OperationResult(success=True, data=1.0)
+        assert base_op.move_in_stuck() is None
+    assert base_op.do_cal_pos.call_count == 0
+    assert stuck_cls.return_value.execute.call_count == 1
+
+    sim_op = _make_sim_op()
+    _stuck_pos(sim_op)
+    _mock_match(sim_op, [near])
+    with patch_cut, patch_analyse, _patch_get_rid_of_stuck() as stuck_cls:
+        stuck_cls.return_value.execute.return_value = OperationResult(success=True, data=1.0)
+        assert sim_op.move_in_stuck() is None
+    assert sim_op.do_cal_pos.call_count == 1  # 子类先重找
+    assert stuck_cls.return_value.execute.call_count == 1  # 近处结论确实被挡住 照旧脱困
