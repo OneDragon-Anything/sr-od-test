@@ -27,6 +27,7 @@ from sr_od.application.currency_war.kernel.cw_bond_equips import (
     _recount_board,
     achieved_tiers,
     count_activated_bonds,
+    equip_bond_grants,
     recount_activation,
     recount_activation_tagged,
     unit_bond_tags,
@@ -72,6 +73,35 @@ def test_equip_granted_traits_counted(equips: list[str],
     """装备授予的羁绊计入羁绊计数:星徽已有不重复,卡带无条件加一。"""
     monkeypatch.setitem(cw_bond_equips._TAPE_BOND_GRANTS, _TAPE, ('欢愉',))
     assert _recount_board([Unit('爻光', star=3, equips=equips)]) == expected
+
+
+# ===== 卡带效果文字解析(真实注册表数据)=====
+
+@pytest.mark.parametrize(('tape', 'bond'), [
+    ('欢愉卡带', '欢愉'),
+    ('星核猎手卡带', '星核猎手'),
+    ('幻月游戏卡带', '幻月游戏'),
+])
+def test_tape_grants_parsed_from_registry(tape: str, bond: str) -> None:
+    """真实注册表的卡带解析出羁绊授予,羁绊名以羁绊注册表为准
+    (出处:assets/game_data/cw_equipment/equipments.json,句式「X羁绊+1」)。
+    「幻月游戏卡带+：幻月游戏羁绊+1」里卡带名自带「幻月游戏」,
+    不能把「幻月游戏卡带+：幻月游戏」整串当成羁绊名。"""
+    assert cw_bond_equips._TAPE_BOND_GRANTS[tape] == (bond,)
+    assert equip_bond_grants(tape) == (bond,)
+
+
+def test_hacker_mod_without_bond_effect_grants_nothing() -> None:
+    """不给羁绊加数的骇客改件零授予(效果文字没有羁绊+1 句式)。"""
+    assert equip_bond_grants('扑满病毒') == ()
+    assert equip_bond_grants('数据拷贝仪') == ()
+
+
+def test_registry_tape_counts_extra_bond() -> None:
+    """真实注册表的卡带上身,羁绊计数多 1:出身已有「欢愉」的爻光
+    戴欢愉卡带,欢愉计 2 = 自身 1 + 卡带 1(无条件加一,可双计)。"""
+    assert _recount_board([Unit('爻光', star=3, equips=['欢愉卡带'])]) == {
+        _GUILD: 1, '欢愉': 2}
 
 
 # ===== 激活计数 =====
