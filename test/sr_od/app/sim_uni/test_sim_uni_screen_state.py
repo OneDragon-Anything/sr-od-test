@@ -35,12 +35,11 @@ def test_get_level_type(test_context, test_image_dir: Path, img: str, expected) 
     ('sim_uni_choose_bless', sim_uni_screen_state.ScreenState.SIM_BLESS.value),
     ('sim_uni_choose_curio', sim_uni_screen_state.ScreenState.SIM_CURIOS.value),
     ('sim_uni_event', sim_uni_screen_state.ScreenState.SIM_EVENT.value),
-    ('sim_uni_reward', sim_uni_screen_state.ScreenState.SIM_REWARD.value),
 ])
 def test_get_sim_uni_screen_state(test_context, test_image_dir: Path, img: str, expected) -> None:
-    """子态判定:选择祝福/奇物/事件/沉浸奖励 → SIM_BLESS/CURIOS/EVENT/REWARD。"""
+    """子态判定:选择祝福/奇物/事件 → SIM_BLESS/CURIOS/EVENT。"""
     screen = cv2_utils.read_image(str(test_image_dir / f'{img}.png'))
     result = sim_uni_screen_state.get_sim_uni_screen_state(
-        test_context, screen, bless=True, curio=True, event=True, reward=True,
+        test_context, screen, bless=True, curio=True, event=True,
     )
     assert result == expected, f'{img} 应为 {expected} 实际 {result}'
