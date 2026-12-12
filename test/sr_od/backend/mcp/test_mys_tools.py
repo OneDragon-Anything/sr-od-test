@@ -682,14 +682,12 @@ DETAIL_SAMPLE_PATH: Path = (
 #: 锁「描述文案定死」；工具契约正本 =
 #: docs/develop/sr_od/backend/mys.md「MCP 工具」节）
 ROSTER_DETAIL_DESC_OPENING: str = (
-    '获取崩坏:星穹铁道全角色名册明细（每名角色的遗器六件套词条明细/位面饰品/'
+    '获取崩坏:星穹铁道全角色名册明细（每名角色的隧洞遗器和位面饰品的词条明细/'
     '星魂/行迹/属性面板，词条与面板属性均为中文名，含套装名与已激活套装效果）'
     '——账号练度全量明细：练度评估/缺口分析/毕业面板对照用这个全量入口'
     '（角色概况用 mys_get_characters 即可）。'
     '全量回包约 1MB，会被客户端截断（只能看到开头少数角色）：只要少数角色的'
-    '明细（如实打前复查阵容练度、逐角色缺口分析）必须传 names 只取所需；'
-    '点名未命中名册的角色在 message 里列出，不影响其余角色。'
-    '会话过期时返回 session_expired 并提示重新登录，不清除任何本机数据'
+    '明细（如实打前复查阵容练度、逐角色缺口分析）必须传 names 只取所需。'
 )
 
 
@@ -959,6 +957,9 @@ def test_roster_detail_tool_description_and_registration() -> None:
     assert '不清除任何本机数据' in desc
     assert '约 1MB' in desc
     assert '必须传 names' in desc
+    # 点名没找到的角色名记在哪、会话过期是不是单独一种返回:这两句写在 Returns 段
+    assert '没找到的角色名写在 message 里' in desc
+    assert 'status 是 session_expired 时' in desc
     # 新参数在 input_schema 可见（MCP 客户端参数列表里看得到 names）
     params = mcp._tool_manager._tools['mys_get_roster_detail'].parameters
     assert 'names' in params.get('properties', {})
