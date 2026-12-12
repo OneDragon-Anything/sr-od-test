@@ -11,7 +11,7 @@
   monkeypatch):该函数曾对空 plan_list 死循环,已在 ``TrailblazePowerConfig.check_plan_run_times``
   加空 list 守卫修复(见 ``.debug/temp/zzz/2026-07-29-check-plan-empty-infinite-loop.md``);本测试
   用 test 实例(99)跑,兼作该修复的回归守卫(谁回退修复就卡住暴露)。
-- ``execute_plan``(挑战,含 SimUniApp / ChallengeOrnamentExtraction / UseTrailblazePower,消耗体力)
+- ``execute_plan``(挑战,含 ChallengeOrnamentExtraction / UseTrailblazePower,消耗体力)
   需 running + 消耗,不 mock。
 """
 
