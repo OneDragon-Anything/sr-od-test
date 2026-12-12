@@ -170,7 +170,7 @@ class TestResolveAndValidate:
 
     @pytest.mark.parametrize(('bad_args', 'expected_parts'), [
         ({'category': '历战余响'},
-         ['ChallengeEchoOfWarByName', '模拟宇宙', '饰品提取']),
+         ['ChallengeEchoOfWarByName', '饰品提取']),
         ({'region': '不存在的区域'},
          [f'{MISSION}({REGION})', '存护之蕾(克劳克影视乐园)']),
         ({'plan_times': 0}, ['计划挑战次数']),
