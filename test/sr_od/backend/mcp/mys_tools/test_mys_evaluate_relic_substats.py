@@ -71,9 +71,11 @@ def test_registered_name_annotations_and_description_contract() -> None:
     assert doc.startswith('评估遗器副词条的命中情况')
     assert '本工具不内置任何默认口径' in doc
     assert '未传口径的角色不评估' in doc
-    assert '共评估 N 名角色，M 名未命中名册' in doc
+    # 评估了几名角色、几名没在名册里找到:说明里不再写 message 模板，改在 Returns 段交代 results 和 not_found
+    assert 'status 是 success 时' in doc
+    assert 'results:' in doc and 'not_found:' in doc
     assert 'session_expired' in doc and 'verification_required' in doc
-    assert '``criteria`` 为空列表' in doc
+    assert 'criteria 为空列表' in doc
     assert '角色明细' in doc
 
 
