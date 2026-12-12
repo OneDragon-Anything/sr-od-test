@@ -174,8 +174,9 @@ def test_char_list_all_with_cost_filter() -> None:
 
 def test_char_base_skills_single_hit_only() -> None:
     """常规技能只在按名字查到恰好一个角色时才带(内容来自 base_skills_of);
-    列清单与模糊多命中为空;字段说明写着空列表的几种来路(对局里的 agent 读不到
-    服务日志,只能靠字段说明分清空列表的来路)。出处 = CwCharInfo.base_skills 字段说明。"""
+    列清单与模糊多命中为空;字段说明和工具说明正文都写着空列表的几种来路(对局里的 agent 读不到
+    服务日志;有的客户端只把说明正文给 agent 看,看不到返回字段的说明)。
+    出处 = CwCharInfo.base_skills 字段说明 + cw_char_lookup 工具说明正文。"""
     walter = lookup_cw_char('瓦尔特', base_skills_of=_stub_base_skills)
     assert [(s.tag, s.name, s.desc) for s in walter.matches[0].base_skills] == [('战技', '桩技能', '固定内容')]
 
@@ -192,6 +193,9 @@ def test_char_base_skills_single_hit_only() -> None:
     assert '列清单与模糊命中多个时为空列表' in field_desc
     assert '官方接口不通' in field_desc and '官方词条还没做完' in field_desc and '没登记对' in field_desc
     assert '服务日志' in field_desc
+
+    tool_doc = _registered_tools()['cw_char_lookup'].description or ''
+    assert '官方接口不通' in tool_doc and '官方词条还没做完' in tool_doc and '没登记对' in tool_doc
 
 
 def test_char_base_skills_empty_when_source_fails() -> None:
