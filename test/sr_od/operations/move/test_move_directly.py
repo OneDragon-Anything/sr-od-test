@@ -5,7 +5,9 @@
 不转向、不前进,三轮的查找中心都是锚点,第三轮才确认并立即朝目标走;传给匹配的位置检查只查离锚点
 距离、没有直线;满 5 秒没确认以「无法识别坐标」结束;放宽期每一轮都提交攻击检测,检测说被怪锁定
 就进内部打斗;内部打斗打完进放宽期,已在放宽期里再打一场走路秒数相加,存着的结果作废、从头数两轮;
-登记超过 2 秒作废,下一条移动不放宽;确认后直线检查的起点换成确认的位置。
+登记超过 2 秒作废,下一条移动不放宽;确认后直线检查的起点换成确认的位置;放宽期的移动距离先按
+6 位小数去掉浮点误差再向上取整,只算一次存进 after_fight_move_distance,日志印的半径与实际查找
+范围读的是同一个数。
 出处:MoveDirectly.after_fight_handoff_valid_seconds / after_fight_extra_seconds /
 after_fight_confirm_distance / after_fight_timeout_seconds 四个常量,
 与 _enter_after_fight / _cal_pos_after_fight / _confirm_after_fight_pos 的契约(战后放宽详设)。
@@ -23,6 +25,7 @@ import time
 from unittest.mock import MagicMock, patch
 
 import numpy as np
+import pytest
 
 from one_dragon.base.geometry.point import Point
 from one_dragon.base.matcher.match_result import MatchResult
@@ -264,6 +267,40 @@ def test_internal_fight_after_normal_walk_enters_widen_with_recorded_pos() -> No
     assert _pt_eq(op.after_fight_anchor, op.pos[-1])
     assert _pt_eq(op.after_fight_anchor, walked.center)
     assert op.after_fight_walk_seconds == 2.5
+
+
+@pytest.mark.parametrize('press_times, expected_distance, expected_radius', [
+    pytest.param([0.5, 0.3, 0.3, 0.3], 102, 107, id='walk 1.40s'),
+    pytest.param([0.3] * 7, 123, 128, id='walk 2.10s'),
+    pytest.param([0.25], 68, 73, id='walk 0.25s'),
+    pytest.param([0.0], 60, 65, id='walk 0s'),
+])
+def test_widen_move_distance_rounds_error_off_then_up(
+        press_times: list[float], expected_distance: int, expected_radius: int) -> None:
+    """放宽期移动距离先按 6 位小数去掉浮点误差再向上取整,字段、日志半径、查找范围是同一个数。
+
+    期望表现:走路秒数按生产按键的方式逐次累加后,after_fight_move_distance 等于
+    跑速×(累计秒数+after_fight_extra_seconds) 去误差再向上取整;「放宽期开始」印的半径等于
+    字段加 5;传给匹配的截取范围等于用锚点和这个字段截出来的范围。walk 1.40s 一组带着偏大的
+    浮点误差,省掉去误差会多算 1 格印成 108;walk 2.10s 一组带着偏小的误差,不取整会印成 127。
+    出处:MoveDirectly.after_fight_extra_seconds 与 _enter_after_fight 的取整规则
+    (走路秒数是 0.05 秒的整数倍,乘跑速后最多一位小数,6 位小数足以与误差分开;战后放宽详设)。
+    """
+    op = _make_op()
+    _mock_match(op, [_result_at(1000, 400)])
+    patch_cut, patch_analyse = _patch_minimap()
+    with patch_cut, patch_analyse, patch(f'{_MODULE}.log') as mock_log:
+        for seconds in press_times:  # 生产里每次按键进一次放宽期 秒数在指令上逐次累加
+            op._enter_after_fight(seconds, '巡逻后')
+
+        assert op.after_fight_move_distance == expected_distance
+        radius_lines = [call for call in mock_log.info.call_args_list if '放宽期开始' in call.args[0]]
+        assert radius_lines[-1].args[2] == expected_radius  # 格式串后第 1 个参数是指令名 第 2 个是半径
+
+        op._cal_pos_after_fight(MM, time.time())
+
+    assert op.do_cal_pos.call_args_list[0].args[1] == large_map_utils.get_large_map_rect_by_pos(
+        LM_SHAPE, MM.shape[:2], (START.x, START.y, op.after_fight_move_distance))
 
 
 def _make_sim_op() -> MoveDirectlyInSimUni:
