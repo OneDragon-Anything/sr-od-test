@@ -1,13 +1,13 @@
 """mys_evaluate_relic_substats 注册层单测（description 契约 + roster_data
 双路径信封语义）。
 
-出处：评估工具注册层设计契约（工具描述/Returns 段定死文案、roster_data
+出处：评估工具注册层设计契约（工具说明里的关键句、roster_data
 缺省自拉与非 success 透传；工具契约正本 = docs/develop/sr_od/backend/mys.md
 「MCP 工具」节）。覆盖判据（注册成功、四态信封可达、双路径可达）。计算层行为由
 ``test/sr_od/backend/mcp/test_relic_eval_tools.py`` 锁定，本文件只锁注册层。
 
-零副作用：控制器经 ``monkeypatch`` 注入桩（模块级 ``_controller`` 预设即被
-``_get_controller`` 直接返回），不触网、不装配真实控制器。
+零副作用：控制器经 ``monkeypatch`` 注入桩（桩预设进按账号实例分的 ``_controllers``
+字典，``_get_controller`` 按当前实例下标取到它），不触网、不装配真实控制器。
 """
 
 from unittest.mock import MagicMock
@@ -57,8 +57,8 @@ def _register_tool(monkeypatch: pytest.MonkeyPatch, stub: _StubController) -> ca
 
 
 def test_registered_name_annotations_and_description_contract() -> None:
-    """注册成功 + 名称/只读标注/title/description 定死文案关键句
-    （design §2.2 描述与 Returns 段逐字落地的可核查锚点）。"""
+    """注册成功 + 名称/只读标注/title;说明以固定的第一句开头,带「不内置默认口径」
+    这类关键句和 Returns 段的各分支(核查的是关键句,不是逐字比对)。"""
     fake = _RecordingMcp()
     register_mys_tools(fake, MagicMock(name='SrBackendContext'))
 
