@@ -7,7 +7,7 @@
   技能原文(双技能一 front 一 back、各星级只给一份;系统单位空;list_all 同带)、
   常规技能 base_skills 只在按名字查到恰好一个角色时才带(内容来自注入的来源函数,
   内容本身归 test_cw_char_base_skills):列清单与模糊多命中为空、来源抛异常时为空且
-  其余信息照常、字段说明写着空列表的几种来路;
+  其余信息照常、空列表的几种来路只写在工具说明正文;
 - 羁绊域:精确(欢愉逐档效果)、计数方式特例(千星商会 STAR3)、阵营过滤 list_all;
 - 装备域:精确(配方拼接)、星徽类效果文本、分类过滤 list_all、多命中 ambiguous;
 - 道具域:精确命中透传注册表条目(效果原文与注册表一致)、别名与圆点写法归一
@@ -35,7 +35,6 @@ from sr_od.application.currency_war.knowledge.cw_char_base_skills import (
     get_char_base_skills,
 )
 from sr_od.backend.mcp.cw_lookup_tools import (
-    CwCharInfo,
     lookup_cw_affix,
     lookup_cw_char,
     lookup_cw_equip,
@@ -174,9 +173,9 @@ def test_char_list_all_with_cost_filter() -> None:
 
 def test_char_base_skills_single_hit_only() -> None:
     """常规技能只在按名字查到恰好一个角色时才带(内容来自 base_skills_of);
-    列清单与模糊多命中为空;字段说明和工具说明正文都写着空列表的几种来路(对局里的 agent 读不到
-    服务日志;有的客户端只把说明正文给 agent 看,看不到返回字段的说明)。
-    出处 = CwCharInfo.base_skills 字段说明 + cw_char_lookup 工具说明正文。"""
+    列清单与模糊多命中为空;空列表的几种来路只写在工具说明正文(对局里的 agent 读不到
+    服务日志;有的客户端只把说明正文给 agent 看,看不到返回字段的说明,所以字段说明只留这个字段是什么)。
+    出处 = cw_char_lookup 工具说明正文。"""
     walter = lookup_cw_char('瓦尔特', base_skills_of=_stub_base_skills)
     assert [(s.tag, s.name, s.desc) for s in walter.matches[0].base_skills] == [('战技', '桩技能', '固定内容')]
 
@@ -188,13 +187,9 @@ def test_char_base_skills_single_hit_only() -> None:
     assert ambiguous.status == 'ambiguous'
     assert all(m.base_skills == [] for m in ambiguous.matches)
 
-    field_desc = CwCharInfo.model_fields['base_skills'].description or ''
-    assert '只有按名字查到恰好一个角色时才带' in field_desc
-    assert '列清单与模糊命中多个时为空列表' in field_desc
-    assert '官方接口不通' in field_desc and '官方词条还没做完' in field_desc and '没登记对' in field_desc
-    assert '服务日志' in field_desc
-
     tool_doc = _registered_tools()['cw_char_lookup'].description or ''
+    assert '只有按名字查到恰好一个普通角色时才去取' in tool_doc
+    assert '①这次是列清单,或者按包含关系找到了多个' in tool_doc
     assert '官方接口不通' in tool_doc and '官方词条还没做完' in tool_doc and '没登记对' in tool_doc
 
 
