@@ -305,12 +305,16 @@ def test_screen_crud_tools_convert_and_raise() -> None:
 
 
 def test_get_screen_detail_renders_and_raises() -> None:
-    """get_screen_detail:成功数据渲染 markdown,失败透传 ScreenInfoError(不渲染错误文案)。"""
+    """get_screen_detail:成功数据渲染 markdown,失败透传 ScreenInfoError(不渲染错误文案)。
+
+    期望表现:工具说明点名让 agent 去返回文字里找的标记,渲染出来的文字里必须真的有;
+    改了渲染文字的标记而没同步改说明(或反过来),agent 就按说明找不到那一行。
+    """
     from sr_od.backend.backend_context import ScreenInfoError
 
     mcp, backend = _mcp_with_backend()
     backend.get_screen_detail.return_value = {
-        'screen_name': '邮件', 'screen_id': 'mail', 'pc_alt': False,
+        'screen_name': '邮件', 'screen_id': 'mail', 'pc_alt': True,
         'area_count': 1,
         'areas': [{'area_name': '标题', 'id_mark': True, 'pc_rect': [1, 1, 100, 30],
                    'text': '邮件', 'lcs_percent': 0.5, 'template_id': '',
@@ -324,6 +328,14 @@ def test_get_screen_detail_renders_and_raises() -> None:
     assert isinstance(out, str)
     assert '画面档:邮件' in out
     assert '查询失败' not in out
+    assert '能走到的画面' in out
+    assert '本画面 pc_alt=true' in out
+
+    backend.get_screen_detail.return_value = {
+        'screen_name': '邮件', 'screen_id': 'mail', 'pc_alt': False,
+        'area_count': 0, 'areas': [], 'goto_neighbors': [],
+    }
+    assert '(这个画面还没有任何区域)' in fn(screen_name='邮件')
 
     backend.get_screen_detail.side_effect = ScreenInfoError('画面名未找到: 邮箱')
     with pytest.raises(ScreenInfoError, match='画面名未找到'):
