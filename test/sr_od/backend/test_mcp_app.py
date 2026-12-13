@@ -830,7 +830,9 @@ def test_analyze_screen_state_sync_survives_serialization() -> None:
 _OPEN_AND_ENTER = 'sr_od.operations.enter_game.open_and_enter_game.OpenAndEnterGame'
 # 带必填参数的 SR op fixture(替换原 ZZZ MapTransport——SR 侧无等价 op,旧测试长期 skip 死占位)
 _GET_RID_OF_STUCK = 'sr_od.operations.move.get_rid_of_stuck.GetRidOfStuck'
-_CHARGE_PLAN_ITEM = 'sr_od.application.charge_plan.charge_plan_config.ChargePlanItem'
+# 真实存在、但不是 Operation 的类(返回模型):锁的是「解析得出、但不是 Operation 子类」这一支,
+# 不是「模块导入失败」
+_NON_OPERATION_CLASS = 'sr_od.backend.schemas.RunStartOut'
 
 
 def test_registers_operation_tools() -> None:
@@ -906,8 +908,8 @@ def test_describe_operation_error_on_bad_op() -> None:
     from sr_od.backend.mcp.service_app import make_describe_operation
 
     backend = MagicMock()
-    with pytest.raises(ValueError):
-        make_describe_operation(backend)(_CHARGE_PLAN_ITEM)
+    with pytest.raises(ValueError, match='不是 Operation 子类'):
+        make_describe_operation(backend)(_NON_OPERATION_CLASS)
 
 
 def test_describe_operation_accepts_short_name() -> None:
@@ -993,8 +995,8 @@ def test_run_operation_rejects_non_operation() -> None:
     from sr_od.backend.mcp.service_app import make_run_operation
 
     backend = MagicMock()
-    with pytest.raises(ValueError):
-        asyncio.run(make_run_operation(backend)(op_id=_CHARGE_PLAN_ITEM, block=False))
+    with pytest.raises(ValueError, match='不是 Operation 子类'):
+        asyncio.run(make_run_operation(backend)(op_id=_NON_OPERATION_CLASS, block=False))
     backend.start_run.assert_not_called()
 
 
