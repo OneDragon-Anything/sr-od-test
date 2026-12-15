@@ -1,21 +1,19 @@
-"""ChallengeOrnamentExtraction 接调开关与补充处理的剧本测试。
+"""ChallengeOrnamentExtraction 接调开关与弹窗取消的剧本测试。
 
-锁的设计约定(出处 = 类型文档 docs/develop/sr_od/application/trailblaze_power/missions/ornament_extraction.md,落地见
-src/sr_od/application/div_uni/operations/ornamenet_extraction.py):
+锁的设计约定(出处 = src/sr_od/application/div_uni/operations/ornamenet_extraction.py 的
+类型文档与节点实现):
 - 进面板先调游戏的「快捷补充开拓力」开关(quick_restore 缺省为真并传给单元),
   单元失败这一轮按失败结束,后续节点一概不走;
 - 「选择挑战次数」每次都调「选次数」操作单元,只要 1 次也一样
   (开关调成关时面板上的数大于够打的次数,不点挑战会被弹窗拦下);
-- 「等待副本加载」探到开拓力弹框:不允许补充点取消后按「开拓力不足」就地结束,
-  补充单元不被调;允许补充交「补充开拓力」;
-- 补充落点分流:已开打接战斗链、在面板重新点挑战、补不了按「开拓力不足」结束;
-- 缺口 = 单次开拓力 × max(0, 次数 − 沉浸器),沉浸器读不到按 0(缺口只会估大);
+- 「等待副本加载」探到开拓力弹框:点取消后按「开拓力不足」就地结束
+  (应用层换下一个计划),不再在没有副本的画面上接着跑;
 - 饰品提取的挑战面板(挪了、没挪)经框架画面判定认成「挑战副本」
   ——调开关单元的入口判定靠它(真实识别,不用剧本)。
 
-流程素材 = screens/挑战副本/饰品提取-面板行*.webp、screens/拟造花萼-金/编队.webp;
+流程素材 = screens/挑战副本/饰品提取-面板行*.webp;
 开拓力弹框在面板上的帧测试仓没有,等待副本加载的区域命中由 screen_utils 桩按
-识别轮次脚本控制;补充单元、战斗链各子 op 全部打桩,锁的是节点图路由与参数传导。
+识别轮次脚本控制;战斗链各子 op 全部打桩,锁的是节点图路由与参数传导。
 """
 from __future__ import annotations
 
@@ -41,8 +39,6 @@ from sr_od.application.div_uni.operations.ornamenet_extraction import (
     ChallengeOrnamentExtraction,
 )
 from sr_od.interastral_peace_guide.guide_def import GuideMission
-from sr_od.interastral_peace_guide.power_resource_reader import ResourceBarReadings
-from sr_od.operations.challenge.restore_trailblaze_power import RestoreTrailblazePower
 from sr_od.screen_state import battle_screen_state
 
 _PANEL_FRAME = ('挑战副本', '饰品提取-面板行未上移')
@@ -124,10 +120,9 @@ def _stub_screen_utils(monkeypatch: pytest.MonkeyPatch, ctrl: FixtureController,
     return clicks
 
 
-def _stub_sub_ops(monkeypatch: pytest.MonkeyPatch,
-                  restore_status: str | None = None) -> MagicMock:
+def _stub_sub_ops(monkeypatch: pytest.MonkeyPatch) -> None:
     """桩全部子 op:传送/选存档/支援/选次数/调开关/走位/开战照常成功,
-    等待战斗结果回战斗成功;补充单元桩返回 restore_status,返回其 MagicMock 供断言。"""
+    等待战斗结果回战斗成功。"""
     ok = OperationResult(success=True)
     monkeypatch.setattr(oe_module, 'GuideTransport', MagicMock(return_value=_stub_op(ok)))
     monkeypatch.setattr(oe_module, 'ChooseOeFile', MagicMock(return_value=_stub_op(ok)))
@@ -140,27 +135,12 @@ def _stub_sub_ops(monkeypatch: pytest.MonkeyPatch,
     battle_ok = OperationResult(success=True,
                                 status=battle_screen_state.ScreenState.BATTLE_SUCCESS.value)
     monkeypatch.setattr(oe_module, 'WaitBattleResult', MagicMock(return_value=_stub_op(battle_ok)))
-    # 节点按 RestoreTrailblazePower.STATUS_* 类常量做状态分流,裸桩会读成自动属性,把常量赋回桩
-    restore_cls = MagicMock()
-    for name in ('STATUS_RESTORED_TEAM', 'STATUS_RESTORED_PANEL',
-                 'STATUS_RESTORED_FIGHTING', 'STATUS_CANNOT_RESTORE'):
-        setattr(restore_cls, name, getattr(RestoreTrailblazePower, name))
-    restore_cls.return_value = _stub_op(OperationResult(success=True, status=restore_status))
-    monkeypatch.setattr(oe_module, 'RestoreTrailblazePower', restore_cls)
-    return restore_cls
 
 
 def _stub_op(result: OperationResult):
     stub = MagicMock()
     stub.execute.return_value = result
     return stub
-
-
-def _stub_read_bar(monkeypatch: pytest.MonkeyPatch, immersifier: int | None) -> None:
-    """桩顶栏读数:immersifier 传 None 表示沉浸器读不到。"""
-    def fake(ctx, screen, screen_name: str, ticket_leading: bool = False) -> ResourceBarReadings:
-        return ResourceBarReadings(power=_MISSION_POWER, immersifier=immersifier)
-    monkeypatch.setattr(oe_module, 'read_resource_bar', fake)
 
 
 def _make_mission() -> MagicMock:
@@ -180,8 +160,7 @@ def test_choose_times_called_for_single_run_and_default_quick_restore(
     fixture_controller.set_phases([{'frame': _PANEL_FRAME, 'exit': ('on_action',)},
                                    {'frame': _PANEL_FRAME}])
     _stub_screen_utils(monkeypatch, fixture_controller, {1: _FIGHT_SCENE})
-    _stub_sub_ops(monkeypatch, restore_status=RestoreTrailblazePower.STATUS_RESTORED_FIGHTING)
-    _stub_read_bar(monkeypatch, immersifier=0)
+    _stub_sub_ops(monkeypatch)
     switch_cls = MagicMock(return_value=_stub_op(OperationResult(success=True)))
     monkeypatch.setattr(oe_module, 'SetQuickRestoreSwitch', switch_cls)
     choose_cls = MagicMock(return_value=_stub_op(OperationResult(success=True)))
@@ -224,136 +203,26 @@ def test_switch_adjust_failure_fails_dispatch(
     assert clicks == []
 
 
-def test_popup_without_allow_ends_power_insufficient(
+def test_popup_ends_power_insufficient(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """不允许补充(缺省)时探到开拓力弹框:点取消后按「开拓力不足」成功结束,
-    补充单元不被调。"""
+    """探到开拓力弹框:点取消后按「开拓力不足」成功结束(应用层换下一个计划)。"""
     _require_frames(test_context, [_PANEL_FRAME])
     fixture_controller.set_phases([{'frame': _PANEL_FRAME, 'exit': ('on_action',)},
                                    {'frame': _PANEL_FRAME}])
     clicks = _stub_screen_utils(monkeypatch, fixture_controller,
                                 {1: {_POWER_POPUP_TITLE}})
-    restore_cls = _stub_sub_ops(monkeypatch)
+    _stub_sub_ops(monkeypatch)
 
     op = _WatchedOe(test_context, mission=_make_mission(), run_times=1)
     result = _run(test_context, op)
 
     assert result.success
     assert result.status == ChallengeOrnamentExtraction.STATUS_POWER_INSUFFICIENT
-    restore_cls.assert_not_called()
     assert ('挑战副本', '开拓力弹框-取消') in clicks
     assert ('饰品提取', '按钮-开始挑战') in clicks
-
-
-def test_restore_then_fighting_continues_battle_chain(
-    test_context: SrTestContext,
-    fixture_controller: FixtureController,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """允许补充且补上、画面已开打:缺口扣掉沉浸器能覆盖的部分,补充单元带
-    「已补充-已开打」回来后直接接向红点移动,战斗链走到成功结束。"""
-    _require_frames(test_context, [_PANEL_FRAME])
-    fixture_controller.set_phases([{'frame': _PANEL_FRAME, 'exit': ('on_action',)},
-                                   {'frame': _PANEL_FRAME}])
-    _stub_screen_utils(monkeypatch, fixture_controller,
-                       {1: _FIGHT_SCENE | {_POWER_POPUP_TITLE}})
-    restore_cls = _stub_sub_ops(
-        monkeypatch, restore_status=RestoreTrailblazePower.STATUS_RESTORED_FIGHTING)
-    _stub_read_bar(monkeypatch, immersifier=1)
-    move_cls = oe_module.SimUniMoveToEnemyByMiniMap
-
-    op = _WatchedOe(test_context, mission=_make_mission(), run_times=1,
-                    allow_reserve=True, allow_fuel=True)
-    result = _run(test_context, op)
-
-    assert result.success
-    assert restore_cls.call_args.kwargs['cost'] == 0
-    assert restore_cls.call_args.kwargs['allow_reserve'] is True
-    assert restore_cls.call_args.kwargs['allow_fuel'] is True
-    assert move_cls.call_count == 1
-
-
-def test_immersifier_unreadable_full_gap_on_power(
-    test_context: SrTestContext,
-    fixture_controller: FixtureController,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """顶栏读不到沉浸器:缺口按全用开拓力算(单次 × 次数),缺口只会估大。"""
-    _require_frames(test_context, [_PANEL_FRAME])
-    fixture_controller.set_phases([{'frame': _PANEL_FRAME, 'exit': ('on_action',)},
-                                   {'frame': _PANEL_FRAME}])
-    _stub_screen_utils(monkeypatch, fixture_controller,
-                       {1: _FIGHT_SCENE | {_POWER_POPUP_TITLE}})
-    restore_cls = _stub_sub_ops(
-        monkeypatch, restore_status=RestoreTrailblazePower.STATUS_RESTORED_FIGHTING)
-    _stub_read_bar(monkeypatch, immersifier=None)
-
-    op = _WatchedOe(test_context, mission=_make_mission(), run_times=1,
-                    allow_reserve=True, allow_fuel=True)
-    result = _run(test_context, op)
-
-    assert result.success
-    assert restore_cls.call_args.kwargs['cost'] == _MISSION_POWER * 1
-
-
-def test_restore_to_panel_reclicks_challenge(
-    test_context: SrTestContext,
-    fixture_controller: FixtureController,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """补充后落回面板:带「要重新开始挑战」回「点击挑战」再点一次,
-    第二次等待副本加载无弹窗,照常开打打满次数成功结束。"""
-    _require_frames(test_context, [_PANEL_FRAME])
-    fixture_controller.set_phases([{'frame': _PANEL_FRAME, 'exit': ('on_action',)},
-                                   {'frame': _PANEL_FRAME, 'exit': ('on_action',)},
-                                   {'frame': _PANEL_FRAME}])
-    scenes = {1: {_POWER_POPUP_TITLE}, 2: _FIGHT_SCENE}
-    clicks = _stub_screen_utils(monkeypatch, fixture_controller, scenes)
-    restore_cls = _stub_sub_ops(
-        monkeypatch, restore_status=RestoreTrailblazePower.STATUS_RESTORED_PANEL)
-    _stub_read_bar(monkeypatch, immersifier=0)
-    move_cls = oe_module.SimUniMoveToEnemyByMiniMap
-
-    op = _WatchedOe(test_context, mission=_make_mission(), run_times=1,
-                    allow_reserve=True, allow_fuel=True)
-    result = _run(test_context, op)
-
-    assert result.success
-    assert restore_cls.call_count == 1
-    assert move_cls.call_count == 1
-    challenge_clicks = [c for c in clicks if c == ('饰品提取', '按钮-开始挑战')]
-    assert len(challenge_clicks) == 2
-
-
-def test_restore_cannot_restore_ends_power_insufficient(
-    test_context: SrTestContext,
-    fixture_controller: FixtureController,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """补不了:按「开拓力不足」就地结束,不走战斗路,挑战只点过一次。"""
-    _require_frames(test_context, [_PANEL_FRAME])
-    fixture_controller.set_phases([{'frame': _PANEL_FRAME, 'exit': ('on_action',)},
-                                   {'frame': _PANEL_FRAME}])
-    clicks = _stub_screen_utils(monkeypatch, fixture_controller,
-                                {1: {_POWER_POPUP_TITLE}})
-    restore_cls = _stub_sub_ops(
-        monkeypatch, restore_status=RestoreTrailblazePower.STATUS_CANNOT_RESTORE)
-    _stub_read_bar(monkeypatch, immersifier=0)
-    move_cls = oe_module.SimUniMoveToEnemyByMiniMap
-
-    op = _WatchedOe(test_context, mission=_make_mission(), run_times=1,
-                    allow_reserve=True, allow_fuel=True)
-    result = _run(test_context, op)
-
-    assert result.success
-    assert result.status == ChallengeOrnamentExtraction.STATUS_POWER_INSUFFICIENT
-    assert restore_cls.call_count == 1
-    assert move_cls.call_count == 0
-    challenge_clicks = [c for c in clicks if c == ('饰品提取', '按钮-开始挑战')]
-    assert len(challenge_clicks) == 1
 
 
 @pytest.mark.parametrize('state', ['饰品提取-面板行上移', '饰品提取-面板行未上移'])

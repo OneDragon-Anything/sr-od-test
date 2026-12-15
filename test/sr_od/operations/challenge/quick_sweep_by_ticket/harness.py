@@ -69,10 +69,10 @@ class _WatchedSweep(WatchdogOperationMixin, QuickSweepByTicket):
 
     watchdog_max_rounds: int = 150
 
-    def __init__(self, ctx, unit_power: int, max_times: int, allow_reserve: bool = False,
+    def __init__(self, ctx, unit_power: int, max_times: int, quick_restore: bool = False,
                  on_sweep_success: Callable[[int, int, int], None] | None = None) -> None:
         QuickSweepByTicket.__init__(self, ctx, unit_power=unit_power, max_times=max_times,
-                                    allow_reserve=allow_reserve, on_sweep_success=on_sweep_success)
+                                    quick_restore=quick_restore, on_sweep_success=on_sweep_success)
         self.need_check_game_win = False
 
 

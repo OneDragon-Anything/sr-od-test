@@ -1,15 +1,15 @@
-"""UseTrailblazePower 副本路线分流的剧本测试(调开关、券刷、补充三条路接入后)。
+"""UseTrailblazePower 副本路线分流的剧本测试(调开关、券刷、弹窗取消三条路接入后)。
 
 锁设计约定(src/sr_od/application/trailblaze_power/use_trailblaze_power.py 节点图):
 - 进面板先调游戏的「快捷补充开拓力」开关;培养目标例外——要调成开时跳过,要调成关时
   照常调、调不成就不打;调不成这一轮失败,不点「挑战」也不回大世界收尾;
 - 开了快速刷取先券刷:全完成去完成后退出;没刷够(七个「没刷」状态都在单元成功里)
   接回战斗路;点了确认以后出错先回大世界、再带着 sweep_error 按失败结束;
+- 券刷单元拿到的是 quick_restore(开关档位)原样传导;
 - 「选择次数」只要 1 次也调「选次数」操作单元和面板对数(面板上的数可能留着上次的值);
-- 游戏开关关着时点「挑战」弹「开拓力补充」窗:允许补充走补充单元(编队/已开打落点,
-  回面板的环三次为限后放弃),不允许或补不了清零记账去完成后退出、不点弹窗上的取消;
-- 「再来一次」后的弹窗同样分流;不允许补充时取消后去完成后退出,不回等待战斗结果
-  重复记账。
+- 游戏开关关着时点「挑战」弹「开拓力补充」窗:清零记账、点弹窗上的「开拓力弹框-取消」,
+  带状态「开拓力弹框-取消」去完成后退出,不进战斗;
+- 「再来一次」后的弹窗同样处理,取消后去完成后退出,不回等待战斗结果重复记账。
 游戏事实:快捷补充开拓力是全局、会记住的开关,关着时开拓力不够点挑战游戏弹窗拦截。
 剧本素材 = sr-od-test/screens/ 的存档帧(开拓力补充弹窗/默认 实机帧)。
 """
@@ -34,7 +34,6 @@ from sr_od.interastral_peace_guide.guide_def import (
     GuideTab,
 )
 from sr_od.operations.challenge.quick_sweep_by_ticket import QuickSweepByTicket
-from sr_od.operations.challenge.restore_trailblaze_power import RestoreTrailblazePower
 
 _PANEL = ('挑战副本', '拟造花萼-金-面板行未上移')
 _POPUP = ('开拓力补充弹窗', '默认')
@@ -43,7 +42,7 @@ _SUCCESS = ('战斗画面', '挑战成功')
 _WORLD = ('大世界', '普通')
 
 _CANCEL_RECT = (590, 707, 905, 755)
-"""「开拓力补充」弹窗的取消按钮区,断言「不点弹窗上的取消」用"""
+"""「开拓力补充」弹窗的取消按钮区,断言取消按钮的点击落点用"""
 
 # 战斗打完一场退出的完整剧本:面板点挑战 → 确认无弹窗重试耗尽 → 编队两桩 → 开始挑战
 # 点击推进 → 战斗轮询到结算 → 点退出关卡 → 大世界
@@ -74,12 +73,10 @@ class _WatchedUseTP(WatchdogOperationMixin, UseTrailblazePower):
 
     def __init__(self, ctx: SrTestContext, mission: GuideMission, *,
                  plan_times: int, on_battle_success=None,
-                 use_fast_ticket: bool = False, allow_reserve: bool = False,
-                 allow_fuel: bool = False, quick_restore: bool = True) -> None:
+                 use_fast_ticket: bool = False, quick_restore: bool = True) -> None:
         UseTrailblazePower.__init__(self, ctx, mission, team_num=1, plan_times=plan_times,
                                     on_battle_success=on_battle_success,
                                     use_fast_ticket=use_fast_ticket,
-                                    allow_reserve=allow_reserve, allow_fuel=allow_fuel,
                                     quick_restore=quick_restore)
         self.need_check_game_win = False
 
@@ -164,10 +161,10 @@ def _install_sweep_stub(monkeypatch: pytest.MonkeyPatch, *,
     captured: dict = {}
 
     class _StubSweep:
-        def __init__(self, ctx, unit_power: int, max_times: int, allow_reserve: bool,
+        def __init__(self, ctx, unit_power: int, max_times: int, quick_restore: bool,
                      on_sweep_success=None):
             captured.update(unit_power=unit_power, max_times=max_times,
-                            allow_reserve=allow_reserve, on_sweep_success=on_sweep_success)
+                            quick_restore=quick_restore, on_sweep_success=on_sweep_success)
 
         def execute(self):
             if fail:
@@ -181,29 +178,6 @@ def _install_sweep_stub(monkeypatch: pytest.MonkeyPatch, *,
 
     monkeypatch.setattr(use_tp_module, 'QuickSweepByTicket', _StubSweep)
     return captured
-
-
-def _install_restore_stub(monkeypatch: pytest.MonkeyPatch, *,
-                          status: str, success: bool = True) -> list[dict]:
-    """补充单元桩:记录每次构造的参数,execute 按给定结果返回;
-    带上真单元的状态常量——节点路由读的是模块名上的类属性。"""
-    constructed: list[dict] = []
-
-    class _StubRestore:
-        STATUS_RESTORED_TEAM = RestoreTrailblazePower.STATUS_RESTORED_TEAM
-        STATUS_RESTORED_PANEL = RestoreTrailblazePower.STATUS_RESTORED_PANEL
-        STATUS_RESTORED_FIGHTING = RestoreTrailblazePower.STATUS_RESTORED_FIGHTING
-        STATUS_CANNOT_RESTORE = RestoreTrailblazePower.STATUS_CANNOT_RESTORE
-
-        def __init__(self, ctx, cost: int, allow_reserve: bool, allow_fuel: bool):
-            constructed.append({'cost': cost, 'allow_reserve': allow_reserve,
-                                'allow_fuel': allow_fuel})
-
-        def execute(self):
-            return SimpleNamespace(success=success, status=status, data=None)
-
-    monkeypatch.setattr(use_tp_module, 'RestoreTrailblazePower', _StubRestore)
-    return constructed
 
 
 def _install_choose_times_stub(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, str]]:
@@ -350,6 +324,7 @@ class TestSweepRouting:
 
         assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
         assert switch_captured['turn_on'] is True
+        assert sweep_captured['quick_restore'] is True  # 开关档位原样传给券刷单元
         assert sweep_captured['max_times'] == 2
         assert sweep_captured['unit_power'] == 10
         assert op.finish_times == 2
@@ -459,7 +434,7 @@ class TestDecideAndChooseTimes:
 
 
 class TestConfirmPopupBranch:
-    """两个「确认」节点探到「开拓力补充」弹窗时的分流。"""
+    """两个「确认」节点探到「开拓力补充」弹窗时的处理。"""
 
     def _install_popup_found(self, monkeypatch: pytest.MonkeyPatch,
                              op: UseTrailblazePower) -> list[str]:
@@ -480,10 +455,10 @@ class TestConfirmPopupBranch:
 
     @pytest.mark.parametrize('confirm_method', ['confirm_after_click_challenge',
                                                 'confirm_after_challenge_again'])
-    def test_disallow_cancels_and_clears_account(
+    def test_popup_cancels_and_clears_account(
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
             confirm_method: str) -> None:
-        """不允许补充:弹窗在时保持现状——清零记账、点取消、状态「开拓力弹框-取消」。"""
+        """弹窗在时:清零记账、点取消、状态「开拓力弹框-取消」。"""
         calls: list[tuple[int, int]] = []
         op = UseTrailblazePower(test_context, _make_mission(), team_num=1, plan_times=1,
                                 on_battle_success=lambda t, p: calls.append((t, p)))
@@ -496,27 +471,8 @@ class TestConfirmPopupBranch:
         assert calls == [(0, 200)]
         assert clicked == ['开拓力弹框-取消']
 
-    @pytest.mark.parametrize('confirm_method', ['confirm_after_click_challenge',
-                                                'confirm_after_challenge_again'])
-    def test_allow_routes_to_restore(self, test_context: SrTestContext,
-                                     monkeypatch: pytest.MonkeyPatch,
-                                     confirm_method: str) -> None:
-        """允许补充:弹窗在时不清账、不点取消,带「要补充」去补充单元。"""
-        calls: list[tuple[int, int]] = []
-        op = UseTrailblazePower(test_context, _make_mission(), team_num=1, plan_times=1,
-                                allow_reserve=True,
-                                on_battle_success=lambda t, p: calls.append((t, p)))
-        clicked = self._install_popup_found(monkeypatch, op)
-
-        result = getattr(op, confirm_method)()
-
-        assert result.is_success
-        assert result.status == '要补充'
-        assert calls == []
-        assert clicked == []
-
     def test_cancel_statuses_route_to_finish(self, test_context: SrTestContext) -> None:
-        """两条取消路径都通「完成后退出」:确认后的取消(现状)和再来一次后的取消(新加)。"""
+        """两条取消路径都通「完成后退出」。"""
         op = UseTrailblazePower(test_context, _make_mission(), team_num=1, plan_times=1)
         op._init_network()
         for from_node in ('点击挑战后确认', '再来一次后确认'):
@@ -526,121 +482,42 @@ class TestConfirmPopupBranch:
             assert edges[0].node_to.cn == '完成后退出'
 
 
-class TestRestoreFlow:
-    """游戏开关关着、弹窗拦下时的补充路(剧本)。"""
+class TestPopupCancelFlow:
+    """游戏开关关着、点「挑战」弹「开拓力补充」窗时的取消路(剧本)。"""
 
-    def test_restore_lands_team_then_fight(self, test_context: SrTestContext,
-                                           monkeypatch: pytest.MonkeyPatch) -> None:
-        """补充后落在编队 → 选择配队接着打完这一场。"""
-        _require_frames(test_context, [_PANEL, _POPUP, _BATTLE, _SUCCESS, _WORLD])
-        _install_flow_stubs(monkeypatch)
-        _install_switch_stub(monkeypatch)
-        restore_constructed = _install_restore_stub(
-            monkeypatch, status=RestoreTrailblazePower.STATUS_RESTORED_TEAM)
-        calls: list[tuple[int, int]] = []
-        op = _WatchedUseTP(test_context, _make_mission(), plan_times=1,
-                           on_battle_success=lambda t, p: calls.append((t, p)),
-                           allow_reserve=True, quick_restore=False)
-        phases = [
-            {'frame': _PANEL, 'exit': ('on_click_in', '挑战副本', '挑战按钮')},
-            {'frame': _POPUP, 'exit': ('on_click_in', '挑战副本', '开始挑战按钮')},
-            {'frame': _BATTLE, 'exit': ('on_polls', 6)},
-            {'frame': _SUCCESS, 'exit': ('on_click_in', '战斗画面', '退出关卡按钮')},
-            {'frame': _WORLD},
-        ]
-
-        ctrl, result = _run_flow(test_context, monkeypatch, op, phases)
-
-        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
-        assert restore_constructed == [{'cost': 10, 'allow_reserve': True,
-                                        'allow_fuel': False}]
-        assert calls == [(1, 10)]
-        assert ctrl.click_hit_area('挑战副本', '开始挑战按钮')
-
-    def test_restore_lands_fighting_then_finish(self, test_context: SrTestContext,
-                                                monkeypatch: pytest.MonkeyPatch) -> None:
-        """补充后游戏直接开打 → 接「等待战斗结果」打完收尾。"""
-        _require_frames(test_context, [_PANEL, _POPUP, _BATTLE, _SUCCESS, _WORLD])
-        _install_flow_stubs(monkeypatch)
-        _install_switch_stub(monkeypatch)
-        _install_restore_stub(monkeypatch, status=RestoreTrailblazePower.STATUS_RESTORED_FIGHTING)
-        calls: list[tuple[int, int]] = []
-        op = _WatchedUseTP(test_context, _make_mission(), plan_times=1,
-                           on_battle_success=lambda t, p: calls.append((t, p)),
-                           allow_reserve=True, quick_restore=False)
-        phases = [
-            {'frame': _PANEL, 'exit': ('on_click_in', '挑战副本', '挑战按钮')},
-            {'frame': _POPUP, 'exit': ('on_polls', 1)},
-            {'frame': _BATTLE, 'exit': ('on_polls', 6)},
-            {'frame': _SUCCESS, 'exit': ('on_click_in', '战斗画面', '退出关卡按钮')},
-            {'frame': _WORLD},
-        ]
-
-        ctrl, result = _run_flow(test_context, monkeypatch, op, phases)
-
-        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
-        assert calls == [(1, 10)]
-        assert op.finish_times == 1
-
-    def test_restore_panel_ring_limited_to_three(self, test_context: SrTestContext,
-                                                 monkeypatch: pytest.MonkeyPatch) -> None:
-        """补充后回面板的环三次为限:第三次还回面板就清零记账收尾,不再点挑战。"""
-        _require_frames(test_context, [_PANEL, _POPUP])
-        _install_flow_stubs(monkeypatch)
-        _install_switch_stub(monkeypatch)
-        restore_constructed = _install_restore_stub(
-            monkeypatch, status=RestoreTrailblazePower.STATUS_RESTORED_PANEL)
-        back_calls = _install_back_stub(monkeypatch)
-        calls: list[tuple[int, int]] = []
-        op = _WatchedUseTP(test_context, _make_mission(), plan_times=1,
-                           on_battle_success=lambda t, p: calls.append((t, p)),
-                           allow_reserve=True, quick_restore=False)
-        phases = [
-            {'frame': _PANEL, 'exit': ('on_click_in', '挑战副本', '挑战按钮')},
-            {'frame': _POPUP, 'exit': ('on_action',)},
-            {'frame': _POPUP, 'exit': ('on_action',)},
-            {'frame': _POPUP},
-        ]
-
-        ctrl, result = _run_flow(test_context, monkeypatch, op, phases)
-
-        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
-        assert len(restore_constructed) == 3
-        assert calls == [(0, 200)]
-        assert back_calls == [1]
-
-    @pytest.mark.parametrize('restore_success, restore_status', [
-        (True, RestoreTrailblazePower.STATUS_CANNOT_RESTORE),
-        (False, '弹窗关不掉'),
-    ])
-    def test_restore_gives_up_without_clicking_cancel(
-            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
-            restore_success: bool, restore_status: str) -> None:
-        """补不了 / 补充单元失败 → 清零记账去完成后退出,不点弹窗上的取消。"""
-        _require_frames(test_context, [_PANEL, _POPUP])
-        _install_flow_stubs(monkeypatch)
-        _install_switch_stub(monkeypatch)
-        _install_restore_stub(monkeypatch, status=restore_status, success=restore_success)
-        back_calls = _install_back_stub(monkeypatch)
-        calls: list[tuple[int, int]] = []
-        op = _WatchedUseTP(test_context, _make_mission(), plan_times=1,
-                           on_battle_success=lambda t, p: calls.append((t, p)),
-                           allow_reserve=True, quick_restore=False)
-        phases = [
-            {'frame': _PANEL, 'exit': ('on_click_in', '挑战副本', '挑战按钮')},
-            {'frame': _POPUP},
-        ]
-
-        ctrl, result = _run_flow(test_context, monkeypatch, op, phases)
-
-        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
-        assert calls == [(0, 200)]
-        assert back_calls == [1]
-        assert _clicks_in_rect(ctrl, _CANCEL_RECT) == 0
-
-    def test_again_disallow_cancel_no_double_accounting(
+    def test_popup_cancel_goes_to_finish_with_zero_account(
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-        """再来一次后弹窗不允许补充 → 取消后去完成后退出,刚打完的一场不重复记账。
+        """弹窗拦下:清零记账、点弹窗上的取消、去完成后退出,不进战斗、不再点挑战。"""
+        _require_frames(test_context, [_PANEL, _POPUP, _WORLD])
+        _install_flow_stubs(monkeypatch)
+        _install_switch_stub(monkeypatch)
+        back_calls = _install_back_stub(monkeypatch)
+        calls: list[tuple[int, int]] = []
+        op = _WatchedUseTP(test_context, _make_mission(), plan_times=1,
+                           on_battle_success=lambda t, p: calls.append((t, p)),
+                           quick_restore=False)
+        phases = [
+            {'frame': _PANEL, 'exit': ('on_click_in', '挑战副本', '挑战按钮')},
+            {'frame': _POPUP, 'exit': ('on_click_in', '挑战副本', '开拓力弹框-取消')},
+            {'frame': _WORLD},
+        ]
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op, phases)
+
+        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
+        assert calls == [(0, 200)]
+        assert back_calls == [1]
+        assert ctrl.click_hit_area('挑战副本', '开拓力弹框-取消')
+        # 取消是最后一次点击:点完取消没有再点挑战推进战斗(开始挑战按钮区与挑战按钮区重叠,
+        # 不能用「没点到开始挑战」做断言)
+        assert len(ctrl.recorded_clicks) >= 1
+        last = ctrl.recorded_clicks[-1]
+        x1, y1, x2, y2 = _CANCEL_RECT
+        assert x1 <= last.x <= x2 and y1 <= last.y <= y2
+
+    def test_again_popup_cancel_no_double_accounting(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """再来一次后弹窗拦下:取消后去完成后退出,刚打完的一场不重复记账。
 
         plan 48 / 上限 24:第一场记 24 次后还差,点「再来一次」;这是真实节点图里
         能走到「再来一次」的构造(plan 等于两倍单场上限)。
@@ -662,52 +539,4 @@ class TestRestoreFlow:
         assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
         assert calls == [(24, 240), (0, 200)]
         assert back_calls == [1]
-
-    def test_again_restore_then_fight(self, test_context: SrTestContext,
-                                      monkeypatch: pytest.MonkeyPatch) -> None:
-        """再来一次后补充、游戏直接开打 → 接等待战斗结果打完剩下的。"""
-        _require_frames(test_context, [_PANEL, _POPUP, _BATTLE, _SUCCESS, _WORLD])
-        _install_flow_stubs(monkeypatch)
-        _install_switch_stub(monkeypatch)
-        _install_restore_stub(monkeypatch, status=RestoreTrailblazePower.STATUS_RESTORED_FIGHTING)
-        calls: list[tuple[int, int]] = []
-        op = _WatchedUseTP(test_context, _make_mission(), plan_times=48,
-                           on_battle_success=lambda t, p: calls.append((t, p)),
-                           allow_reserve=True, quick_restore=False)
-        phases = _AGAIN_BASE_PHASES + [
-            {'frame': _POPUP, 'exit': ('on_polls', 1)},
-            {'frame': _BATTLE, 'exit': ('on_polls', 6)},
-            {'frame': _SUCCESS, 'exit': ('on_click_in', '战斗画面', '退出关卡按钮')},
-            {'frame': _WORLD},
-        ]
-
-        ctrl, result = _run_flow(test_context, monkeypatch, op, phases)
-
-        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
-        assert calls == [(24, 240), (24, 240)]
-        assert op.finish_times == 48
-
-    @pytest.mark.parametrize('restore_status', [
-        RestoreTrailblazePower.STATUS_RESTORED_PANEL,
-        RestoreTrailblazePower.STATUS_RESTORED_TEAM,
-    ])
-    def test_again_restore_not_fighting_completes(
-            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
-            restore_status: str) -> None:
-        """再来一次后补充、落回面板或编队 → 这次派发已经打了一部分,去完成后退出。"""
-        _require_frames(test_context, [_PANEL, _POPUP, _BATTLE, _SUCCESS])
-        _install_flow_stubs(monkeypatch)
-        _install_switch_stub(monkeypatch)
-        _install_restore_stub(monkeypatch, status=restore_status)
-        back_calls = _install_back_stub(monkeypatch)
-        calls: list[tuple[int, int]] = []
-        op = _WatchedUseTP(test_context, _make_mission(), plan_times=48,
-                           on_battle_success=lambda t, p: calls.append((t, p)),
-                           allow_reserve=True, quick_restore=False)
-        phases = _AGAIN_BASE_PHASES + [{'frame': _POPUP}]
-
-        ctrl, result = _run_flow(test_context, monkeypatch, op, phases)
-
-        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
-        assert calls == [(24, 240)]  # 第二场没打
-        assert back_calls == [1]
+        assert _clicks_in_rect(ctrl, _CANCEL_RECT) >= 1  # 取消按钮确实被点过
