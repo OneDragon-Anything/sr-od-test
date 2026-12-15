@@ -72,6 +72,9 @@ _FULL: bool = bool(os.environ.get('SR_TEST_ID_MARK_FULL'))
 # 委托一张因被 test_assignments_app 作 mock 输入引用暂留原位,待获得物品屏建档后统一迁移。
 _KNOWN_MISFILED: set[tuple[str, str]] = {
     ('委托', '委托领取弹窗'),
+    # 货币战争一张:整页「主角光环与奇遇详情」画面,归在备战目录;被 test_identity_obs 当
+    # 金币负例引用,暂留原位
+    ('货币战争-备战', 'reward_gold_phase2_neg_ceiling'),
 }
 
 # 已知过时 fixture(游戏 UI 改版后元素消失,帧非当前版本典型态):strict xfail,
@@ -96,6 +99,7 @@ _HOST_COVERED_STATES: set[tuple[str, str]] = {
     # —— 帧归备战目录正确,替换属画面事实非识别失败。碰撞面豁免见
     # _ALLOWED_DUAL_HIT 同帧条目。
     ('货币战争-备战', 'rail_badge_capsule_prep_r4'),
+    ('货币战争-备战', 'equipped_confidence_injector_refit'),
     # 茶歇对话的选项卡两态(整页子态:对话箭头模板 id_mark 不在场属画面事实——
     # 选项卡子态已独立建档为 货币战争-茶歇对话-选项(身份锚 = 玩家头像∧选项返回),
     # 主循环按分发清单认它并派同一对话 op(入口双锚分流);卡态帧本档零命中、
@@ -143,6 +147,7 @@ _ALLOWED_DUAL_HIT: dict[tuple[str, str], set[str]] = {
     # CW_DISPATCH_SCREENS(主循环不按它分发,变体态主循环识别为非备战属存量
     # 未接线状态,由备战域后续接线批处置)。
     ('货币战争-备战', 'rail_badge_capsule_prep_r4'): {'货币战争-备战-选择主角'},
+    ('货币战争-备战', 'equipped_confidence_injector_refit'): {'货币战争-备战-选择主角'},
     # 背包筛选面板是右侧抽屉 overlay,不遮父屏(背包-遗器)任何 id_mark
     # (背包/遗器标题在左上、分解按钮在面板外下方,均全可见)→ 父屏对
     # 面板帧 is_precise 属画面事实;运行时消歧:消费 op(SelectBagRelicOp)
