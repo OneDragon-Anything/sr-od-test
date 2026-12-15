@@ -19,13 +19,6 @@
 from __future__ import annotations
 
 import pytest
-
-from sr_od.operations.challenge import set_quick_restore_switch
-from sr_od.operations.challenge.set_quick_restore_switch import (
-    SetQuickRestoreSwitch,
-    SwitchReading,
-    read_quick_restore_switch,
-)
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import (
     FixtureController,
@@ -33,6 +26,13 @@ from test.harness.fixture_controller import (
     enter_running_state,
     fast_sleep,
     reset_running_state,
+)
+
+from sr_od.operations.challenge import set_quick_restore_switch
+from sr_od.operations.challenge.set_quick_restore_switch import (
+    SetQuickRestoreSwitch,
+    SwitchReading,
+    read_quick_restore_switch,
 )
 
 _CROPS_SCREEN = '挑战副本-快捷补充开关'

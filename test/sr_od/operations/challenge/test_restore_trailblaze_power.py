@@ -22,6 +22,14 @@ from __future__ import annotations
 from collections import deque
 
 import pytest
+from test.conftest import SrTestContext
+from test.harness.fixture_controller import (
+    FixtureController,
+    WatchdogOperationMixin,
+    enter_running_state,
+    fast_sleep,
+    reset_running_state,
+)
 
 from one_dragon.base.operation.operation_round_result import OperationRoundResultEnum
 from sr_od.interastral_peace_guide.power_resource_reader import ResourceBarReadings
@@ -32,14 +40,6 @@ from sr_od.operations.challenge.restore_trailblaze_power import (
     _DESC_STELLAR_JADE,
     _KNOWN_DESCRIPTIONS,
     RestoreTrailblazePower,
-)
-from test.conftest import SrTestContext
-from test.harness.fixture_controller import (
-    FixtureController,
-    WatchdogOperationMixin,
-    enter_running_state,
-    fast_sleep,
-    reset_running_state,
 )
 
 _POPUP_FRAME = ('开拓力补充弹窗', '默认')
