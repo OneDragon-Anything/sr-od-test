@@ -3,17 +3,21 @@
 锁的约定见 src/sr_od/interastral_peace_guide/guide_check_power.py 的节点与边（读数解析的
 真实识别链归 test_power_resource_reader.py）：
 
-- read_supplement 为假：结果与原来一致（power/qty 原样，后备、燃料为 0），不读顶栏、
-  不点加号、不开弹窗（历战余响等调用方行为不变；开关的取值由调用方决定）；
+- check_power 读「顶栏-资源条」得开拓力 / 沉浸器（两格排布没有沉浸器那格，按 0），
+  整条读不到时重试、重试耗尽整个操作按失败结束；
+- read_supplement 为假：check_power 读完这一次顶栏后就不再读、不点加号、不开弹窗
+  （历战余响等调用方行为不变；开关的取值由调用方决定）；
 - read_supplement 为真：读顶栏后备 → 点一次加号（按开拓力文字左边缘挑）→ 读弹窗的
   后备和燃料（弹窗的后备覆盖顶栏的）→ 关窗（点取消）→ 汇总；
 - 弹窗已经打开时不再点加号；开拓力读不到时不点加号；
-- 弹窗四轮没打开 / 燃料读不到 / 后备读不到：先关窗再汇总，按 0 算，照样成功；
+- 弹窗四轮没打开 / 燃料读不到：先关窗再汇总，燃料按 0 算，照样成功；
 - 弹窗关不掉：整个操作按失败结束。
 
 识别读数与关窗打桩：顶栏与弹窗读数桩在模块 / 实例层；关窗给 SrOperation 补同签名替身，
 为的是按剧本控制返回值（close_popup 自身的「不在直接过 / 点取消 / 三次关不掉」归
 test_sr_operation.py 锁）。配置不打桩：开关只由构造参数 read_supplement 决定。
+真实识别不打桩的用例（TestGuideCheckPowerRealScreens）用 screens/指南-生存索引/ 的
+三格、两格排布存档帧直调 check_power，锁两种版式的开拓力 / 沉浸器读数映射。
 """
 
 import pytest
@@ -38,10 +42,11 @@ from test.harness.fixture_controller import (
     reset_running_state,
 )
 
-#: 剧本只有一帧：所有识别读数都打了桩，帧内容不参与判定
+#: 剧本只有一帧：流程用例的识别读数都打了桩，帧内容不参与判定（真图用例直调 check_power）
 FRAME: tuple[str, str] = ('指南-生存索引', '默认')
-POWER_QTY: tuple[int, int] = (23, 0)
 READABLE_BAR: ResourceBarReadings = ResourceBarReadings(power=23, reserve=47, power_x=1502)
+#: 带沉浸器读数的顶栏（三格排布），锁 qty 直接取沉浸器数值
+IMMERSIFIER_BAR: ResourceBarReadings = ResourceBarReadings(power=23, reserve=0, immersifier=5, power_x=1502)
 UNREADABLE_BAR: ResourceBarReadings = ResourceBarReadings(power=None, reserve=None, power_x=None)
 
 
@@ -113,8 +118,6 @@ class _Rig:
         self.op: GuideCheckPower = _WatchedGuideCheckPower(test_context, read_supplement=read_supplement)
         self.op._init_watchdog()  # type: ignore[attr-defined]
 
-        self.op.get_power_and_qty = lambda _screen: POWER_QTY
-
         def _fake_click(screen_name: str, area_name: str, **_kw) -> object:
             self.area_clicks.append((screen_name, area_name))
             return self.op.round_success(area_name)
@@ -159,15 +162,16 @@ class TestGuideCheckPowerDeclarations:
 class TestGuideCheckPowerFlow:
     """打桩跑完整 execute()。"""
 
-    def test_without_supplement_result_same_and_no_click(
+    def test_without_supplement_result_same_and_one_bar_read(
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-        """read_supplement 为假：结果和原来一致，不读顶栏、不点加号、不开弹窗。"""
-        rig = _Rig(test_context, monkeypatch, read_supplement=False)
+        """read_supplement 为假：check_power 读一次顶栏，qty 取沉浸器，之后不读、不点、不开窗。"""
+        rig = _Rig(test_context, monkeypatch, read_supplement=False,
+                   top_bar_results=[IMMERSIFIER_BAR])
         result = rig.run(test_context)
         assert result.success
         data: GuidePowerResult = result.data
-        assert (data.power, data.qty, data.reserve_power, data.fuel_count) == (23, 0, 0, 0)
-        assert rig.top_bar_reads == []
+        assert (data.power, data.qty, data.reserve_power, data.fuel_count) == (23, 5, 0, 0)
+        assert rig.top_bar_reads == ['指南-生存索引']
         assert rig.plus_clicks() == []
         assert rig.title_checks == 0
         assert rig.supplement_reads == 0
@@ -211,7 +215,7 @@ class TestGuideCheckPowerFlow:
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
         """打开弹窗时开拓力读不到：重试用尽，一次加号都不点，燃料按 0 照常汇总。"""
         rig = _Rig(test_context, monkeypatch, read_supplement=True,
-                   top_bar_results=[READABLE_BAR, UNREADABLE_BAR],
+                   top_bar_results=[READABLE_BAR, READABLE_BAR, UNREADABLE_BAR],
                    title_found=[False],
                    close_ok=[True])
         result = rig.run(test_context)
@@ -252,19 +256,19 @@ class TestGuideCheckPowerFlow:
         assert rig.supplement_reads >= 1
         assert len(rig.close_calls) == 1
 
-    def test_reserve_unreadable_still_reads_fuel_as_zero(
+    def test_bar_unreadable_whole_op_fails(
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-        """顶栏整条读不到：后备按 0，照样去走读燃料的路（弹窗读数桩接手不了就没开弹窗）。"""
+        """顶栏整条读不到：check_power 重试耗尽，整个操作按失败结束，不点加号、不开窗。"""
         rig = _Rig(test_context, monkeypatch, read_supplement=True,
                    top_bar_results=[UNREADABLE_BAR],
                    title_found=[False],
                    close_ok=[True])
         result = rig.run(test_context)
-        assert result.success
-        data: GuidePowerResult = result.data
-        assert (data.power, data.qty, data.reserve_power, data.fuel_count) == (23, 0, 0, 0)
+        assert not result.success
+        assert result.status == '检测开拓力和沉浸器数量失败'
         assert rig.plus_clicks() == []
-        assert len(rig.close_calls) == 1
+        assert rig.supplement_reads == 0
+        assert rig.close_calls == []
 
     def test_popup_wont_close_fails(
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -279,3 +283,53 @@ class TestGuideCheckPowerFlow:
         assert result.status == '补充弹窗关不掉'
         assert rig.plus_clicks() == [('指南-生存索引', '按钮-开拓力加号-三胶囊')]
         assert rig.supplement_reads == 1
+
+
+class TestGuideCheckPowerRealScreens:
+    """真实存档帧直调 check_power，走真实识别锁两种顶栏版式的读数映射。
+
+    样本见 screens/指南-生存索引/（三格 = 选中「饰品提取」，两格 = 其他类别，无沉浸器格）；
+    预期开拓力取自实机记录里的顶栏数字；解析规则本身归 test_power_resource_reader.py。
+    """
+
+    def _check_power_on(self, test_context: SrTestContext, state: str) -> GuideCheckPower:
+        op = GuideCheckPower(test_context)
+        op.last_screenshot = test_context.load_screen('指南-生存索引', state)
+        result = op.check_power()
+        assert result.is_success, f'{state}: check_power 未成功（{result.status}）'
+        return op
+
+    def test_three_capsules_shipintiqu(self, test_context: SrTestContext) -> None:
+        """三格排布（饰品提取）：开拓力 10、沉浸器 0/12 → qty 0。"""
+        op = self._check_power_on(test_context, '三格-饰品提取')
+        assert (op.power, op.qty) == (10, 0)
+
+    def test_three_capsules_power7(self, test_context: SrTestContext) -> None:
+        """三格排布（饰品提取）：开拓力 7、沉浸器 0。"""
+        op = self._check_power_on(test_context, '三格-饰品提取-开拓力7')
+        assert (op.power, op.qty) == (7, 0)
+
+    def test_two_capsules_qinshisuidong(self, test_context: SrTestContext) -> None:
+        """两格排布（侵蚀隧洞）：开拓力 10、没有沉浸器格 → qty 按 0。"""
+        op = self._check_power_on(test_context, '两格-侵蚀隧洞')
+        assert (op.power, op.qty) == (10, 0)
+
+    def test_two_capsules_power11(self, test_context: SrTestContext) -> None:
+        """两格排布（侵蚀隧洞）：开拓力 11、qty 按 0。"""
+        op = self._check_power_on(test_context, '两格-侵蚀隧洞-开拓力11')
+        assert (op.power, op.qty) == (11, 0)
+
+    def test_two_capsules_ningzhixuying(self, test_context: SrTestContext) -> None:
+        """两格排布（凝滞虚影）：开拓力 12、qty 按 0。"""
+        op = self._check_power_on(test_context, '两格-凝滞虚影')
+        assert (op.power, op.qty) == (12, 0)
+
+    def test_two_capsules_nizaohuajiao_chi(self, test_context: SrTestContext) -> None:
+        """两格排布（拟造花萼赤）：开拓力 12、qty 按 0。"""
+        op = self._check_power_on(test_context, '两格-拟造花萼赤')
+        assert (op.power, op.qty) == (12, 0)
+
+    def test_two_capsules_nizaohuajiao_jin(self, test_context: SrTestContext) -> None:
+        """两格排布（拟造花萼金）：开拓力 12、qty 按 0。"""
+        op = self._check_power_on(test_context, '两格-拟造花萼金')
+        assert (op.power, op.qty) == (12, 0)
