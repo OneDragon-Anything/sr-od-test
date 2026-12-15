@@ -1,15 +1,18 @@
 """UseTrailblazePowerByName 按名字刷开拓力的包装测试。
 
 锁设计约定(出处:UseTrailblazePowerByName 类说明文档;
-docs/develop/sr_od/application/trailblaze_power/README.md「按名字刷本」节):
+docs/develop/sr_od/application/trailblaze_power/README.md「按名字刷本」节;
+迭代 2026-12-15-tb-power-ticket-restore 详设 details/dungeon-routes.md §3.7):
 - 三项对一个关卡:解出来的关卡、配队编号、次数原样交给内层;
 - 构造校验:分类不在四种之内、三项对不上关卡、次数小于 1 各抛 ValueError,消息带指路或候选;
 - 结局不透传:内层成功时按刷成次数、记账回调、失败场次分「刷完」「开拓力不足」「连败放弃」,
   成功状态的数据带刷成次数、失败场次、实际消耗的开拓力;
-- 失败:内层没跑完、收尾回不了大世界、内层成功但未刷满且既非开拓力不足也非连败放弃。
+- 失败:内层没跑完、收尾回不了大世界、内层成功但未刷满且既非开拓力不足也非连败放弃;
+- 四个开关取自体力计划配置的便捷属性,原样传给内层;
+- 返回数据带 tickets_used(读内层同名属性);内层带券刷出错原因时失败文字带上它。
 
-内层 UseTrailblazePower 换成记构造参数的桩,桩按剧本报告刷成次数、失败场次并调记账回调;
-回大世界也换成桩。被测的三个节点都不读屏,不需要存档截图。
+内层 UseTrailblazePower 换成记构造参数的桩,桩按剧本报告刷成次数、失败场次、用券数、
+券刷出错原因并调记账回调;回大世界也换成桩。被测的三个节点都不读屏,不需要存档截图。
 """
 
 from types import SimpleNamespace
@@ -27,6 +30,10 @@ from one_dragon.base.operation.operation_base import OperationResult
 from sr_od.application.trailblaze_power import (
     use_trailblaze_power_by_name as by_name_mod,
 )
+from sr_od.application.trailblaze_power.trailblaze_power_config import (
+    TrailblazePowerConfig,
+)
+from sr_od.application.trailblaze_power.use_trailblaze_power import UseTrailblazePower
 from sr_od.application.trailblaze_power.use_trailblaze_power_by_name import (
     UseTrailblazePowerByName,
 )
@@ -45,6 +52,20 @@ TEAM_NUM: int = 2
 
 # 内层碰到开拓力弹框时调记账回调用的固定参数(use_trailblaze_power.py 的两处弹框分支)
 POWER_INSUFFICIENT_CALLBACK: tuple[int, int] = (0, 200)
+
+# 内层券刷没跑或没出错时 sweep_error 的缺省值
+INNER_SWEEP_ERROR_DEFAULT: str = UseTrailblazePower.SWEEP_ERROR_UNKNOWN
+
+# 四个开关的取值组合:「同时使用后备开拓力和燃料」+不使用券刷 是交付缺省
+SWITCH_COMBOS: dict[str, dict[str, bool]] = {
+    'reserve_and_fuel': {'use_fast_ticket': False, 'allow_reserve': True,
+                         'allow_fuel': True, 'quick_restore': True},
+    'none_with_ticket': {'use_fast_ticket': True, 'allow_reserve': False,
+                         'allow_fuel': False, 'quick_restore': False},
+    'reserve_only': {'use_fast_ticket': False, 'allow_reserve': True,
+                     'allow_fuel': False, 'quick_restore': False},
+}
+DEFAULT_COMBO: str = 'reserve_and_fuel'
 
 # 失败的三种触发:内层没跑完 / 收尾回不了大世界 / 内层成功但未刷满且既非开拓力不足也非连败放弃
 FAILURE_SCRIPTS: dict[str, dict] = {
@@ -76,20 +97,43 @@ def _patch_mission_list(test_context: SrTestContext,
     return target
 
 
+def _patch_switches(monkeypatch: pytest.MonkeyPatch, combo: dict[str, bool]) -> None:
+    """配置的四个便捷属性换成给定组合,四个开关的取值就可控且确定。"""
+    monkeypatch.setattr(TrailblazePowerConfig, 'use_fast_ticket_enabled',
+                        property(lambda self: combo['use_fast_ticket']))
+    monkeypatch.setattr(TrailblazePowerConfig, 'allow_reserve_power',
+                        property(lambda self: combo['allow_reserve']))
+    monkeypatch.setattr(TrailblazePowerConfig, 'allow_fuel',
+                        property(lambda self: combo['allow_fuel']))
+    monkeypatch.setattr(TrailblazePowerConfig, 'quick_restore_on',
+                        property(lambda self: combo['quick_restore']))
+
+
 def _install_stub_inner(monkeypatch: pytest.MonkeyPatch, finish_times: int,
                         battle_fail_times: int, callback_calls: list[tuple[int, int]],
-                        success: bool, status: str) -> dict:
+                        success: bool, status: str, tickets_used: int = 0,
+                        sweep_error: str = INNER_SWEEP_ERROR_DEFAULT) -> dict:
     """内层换成记构造参数的桩:execute 时按剧本调记账回调并返回。"""
     captured: dict = {}
 
     class _StubInner:
         def __init__(self, ctx, mission, team_num, plan_times, support=None,
-                     on_battle_success=None, skip_transport=False):
+                     on_battle_success=None, skip_transport=False,
+                     use_fast_ticket=False, allow_reserve=False,
+                     allow_fuel=False, quick_restore=True):
             captured['mission'] = mission
             captured['team_num'] = team_num
             captured['plan_times'] = plan_times
+            captured['switches'] = {
+                'use_fast_ticket': use_fast_ticket,
+                'allow_reserve': allow_reserve,
+                'allow_fuel': allow_fuel,
+                'quick_restore': quick_restore,
+            }
             self.finish_times = finish_times
             self.battle_fail_times = battle_fail_times
+            self.tickets_used = tickets_used
+            self.sweep_error = sweep_error
             self._on_battle_success = on_battle_success
 
         def execute(self) -> OperationResult:
@@ -121,11 +165,16 @@ def _run(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch, *,
          finish_times: int, battle_fail_times: int = 0,
          callback_calls: list[tuple[int, int]] | None = None,
          inner_success: bool = True, inner_status: str = '退出关卡按钮',
-         back_success: bool = True, back_status: str = '成功') -> SimpleNamespace:
+         back_success: bool = True, back_status: str = '成功',
+         switches: dict[str, bool] | None = None,
+         tickets_used: int = 0,
+         sweep_error: str = INNER_SWEEP_ERROR_DEFAULT) -> SimpleNamespace:
     """按剧本跑完整流程,返回最终结果、内层收到的构造参数、回大世界的调用记录。"""
+    _patch_switches(monkeypatch, switches or SWITCH_COMBOS[DEFAULT_COMBO])
     target = _patch_mission_list(test_context, monkeypatch)
     captured = _install_stub_inner(monkeypatch, finish_times, battle_fail_times,
-                                   callback_calls or [], inner_success, inner_status)
+                                   callback_calls or [], inner_success, inner_status,
+                                   tickets_used=tickets_used, sweep_error=sweep_error)
     back_calls = _install_stub_back(monkeypatch, back_success, back_status)
     op = UseTrailblazePowerByName(test_context, CATEGORY, MISSION, REGION,
                                   PLAN_TIMES, TEAM_NUM)
@@ -160,11 +209,13 @@ class TestResolveAndValidate:
         assert run.result.success, f'刷满应成功,实际 {run.result.status}'
         assert run.result.status == UseTrailblazePowerByName.STATUS_FINISHED
         assert run.captured == {'mission': run.target, 'team_num': TEAM_NUM,
-                                'plan_times': PLAN_TIMES}
+                                'plan_times': PLAN_TIMES,
+                                'switches': SWITCH_COMBOS[DEFAULT_COMBO]}
         assert run.result.data == {
             'finish_times': PLAN_TIMES,
             'battle_fail_times': 0,
             'power_used': POWER * PLAN_TIMES,
+            'tickets_used': 0,
         }
         assert run.back_calls == ['back'], f'刷完要回大世界,实际 {run.back_calls}'
 
@@ -231,3 +282,57 @@ class TestOutcome:
         for part in FAILURE_EXPECTED_PARTS[case]:
             assert part in run.result.status, f'{case} 的状态应带 {part!r}:{run.result.status}'
         assert run.back_calls == ['back'], f'{case} 内层跑完都要走一次收尾,实际 {run.back_calls}'
+
+
+class TestSwitchesAndAccounting:
+    """四个开关取自配置、tickets_used 进返回数据、券刷出错原因进失败文字。"""
+
+    @pytest.mark.parametrize('combo_name', list(SWITCH_COMBOS))
+    def test_switches_come_from_config(
+            self, test_context: SrTestContext,
+            monkeypatch: pytest.MonkeyPatch, combo_name: str) -> None:
+        """四个开关取自配置:「快速刷取」开关决定 use_fast_ticket,「补充开拓力」三档
+        决定 allow_reserve / allow_fuel / quick_restore,原样传给内层。"""
+        combo = SWITCH_COMBOS[combo_name]
+        run = _run(test_context, monkeypatch, finish_times=PLAN_TIMES, switches=combo)
+
+        assert run.captured['switches'] == combo, (
+            f'{combo_name} 组合应原样传给内层,实际 {run.captured["switches"]}'
+        )
+
+    def test_tickets_used_in_return_data(
+            self, test_context: SrTestContext,
+            monkeypatch: pytest.MonkeyPatch) -> None:
+        """tickets_used 在返回数据里:读内层同名属性,券刷用掉的券照实带出。"""
+        run = _run(test_context, monkeypatch, finish_times=PLAN_TIMES, tickets_used=7)
+
+        assert run.result.success, f'刷满应成功,实际 {run.result.status}'
+        assert run.result.data['tickets_used'] == 7, (
+            f'返回数据应带内层的用券数,实际 {run.result.data}'
+        )
+
+    def test_sweep_error_in_failure_message(
+            self, test_context: SrTestContext,
+            monkeypatch: pytest.MonkeyPatch) -> None:
+        """sweep_error 进失败文字:内层没跑完、状态不透明时,失败文字带上券刷的出错原因,
+        排查时看得出是券刷出错。"""
+        run = _run(test_context, monkeypatch, finish_times=0,
+                   inner_success=False, inner_status='异常',
+                   sweep_error='快速刷取出错：拦路的弹窗关不掉')
+
+        assert not run.result.success, f'应失败,实际 {run.result.status}'
+        assert '快速刷取出错：拦路的弹窗关不掉' in run.result.status, (
+            f'失败文字应带券刷出错原因,实际 {run.result.status}'
+        )
+
+    def test_sweep_error_not_appended_when_no_sweep_error(
+            self, test_context: SrTestContext,
+            monkeypatch: pytest.MonkeyPatch) -> None:
+        """券刷没出错(内层 sweep_error 还是初始值)时,失败文字不带「快速刷取出错」字样,
+        免得没跑券刷的失败被误导。"""
+        run = _run(test_context, monkeypatch, **FAILURE_SCRIPTS['inner_failed'])
+
+        assert not run.result.success
+        assert '快速刷取出错' not in run.result.status, (
+            f'券刷没出错时失败文字不应带券刷字样,实际 {run.result.status}'
+        )
