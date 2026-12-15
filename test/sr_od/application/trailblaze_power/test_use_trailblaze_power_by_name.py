@@ -7,7 +7,7 @@ docs/develop/sr_od/application/trailblaze_power/README.md「按名字刷本」�
 - 结局不透传:内层成功时按刷成次数、记账回调、失败场次分「刷完」「开拓力不足」「连败放弃」,
   成功状态的数据带刷成次数、失败场次、实际消耗的开拓力;
 - 失败:内层没跑完、收尾回不了大世界、内层成功但未刷满且既非开拓力不足也非连败放弃;
-- 四个开关取自体力计划配置的便捷属性,原样传给内层;
+- 两个开关取自体力计划配置的便捷属性,原样传给内层;
 - 返回数据带 tickets_used(读内层同名属性);内层带券刷出错原因时失败文字带上它。
 
 内层 UseTrailblazePower 换成记构造参数的桩,桩按剧本报告刷成次数、失败场次、用券数、
@@ -49,22 +49,18 @@ POWER: int = 10
 PLAN_TIMES: int = 6
 TEAM_NUM: int = 2
 
-# 内层碰到开拓力弹框时调记账回调用的固定参数(use_trailblaze_power.py 的两处弹框分支)
+# 内层碰到开拓力弹框时调记账回调用的固定参数(UseTrailblazePower「点击挑战后确认」「再来一次后确认」)
 POWER_INSUFFICIENT_CALLBACK: tuple[int, int] = (0, 200)
 
 # 内层券刷没跑或没出错时 sweep_error 的缺省值
 INNER_SWEEP_ERROR_DEFAULT: str = UseTrailblazePower.SWEEP_ERROR_UNKNOWN
 
-# 四个开关的取值组合:「同时使用后备开拓力和燃料」+不使用券刷 是交付缺省
+# 两个开关的取值组合:「快捷补充开拓力」开着 + 不使用券刷 是交付缺省
 SWITCH_COMBOS: dict[str, dict[str, bool]] = {
-    'reserve_and_fuel': {'use_fast_ticket': False, 'allow_reserve': True,
-                         'allow_fuel': True, 'quick_restore': True},
-    'none_with_ticket': {'use_fast_ticket': True, 'allow_reserve': False,
-                         'allow_fuel': False, 'quick_restore': False},
-    'reserve_only': {'use_fast_ticket': False, 'allow_reserve': True,
-                     'allow_fuel': False, 'quick_restore': False},
+    'restore_on_no_ticket': {'use_fast_ticket': False, 'quick_restore': True},
+    'restore_off_with_ticket': {'use_fast_ticket': True, 'quick_restore': False},
 }
-DEFAULT_COMBO: str = 'reserve_and_fuel'
+DEFAULT_COMBO: str = 'restore_on_no_ticket'
 
 # 失败的三种触发:内层没跑完 / 收尾回不了大世界 / 内层成功但未刷满且既非开拓力不足也非连败放弃
 FAILURE_SCRIPTS: dict[str, dict] = {
@@ -97,14 +93,10 @@ def _patch_mission_list(test_context: SrTestContext,
 
 
 def _patch_switches(monkeypatch: pytest.MonkeyPatch, combo: dict[str, bool]) -> None:
-    """配置的四个便捷属性换成给定组合,四个开关的取值就可控且确定。"""
+    """配置的两个便捷属性换成给定组合,两个开关的取值就可控且确定。"""
     monkeypatch.setattr(TrailblazePowerConfig, 'use_fast_ticket_enabled',
                         property(lambda self: combo['use_fast_ticket']))
-    monkeypatch.setattr(TrailblazePowerConfig, 'allow_reserve_power',
-                        property(lambda self: combo['allow_reserve']))
-    monkeypatch.setattr(TrailblazePowerConfig, 'allow_fuel',
-                        property(lambda self: combo['allow_fuel']))
-    monkeypatch.setattr(TrailblazePowerConfig, 'quick_restore_on',
+    monkeypatch.setattr(TrailblazePowerConfig, 'quick_restore',
                         property(lambda self: combo['quick_restore']))
 
 
@@ -117,16 +109,13 @@ def _install_stub_inner(monkeypatch: pytest.MonkeyPatch, finish_times: int,
 
     class _StubInner:
         def __init__(self, ctx, mission, team_num, plan_times, support=None,
-                     on_battle_success=None, skip_transport=False,
-                     use_fast_ticket=False, allow_reserve=False,
-                     allow_fuel=False, quick_restore=True):
+                     on_battle_success=None, use_fast_ticket=False,
+                     quick_restore=True):
             captured['mission'] = mission
             captured['team_num'] = team_num
             captured['plan_times'] = plan_times
             captured['switches'] = {
                 'use_fast_ticket': use_fast_ticket,
-                'allow_reserve': allow_reserve,
-                'allow_fuel': allow_fuel,
                 'quick_restore': quick_restore,
             }
             self.finish_times = finish_times
@@ -284,14 +273,14 @@ class TestOutcome:
 
 
 class TestSwitchesAndAccounting:
-    """四个开关取自配置、tickets_used 进返回数据、券刷出错原因进失败文字。"""
+    """两个开关取自配置、tickets_used 进返回数据、券刷出错原因进失败文字。"""
 
     @pytest.mark.parametrize('combo_name', list(SWITCH_COMBOS))
     def test_switches_come_from_config(
             self, test_context: SrTestContext,
             monkeypatch: pytest.MonkeyPatch, combo_name: str) -> None:
-        """四个开关取自配置:「快速刷取」开关决定 use_fast_ticket,「补充开拓力」三档
-        决定 allow_reserve / allow_fuel / quick_restore,原样传给内层。"""
+        """两个开关取自配置:「快速刷取」开关决定 use_fast_ticket,
+        「快捷补充开拓力」开关决定 quick_restore,原样传给内层。"""
         combo = SWITCH_COMBOS[combo_name]
         run = _run(test_context, monkeypatch, finish_times=PLAN_TIMES, switches=combo)
 

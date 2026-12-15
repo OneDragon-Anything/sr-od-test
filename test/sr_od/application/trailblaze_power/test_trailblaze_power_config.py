@@ -1,13 +1,14 @@
 """TrailblazePowerConfig 缺省值、落盘、循环清零与预算纯函数测试。
 
 锁的期望表现(出处:src/sr_od/application/trailblaze_power/trailblaze_power_config.py
-的 restore_power / use_fast_ticket / plan_reset_dt / check_plan_run_times / compute_power_budget):
-- 旧配置文件没有新键时,「补充开拓力」缺省 =「同时使用后备开拓力和燃料」、「快速刷取」缺省 =「不使用」、
+的 quick_restore / use_fast_ticket / plan_reset_dt / check_plan_run_times / compute_power_budget):
+- 旧配置文件没有新键时,「快捷补充开拓力」缺省 = 开、「快速刷取」缺省 =「不使用」、
   刷新日为空串(空串当成「和今天不同的日子」,升级后第一次全跑满照常清零)。
-- save() 落盘数据多写 restore_power / use_fast_ticket / plan_reset_dt 三项,计划列表不丢。
+- save() 落盘数据多写 quick_restore / use_fast_ticket / plan_reset_dt 三项,计划列表不丢;
+  关着「快捷补充开拓力」落盘重载后还是关。
 - check_plan_run_times 四条规则:没有计划不动;没全跑满不动(保留进度);全部跑满时
   「循环执行」开着、或者到了新的游戏刷新日才清零并记下日子;开关关着且这一天已经清过不动。
-- compute_power_budget:「不使用」只算当前开拓力;许后备加后备;许燃料再按 FUEL_POWER 整份折算。
+- compute_power_budget:开关关 = 只算当前开拓力;开 = 开拓力 + 后备 + 燃料按 FUEL_POWER 整份折算。
 
 配置落盘一律经工作目录重定向进 pytest 的 tmp_path,不碰真实配置。
 """
@@ -22,7 +23,6 @@ from one_dragon.utils import os_utils
 from sr_od.application.trailblaze_power.trailblaze_power_config import (
     FUEL_POWER,
     FastTicketEnum,
-    RestorePowerEnum,
     TrailblazePowerConfig,
     compute_power_budget,
 )
@@ -67,11 +67,14 @@ def _entry(mission_id: str, run_times: int, plan_times: int = 2) -> dict:
 
 
 def _write_config_file(tmp_path: Path, plan_entries: list[dict], loop: bool,
-                       plan_reset_dt: str | None = None) -> None:
-    """写一份 trailblaze_power.yml;plan_reset_dt 不传 = 不写该键(升级前旧文件的样子)。"""
+                       plan_reset_dt: str | None = None,
+                       quick_restore: bool | None = None) -> None:
+    """写一份 trailblaze_power.yml;plan_reset_dt / quick_restore 不传 = 不写该键(旧文件的样子)。"""
     data: dict = {'plan_list': plan_entries, 'loop': loop}
     if plan_reset_dt is not None:
         data['plan_reset_dt'] = plan_reset_dt
+    if quick_restore is not None:
+        data['quick_restore'] = quick_restore
     config_dir = tmp_path / 'config'
     config_dir.mkdir(parents=True, exist_ok=True)
     (config_dir / 'trailblaze_power.yml').write_text(
@@ -85,55 +88,53 @@ class TestTrailblazePowerConfig:
         self, make_config: Callable[[], TrailblazePowerConfig],
         plan_mission_id: str, tmp_path: Path,
     ) -> None:
-        """旧文件没有新键:读到两档缺省与空刷新日,计划照常载入,适配器读到同一缺省。"""
+        """旧文件没有新键:「快捷补充开拓力」缺省开、两档其余缺省与空刷新日,计划照常载入。"""
         _write_config_file(tmp_path, [_entry(plan_mission_id, run_times=1)], loop=False)
         config = make_config()
 
-        assert config.restore_power == RestorePowerEnum.RESERVE_AND_FUEL.value.value
+        assert config.quick_restore is True
         assert config.use_fast_ticket == FastTicketEnum.OFF.value.value
         assert config.plan_reset_dt == ''
         assert config.loop is False
         assert [i.run_times for i in config.plan_list] == [1]
-        assert config.restore_power_adapter.get_value() == RestorePowerEnum.RESERVE_AND_FUEL.value.value
         assert config.use_fast_ticket_adapter.get_value() == FastTicketEnum.OFF.value.value
+
+    def test_quick_restore_switch_and_persist(
+        self, make_config: Callable[[], TrailblazePowerConfig],
+        plan_mission_id: str, tmp_path: Path,
+    ) -> None:
+        """开关两档:关着落盘重载后还是关,适配器读到同一值;开着是缺省。"""
+        _write_config_file(tmp_path, [_entry(plan_mission_id, run_times=1)], loop=True,
+                           quick_restore=False)
+        config = make_config()
+        assert config.quick_restore is False
+        assert config.quick_restore_adapter.get_value() is False
+
+        config.quick_restore = True
+        reloaded = make_config()
+        assert reloaded.quick_restore is True
 
     def test_save_writes_new_keys_and_keeps_plan_list(
         self, make_config: Callable[[], TrailblazePowerConfig],
         plan_mission_id: str, tmp_path: Path,
     ) -> None:
-        """save() 后三项新键都在落盘数据里且计划列表不丢;重新载入后各键与计划还在。"""
+        """save() 后新键都在落盘数据里且计划列表不丢;重新载入后各键与计划还在。"""
         _write_config_file(tmp_path, [_entry(plan_mission_id, run_times=1)], loop=True)
         config = make_config()
+        config.quick_restore = False
         config.save()
 
-        assert config.data['restore_power'] == RestorePowerEnum.RESERVE_AND_FUEL.value.value
+        assert config.data['quick_restore'] is False
         assert config.data['use_fast_ticket'] == FastTicketEnum.OFF.value.value
         assert config.data['plan_reset_dt'] == ''
         assert config.data['loop'] is True
         assert config.data['plan_list'][0]['run_times'] == 1
 
         reloaded = make_config()
-        assert reloaded.restore_power == RestorePowerEnum.RESERVE_AND_FUEL.value.value
+        assert reloaded.quick_restore is False
         assert reloaded.use_fast_ticket == FastTicketEnum.OFF.value.value
         assert reloaded.plan_reset_dt == ''
         assert [i.run_times for i in reloaded.plan_list] == [1]
-
-    @pytest.mark.parametrize('option,allow_reserve,allow_fuel,quick_restore_on', [
-        (RestorePowerEnum.NONE, False, False, False),
-        (RestorePowerEnum.RESERVE_ONLY, True, False, False),
-        (RestorePowerEnum.RESERVE_AND_FUEL, True, True, True),
-    ])
-    def test_restore_convenience_flags(
-        self, make_config: Callable[[], TrailblazePowerConfig], option: RestorePowerEnum,
-        allow_reserve: bool, allow_fuel: bool, quick_restore_on: bool,
-    ) -> None:
-        """三个便捷属性只由「补充开拓力」档位推出;quick_restore_on 仅「同时使用」一档为真。"""
-        config = make_config()
-        config.restore_power = option.value.value
-
-        assert config.allow_reserve_power is allow_reserve
-        assert config.allow_fuel is allow_fuel
-        assert config.quick_restore_on is quick_restore_on
 
     def test_use_fast_ticket_enabled(
         self, make_config: Callable[[], TrailblazePowerConfig],
@@ -147,14 +148,12 @@ class TestTrailblazePowerConfig:
         assert config.use_fast_ticket_enabled is False
 
     def test_compute_power_budget(self) -> None:
-        """预算按档位加资源:「不使用」与改前逐字相同;许后备加后备;许燃料再按 FUEL_POWER 整份折算。"""
+        """预算按开关两档算:关 = 只算当前开拓力;开 = 开拓力 + 后备 + 燃料按 FUEL_POWER 整份折算。"""
         power, reserve, fuel = 100, 50, 2
 
-        assert compute_power_budget(power, reserve, fuel, RestorePowerEnum.NONE.value.value) == power
+        assert compute_power_budget(power, reserve, fuel, False) == power
         assert compute_power_budget(
-            power, reserve, fuel, RestorePowerEnum.RESERVE_ONLY.value.value) == power + reserve
-        assert compute_power_budget(
-            power, reserve, fuel, RestorePowerEnum.RESERVE_AND_FUEL.value.value,
+            power, reserve, fuel, True,
         ) == power + reserve + fuel * FUEL_POWER
 
     def test_check_no_plan_noop(
