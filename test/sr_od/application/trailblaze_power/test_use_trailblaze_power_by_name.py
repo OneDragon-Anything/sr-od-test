@@ -1,8 +1,7 @@
 """UseTrailblazePowerByName 按名字刷开拓力的包装测试。
 
 锁设计约定(出处:UseTrailblazePowerByName 类说明文档;
-docs/develop/sr_od/application/trailblaze_power/README.md「按名字刷本」节;
-迭代 2026-12-15-tb-power-ticket-restore 详设 details/dungeon-routes.md §3.7):
+docs/develop/sr_od/application/trailblaze_power/README.md「按名字刷本」节):
 - 三项对一个关卡:解出来的关卡、配队编号、次数原样交给内层;
 - 构造校验:分类不在四种之内、三项对不上关卡、次数小于 1 各抛 ValueError,消息带指路或候选;
 - 结局不透传:内层成功时按刷成次数、记账回调、失败场次分「刷完」「开拓力不足」「连败放弃」,

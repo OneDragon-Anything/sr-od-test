@@ -1,6 +1,6 @@
 """ChallengeOrnamentExtraction 接调开关与补充处理的剧本测试。
 
-锁的设计约定(出处 = details/dungeon-routes.md §3.5 的任务行为,落地见
+锁的设计约定(出处 = 类型文档 docs/develop/sr_od/application/trailblaze_power/missions/ornament_extraction.md,落地见
 src/sr_od/application/div_uni/operations/ornamenet_extraction.py):
 - 进面板先调游戏的「快捷补充开拓力」开关(quick_restore 缺省为真并传给单元),
   单元失败这一轮按失败结束,后续节点一概不走;

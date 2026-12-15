@@ -1,6 +1,6 @@
 """ChooseChallengeTimes「选次数」操作单元测试。
 
-锁设计约定(details/dungeon-routes.md §4.4,任务 1.3 的两个改动):
+锁设计约定(出处 = src/sr_od/challenge_mission/choose_challenge_times.py 的类说明文字):
 
 1. 点加减号从点搜索框固定中心改成 screen_utils.find_and_click_area 点模板
    匹配到的位置(每次点击前重新查找,找不到不点)——加减号搜索框放宽到
