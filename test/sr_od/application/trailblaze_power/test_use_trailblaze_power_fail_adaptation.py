@@ -166,6 +166,8 @@ class TestFailRetryFlow:
         """桩掉导航/编队子 op,但保留点击(驱动 fixture 帧推进);共享件/战斗态走真件。"""
         monkeypatch.setattr(use_tp_module, 'GuideTransport',
                             _click_area_stub('挑战副本-历战余响', '标题-历战余响'))
+        # 旧界面的历战余响面板上没有「快捷补充开拓力」开关,调开关单元在这种面板上认不出,桩掉
+        monkeypatch.setattr(use_tp_module, 'SetQuickRestoreSwitch', _noop_op_stub())
         monkeypatch.setattr(use_tp_module, 'ChooseChallengeTimes', _noop_op_stub())
         monkeypatch.setattr(use_tp_module, 'ClickChallenge',
                             _click_area_stub('挑战副本-历战余响', '挑战按钮'))
