@@ -10,7 +10,7 @@ template_info.save_raw() 的 raw.webp 是唯一固定 webp 落点——若编码
 
 import numpy as np
 
-from one_dragon.utils.cv2_utils import read_image, save_image
+from one_dragon.utils.cv2_utils import read_image, save_image, scale_image
 
 
 def test_save_image_webp_lossless_roundtrip(tmp_path) -> None:
@@ -25,3 +25,16 @@ def test_save_image_webp_lossless_roundtrip(tmp_path) -> None:
     assert loaded is not None, 'webp 落盘后应可正常回读'
     assert loaded.shape == img.shape
     assert np.array_equal(loaded, img), 'webp 往返必须逐像素无损'
+
+
+def test_scale_image_non_square_keeps_width_height() -> None:
+    """非正方形图片按比例缩放后，宽、高各乘比例，长宽不互换。
+
+    跃迁页、商店页的数量区域认不出来时会裁剪放大 3 倍再做文字识别；
+    长宽一旦互换，数字被拉成长条，文字识别读不出数字。
+    """
+    img = np.zeros((45, 95, 3), dtype=np.uint8)
+
+    scaled = scale_image(img, scale=3.0)
+
+    assert scaled.shape == (135, 285, 3)
