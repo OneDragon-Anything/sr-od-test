@@ -1,0 +1,174 @@
+"""DivUniEnterDoor(差分宇宙按随意门)流程测试。
+
+fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR
+与模板(提示-交互键 / 文本-交互对象 / 各弹窗锚),交互键与点击走假控制器记录。
+
+锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-16.md):
+- 起点要三样齐:在对局探索、有交互键提示、提示是「随意门」;在对局探索但没
+  提示直接失败「不在随意门前」(先调 DivUniApproachDoor);
+- 按交互键(配置键,不写死字母)后逐个认弹窗:面具升级/愿力满盈/信标已部署/
+  说明弹窗,关弹窗用公共循环,到选择下一站页成功收场;
+- 交互没生效(对局探索 + F 提示两样同时在)重按,按满 3 次失败。
+"""
+
+from __future__ import annotations
+
+import pytest
+from test.conftest import SrTestContext
+from test.harness.fixture_controller import (
+    FixtureController,
+    WatchdogOperationMixin,
+    enter_running_state,
+    fast_sleep,
+    reset_running_state,
+)
+
+from sr_od.application.div_uni.operations.run.div_uni_enter_door import (
+    DivUniEnterDoor,
+)
+
+_EXPLORE_DOOR_HINT: tuple[str, str] = ('差分宇宙-探索', '门口F提示')
+_EXPLORE_NO_HINT: tuple[str, str] = ('差分宇宙-探索', '默认')
+_MASK_UPGRADE: tuple[str, str] = ('差分宇宙-面具升级', '面具已升级')
+_BEACON: tuple[str, str] = ('差分宇宙-信标已部署', '默认')
+_NEXT_STATION: tuple[str, str] = ('差分宇宙-选择下一站', '未选')
+_OTHER: tuple[str, str] = ('差分宇宙-选择祝福', '战后-未选')
+
+
+class _WatchedDivUniEnterDoor(WatchdogOperationMixin, DivUniEnterDoor):
+    """带看门狗的被测 op(剧本错配时有界失败,防测试死循环)。"""
+
+    watchdog_max_rounds: int = 80
+
+    def __init__(self, ctx: SrTestContext) -> None:
+        DivUniEnterDoor.__init__(self, ctx, miracle_slot=1)
+        self.need_check_game_win = False  # 测试无游戏窗口,execute 期才读
+
+
+@pytest.fixture()
+def fixture_controller(
+    test_context: SrTestContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> FixtureController:
+    ctrl = FixtureController(
+        ctx=test_context,
+        standard_width=test_context.project_config.screen_standard_width,
+        standard_height=test_context.project_config.screen_standard_height,
+    )
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    monkeypatch.setattr(ctrl, 'mouse_move', lambda pos: None, raising=False)
+    return ctrl
+
+
+def _require_screens(test_context: SrTestContext, frames: list[tuple[str, str]]) -> None:
+    for frame in frames:
+        if not test_context.has_screen(*frame):
+            pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+
+
+def _run_execute(test_context: SrTestContext, op) -> object:
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            return op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+
+def test_wrong_start_screen_fails_bounded(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """起点不是对局探索:重试预算内再认 3 轮仍认不出,有界失败,不按键。"""
+    _require_screens(test_context, [_OTHER])
+    fixture_controller.set_phases([{'frame': _OTHER}])
+    op = _WatchedDivUniEnterDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'起点不对应失败:status={result.status!r}'
+    assert '起点不对' in (result.status or ''), (
+        f'失败状态应写明起点不对:status={result.status!r}')
+    assert fixture_controller.recorded_btn_taps == [], (
+        f'起点不对不应按交互键:{fixture_controller.recorded_btn_taps}')
+
+
+def test_fails_without_door_hint(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """在对局探索但没有 F 提示:直接失败「不在随意门前」,不按键。"""
+    _require_screens(test_context, [_EXPLORE_NO_HINT])
+    fixture_controller.set_phases([{'frame': _EXPLORE_NO_HINT}])
+    op = _WatchedDivUniEnterDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'没有随意门提示应失败:status={result.status!r}'
+    assert '不在随意门前' in (result.status or ''), (
+        f'失败状态应写明不在随意门前:status={result.status!r}')
+    assert fixture_controller.recorded_btn_taps == [], (
+        f'不在门前不应按交互键:{fixture_controller.recorded_btn_taps}')
+
+
+def test_popup_chain_to_next_station(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """门口按交互键 → 面具升级弹窗、信标已部署弹窗逐个点空白关掉 →
+    停在选择下一站页成功收场。"""
+    frames = [_EXPLORE_DOOR_HINT, _MASK_UPGRADE, _BEACON, _NEXT_STATION]
+    _require_screens(test_context, frames)
+    interact_key = test_context.game_config.key_interact
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_DOOR_HINT, 'exit': ('on_key', interact_key)},
+        {'frame': _MASK_UPGRADE,
+         'exit': ('on_click_in', '差分宇宙-面具升级', '文本-点击空白处关闭')},
+        {'frame': _BEACON,
+         'exit': ('on_click_in', '差分宇宙-信标已部署', '文本-点击空白处关闭')},
+        {'frame': _NEXT_STATION},
+    ])
+    op = _WatchedDivUniEnterDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    # 主断言:交互键按了一次(配置键);两处弹窗的关闭文字都被点过;成功停在选择下一站
+    assert fixture_controller.recorded_btn_taps == [interact_key], (
+        f'应恰好按一次交互键:{fixture_controller.recorded_btn_taps}')
+    assert fixture_controller.click_hit_area(
+        '差分宇宙-面具升级', '文本-点击空白处关闭'), '面具升级弹窗未被点空白关闭'
+    assert fixture_controller.click_hit_area(
+        '差分宇宙-信标已部署', '文本-点击空白处关闭'), '信标已部署弹窗未被点空白关闭'
+    assert fixture_controller.phase_idx == 3, (
+        f'应推进到选择下一站帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'弹窗链走完应成功:status={result.status!r}'
+    assert result.status == DivUniEnterDoor.STATUS_AT_NEXT_STATION, (
+        f'收场状态应为「已到选择下一站页」:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_repress_three_times_then_fail(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """按了交互键画面没变(对局探索 + F 提示两样同时在):重按,按满 3 次
+    失败「按了 3 次随意门没反应」。"""
+    _require_screens(test_context, [_EXPLORE_DOOR_HINT])
+    fixture_controller.set_phases([{'frame': _EXPLORE_DOOR_HINT}])
+    op = _WatchedDivUniEnterDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'按满 3 次没反应应失败:status={result.status!r}'
+    assert '按了 3 次随意门没反应' in (result.status or ''), (
+        f'失败状态应写明重按次数:status={result.status!r}')
+    interact_key = test_context.game_config.key_interact
+    assert fixture_controller.recorded_btn_taps == [interact_key] * DivUniEnterDoor.MAX_REPRESS, (
+        f'应恰好按 {DivUniEnterDoor.MAX_REPRESS} 次交互键:{fixture_controller.recorded_btn_taps}')
+    assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')

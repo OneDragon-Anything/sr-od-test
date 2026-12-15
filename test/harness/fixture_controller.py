@@ -112,6 +112,7 @@ class _FakeGameWin:
 #   ('on_action',)                            # 任意 click/input 都推进(仅无恢复 click 的 phase;
 #                                             #  drag_to 的推进由 CW 扩展控制器补)
 #   ('on_polls', n)                           # screenshot() 调用 n 次后推进(游戏自动流转)
+#   ('on_key', key)                           # 按下指定按键推进(交互键开弹窗链等按键驱动的流转)
 
 
 class FixtureController(MockController):
@@ -153,6 +154,10 @@ class FixtureController(MockController):
         # 按键记录(顶层 btn_tap/btn_press 等转发到 btn_controller 时落账;
         # 先例:CwEntryEnter F 分支经 controller.btn_tap 按交互键)
         self.recorded_btn_taps: list[str] = []
+        # 3D 场景动作记录(走路/转镜头/攻击,差分宇宙对局探索等开放场景 op 用)
+        self.recorded_moves: list[tuple[str, float]] = []
+        self.recorded_turns: list[float] = []
+        self.attack_count: int = 0
 
         # MockController 缺失、但 op 会触达的子对象;
         # _FakeKeyboard.type 记录到 self.recorded_inputs(供断言输入账密)。
@@ -170,6 +175,9 @@ class FixtureController(MockController):
         self.recorded_clicks.clear()
         self.recorded_inputs.clear()
         self.recorded_btn_taps.clear()
+        self.recorded_moves.clear()
+        self.recorded_turns.clear()
+        self.attack_count = 0
 
     @property
     def phase_idx(self) -> int:
@@ -264,12 +272,38 @@ class FixtureController(MockController):
         """stub:op 调 controller.active_window 聚焦游戏窗口(测试无真实窗口,空操作)。"""
         pass
 
+    # 3D 场景动作(走路/转镜头/攻击/交互):真控制器(SrPcController)的这些动作
+    # 没有屏上控件,差分宇宙对局探索等开放场景 op 会触达。记录供断言;
+    # 攻击与真控制器同构(对画面中心发一次 click),走 click 管线让
+    # on_click_in 剧本可推进。
+    def move(self, direction: str, press_time: float = 0, run: bool = False) -> bool:
+        self.recorded_moves.append((direction, press_time))
+        return True
+
+    def turn_by_angle(self, angle: float) -> None:
+        self.recorded_turns.append(angle)
+
+    def initiate_attack(self) -> None:
+        self.attack_count += 1
+        self.click(Point(self.standard_width // 2, self.standard_height // 2))
+
+    def interact(self, pos: Point | None = None, interact_type: int = 0) -> bool:
+        from sr_od.context.sr_pc_controller import SrPcController
+
+        if interact_type == SrPcController.MOVE_INTERACT_TYPE:
+            # 与真控制器同构:按配置里的交互键(经 btn_tap 落账,on_key 剧本可推进)
+            self.btn_tap(self.game_config.key_interact)
+        else:
+            self.click(pos)
+        return True
+
     # 顶层按键便捷方法:真控制器(PcControllerBase)是顶层转发到 btn_controller,
     # op 代码直接调 controller.btn_tap(如 CwEntryEnter 的 F 交互)。漏补它们时
     # op 走到按键分支必 AttributeError,被框架异常 handler 吞成 round_retry 存图,
     # 测试仍可能伪绿(先例:_WatchedCwEntryEnter 每跑一次落 3 张 .debug 图)。
     def btn_tap(self, key: str) -> None:
         self.btn_controller.tap(key)
+        self._maybe_advance_on_key(key)
 
     def btn_press(self, key: str, press_time: float | None = None) -> None:
         self.btn_controller.press(key, press_time)
@@ -301,7 +335,14 @@ class FixtureController(MockController):
                 self._advance_phase()
         elif kind == 'on_action':
             self._advance_phase()
-        # on_polls / 未知类型:不在 click 时推进
+        # on_polls / on_key / 未知类型:不在 click 时推进
+
+    def _maybe_advance_on_key(self, key: str) -> None:
+        exit_spec = self._current_exit()
+        if exit_spec is None:
+            return
+        if exit_spec[0] == 'on_key' and exit_spec[1] == key:
+            self._advance_phase()
 
     def _maybe_advance_on_polls(self) -> None:
         exit_spec = self._current_exit()
