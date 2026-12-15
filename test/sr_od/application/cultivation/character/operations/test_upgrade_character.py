@@ -36,7 +36,10 @@ from test.harness.fixture_controller import (
 import sr_od.application.cultivation.character.operations.upgrade_character as char_module
 from one_dragon.base.geometry.point import Point
 from one_dragon.base.operation.operation_base import OperationResult
-from one_dragon.base.operation.operation_round_result import OperationRoundResultEnum
+from one_dragon.base.operation.operation_round_result import (
+    OperationRoundResult,
+    OperationRoundResultEnum,
+)
 from one_dragon.base.screen.screen_utils import FindAreaResultEnum
 from sr_od.application.cultivation.character.operations.upgrade_character import (
     UpgradeCharacterOp,
@@ -178,6 +181,14 @@ def _install_script(
     monkeypatch.setattr(char_module, 'SelectCharacterOp', _FakeSubOp)
     monkeypatch.setattr(char_module, 'SwitchCharacterTabOp', _FakeSubOp)
     monkeypatch.setattr(char_module.screen_utils, 'find_area', _fake_static_find)
+
+    # 进副本面板共用步骤先调开关:面板态帧不在本文件范围,桩成「本来就一致」
+    # 让既有剧本原样走(调开关分流行为锁在 test_upgrade_common)
+    def _fake_switch(self) -> OperationRoundResult:
+        return self.round_success(status='本来就一致')
+
+    monkeypatch.setattr(UpgradeCharacterOp, 'set_quick_restore_switch',
+                        _fake_switch)
     return state
 
 
