@@ -2,11 +2,15 @@
 
 fixture 剧本驱动完整 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR。
 
-锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-3.md):
+锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-3.md,
+2026-12-16 重写版):
 - 构造守卫:star_rank 不在 1-5 时构造抛 ValueError(星阶 X 未支持);
 - 已有进行中的对局(模式选择页出现「进行中」标签)→ 显式失败;
 - 主路径:入口 → 开始游戏 → 模式选择 → 常规演算 → 点星阶格(纯定位,不验证
-  选中态)→ 读「文本-难度标题」写进 status → 点启动 → 停在欢愉假面页。
+  选中态)→ 读「文本-难度标题」写进 status → 点启动(纯定位区,不带 until,
+  弹窗开着时点它也算成功)→ 「等待欢愉假面」判定节点有界等待,停在选择面具页。
+「无奖励」提示弹框路径(点启动后弹确认框)不写:「差分宇宙-常规演算」的
+弹窗态没有归档样本图,无法驱动,由实机验证盯防。
 """
 
 from __future__ import annotations
@@ -130,6 +134,8 @@ def test_full_chain_starts_new_run(
         f'开局全链未成功:status={result.status!r} '
         f'phase_idx={fixture_controller.phase_idx} '
         f'clicks={fixture_controller.recorded_clicks}')
+    assert result.status == DivUniStartRun.STATUS_AT_MASK, (
+        f'应以停在选择面具页收尾:status={result.status!r}')
     assert result.data is not None and '难度' in result.data, (
         f'读到的难度标题应写进运行结果 data:data={result.data!r}')
     for screen_name, area_name in [
