@@ -35,6 +35,7 @@ from sr_od.application.trailblaze_power.trailblaze_power_config import (
     TrailblazePowerConfig,
     TrailblazePowerPlanItem,
 )
+from sr_od.interastral_peace_guide.guide_check_power import GuidePowerResult
 from sr_od.interastral_peace_guide.guide_def import (
     GuideCategory,
     GuideMission,
@@ -160,6 +161,28 @@ class TestTrailblazePowerApp:
         assert result.status == TrailblazePowerApp.STATUS_NO_PLAN, (
             f'无计划应为 NO_PLAN,实际 status={result.status}'
         )
+
+    def test_open_guide_reads_supplement(
+        self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """开拓力应用构造读数单元时要它读后备和燃料,读到的两个数存进应用。"""
+        seen: dict[str, object] = {}
+
+        class _FakeCheckPower:
+            def __init__(self, ctx: object, read_supplement: bool = False) -> None:
+                seen['read_supplement'] = read_supplement
+
+            def execute(self) -> OperationResult:
+                return OperationResult(
+                    success=True, status='完成',
+                    data=GuidePowerResult(23, 2, reserve_power=47, fuel_count=33),
+                )
+
+        monkeypatch.setattr(trailblaze_power_app, 'GuideCheckPower', _FakeCheckPower)
+        op = self._make_op(test_context)
+        op.open_guide()
+        assert seen['read_supplement'] is True
+        assert (op.reserve_power, op.fuel_count) == (47, 33)
 
     def test_execute_plan_budget_none_same_as_before(
         self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch
