@@ -4,13 +4,6 @@
 - ``check_task``(纯配置逻辑,不读截图):
   - 有计划 + 周限次数>0 → ``STATUS_WITH_PLAN``。
   - 无计划(``next_plan_item`` 为 None)→ ``STATUS_NO_PLAN``。
-- ``check_power``(委托 ``GuideCheckPower`` 读开拓力):
-  - 星际和平指南-生存索引 → ``get_power_and_qty`` 读开拓力 / 沉浸器。
-
-fixture(screens/):
-- ``星际和平指南/生存索引.webp``:星际和平指南,生存索引 tab,顶部开拓力 ``~216/300`` +
-  沉浸器 ``0/12``(``生存索引-完整体力`` / ``生存索引-完整沉浸器数量`` area;小区域开拓力 OCR 有
-  ±1 噪声,故下方断言用区间而非精确值)。
 
 注:
 - ``check_task`` 是纯配置逻辑节点(``is_start_node``),不读截图 —— 用 ``monkeypatch`` 替换
@@ -20,9 +13,7 @@ fixture(screens/):
   monkeypatch):该函数曾对空 plan_list 死循环(``while True`` 不 break),已在
   ``TrailblazePowerConfig.check_plan_run_times`` / ``EchoOfWarConfig.check_plan_finished``
   加空 list 守卫修复;本测试用空计划的 test 实例(99)跑,兼作该修复的回归守卫。
-- ``check_power`` 直调 ``GuideCheckPower.get_power_and_qty(screen)`` 单测 OCR 提取(绕开 op
-  ``execute()`` 框架,后者在无 running 状态的 mock harness 下不收敛);该画面已在生存索引 tab
-  (左上角标题含「生存索引」),单帧即可。
+- ``check_power`` 读开拓力 / 沉浸器的用例在 ``test/sr_od/interastral_peace_guide/`` 下(真图走识别)。
 - ``_use_power``(挑战,含战斗/结果/弹框)待条件(消耗周限,难 mock)。
 """
 
@@ -33,7 +24,6 @@ from sr_od.application.echo_of_war.echo_of_war_app import EchoOfWarApp
 from sr_od.application.echo_of_war.echo_of_war_config import EchoOfWarConfig
 from sr_od.application.echo_of_war.echo_of_war_run_record import EchoOfWarRunRecord
 from sr_od.application.trailblaze_power.trailblaze_power_app import TrailblazePowerApp
-from sr_od.interastral_peace_guide.guide_check_power import GuideCheckPower
 
 
 class TestEchoOfWarApp:
@@ -69,20 +59,4 @@ class TestEchoOfWarApp:
         result = op.check_task()
         assert result.status == TrailblazePowerApp.STATUS_NO_PLAN, (
             f'无计划应为 NO_PLAN,实际 status={result.status}'
-        )
-
-    def test_check_power(self, test_context: SrTestContext) -> None:
-        """星际和平指南-生存索引 → get_power_and_qty 读开拓力 / 沉浸器。"""
-        if not test_context.has_screen('星际和平指南', '生存索引'):
-            pytest.skip('存档截图缺失:screens/星际和平指南/生存索引.webp')
-        screen = test_context.load_screen('星际和平指南', '生存索引')
-        op = GuideCheckPower(test_context)
-        power, qty = op.get_power_and_qty(screen)
-        # 不 pin 精确值:小区域开拓力文字 OCR 有 ±1 噪声(全屏 216 / 裁剪 217 同一帧);
-        # 只验证提取管线通(area crop → OCR → 解析 → int),真坏了 power/qty 为 None 会触发失败。
-        assert isinstance(power, int) and 0 < power <= 300, (
-            f'开拓力应读出 0<≤300(fixture ~216/300),实际 {power!r}'
-        )
-        assert isinstance(qty, int) and 0 <= qty <= 12, (
-            f'沉浸器应读出 0..12(fixture 0/12),实际 {qty!r}'
         )
