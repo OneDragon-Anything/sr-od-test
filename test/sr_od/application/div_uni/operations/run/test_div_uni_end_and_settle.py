@@ -2,11 +2,13 @@
 
 fixture 剧本驱动完整 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR。
 
-只锁「从暂停菜单起步」这条主链(operation-flow-8.md 后三跳):
+锁的设计约定(operation-flow-8.md 后三跳):
 - 起点已是暂停菜单时不点探索画面的暂停菜单图标,直接点「菜单-结束并结算」;
 - 逐跳推进:确认弹窗 → 结算页 → 差分宇宙入口,每跳都由下一画面的出现锚验证;
 - 每次点击只带一组锚(编排者 2026-12-16 补充规则:until_find_all 与
-  until_not_find_all 禁止同传,框架两组是「任一满足」语义)。
+  until_not_find_all 禁止同传,框架两组是「任一满足」语义);
+- 点确认后等结算页加载不花重试预算(自己数轮数连等),成功收尾状态是
+  「已回到差分宇宙入口」。
 前半段(对局探索 → 打开暂停菜单)不写:起点画面「差分宇宙-探索」的样本图
 未归档进测试仓,无法驱动。
 """
@@ -69,7 +71,7 @@ def test_settle_from_pause_menu_to_entry(
     fixture_controller: FixtureController,
 ) -> None:
     """从暂停菜单结束并结算:点「结束并结算」→ 确认弹窗点「确认」→
-    结算页点「返回主界面」→ 差分宇宙入口标志出现,成功收尾。"""
+    结算页点「返回主界面」→ 差分宇宙入口标志出现,以「已回到差分宇宙入口」收尾。"""
     frames = [_PAUSE_FRAME, _CONFIRM_FRAME, _SETTLE_FRAME, _ENTRY_FRAME]
     _require_screens(test_context, frames)
     fixture_controller.set_phases([
@@ -95,8 +97,8 @@ def test_settle_from_pause_menu_to_entry(
         f'结束并结算未成功:status={result.status!r} '
         f'phase_idx={fixture_controller.phase_idx} '
         f'clicks={fixture_controller.recorded_clicks}')
-    assert result.status == '按钮-返回主界面', (
-        f'应以「返回主界面」的 until 命中收尾:status={result.status!r}')
+    assert result.status == DivUniEndAndSettle.STATUS_BACK_ENTRY, (
+        f'应以「已回到差分宇宙入口」收尾:status={result.status!r}')
     assert fixture_controller.click_hit_area('差分宇宙-暂停菜单', '菜单-结束并结算'), (
         '「结束并结算」点击缺失')
     assert fixture_controller.click_hit_area('差分宇宙-结束并结算确认', '按钮-确认'), (
@@ -104,4 +106,55 @@ def test_settle_from_pause_menu_to_entry(
     assert fixture_controller.click_hit_area('差分宇宙-结算', '按钮-返回主界面'), (
         '「返回主界面」点击缺失')
     assert fixture_controller.phase_idx == 3, (
+        f'应推进到入口帧:phase_idx={fixture_controller.phase_idx}')
+
+
+def test_settle_page_slow_load_does_not_burn_retries(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """点确认后结算页 11 轮才出来:点确认节点确认过点击后自己数轮数连等
+    (round_wait,不花重试预算),结算页标志出现后照常点「返回主界面」成功收尾。
+
+    加载帧用「差分宇宙-暂停菜单」顶替(其上没有结算页标志):加载轮数(11)
+    超过节点重试上限(10)——靠重试等加载的实现会在等待期耗光重试而失败,
+    本用例能区分两种实现;新实现下确认按钮也只点一次(等待期不重复点)。"""
+    frames = [_PAUSE_FRAME, _CONFIRM_FRAME, _PAUSE_FRAME, _SETTLE_FRAME, _ENTRY_FRAME]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _PAUSE_FRAME,
+         'exit': ('on_click_in', '差分宇宙-暂停菜单', '菜单-结束并结算')},
+        {'frame': _CONFIRM_FRAME,
+         'exit': ('on_click_in', '差分宇宙-结束并结算确认', '按钮-确认')},
+        {'frame': _PAUSE_FRAME, 'exit': ('on_polls', 11)},
+        {'frame': _SETTLE_FRAME,
+         'exit': ('on_click_in', '差分宇宙-结算', '按钮-返回主界面')},
+        {'frame': _ENTRY_FRAME},
+    ])
+    op = _WatchedDivUniEndSettle(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    assert result.success, (
+        f'结算页慢加载应连等通过而非重试耗尽:status={result.status!r} '
+        f'phase_idx={fixture_controller.phase_idx} '
+        f'clicks={fixture_controller.recorded_clicks}')
+    assert result.status == DivUniEndAndSettle.STATUS_BACK_ENTRY, (
+        f'应以「已回到差分宇宙入口」收尾:status={result.status!r}')
+    area = test_context.screen_loader.get_area('差分宇宙-结束并结算确认', '按钮-确认')
+    rect = area.pc_rect
+    confirm_clicks = sum(
+        1 for p in fixture_controller.recorded_clicks
+        if rect.x1 <= p.x <= rect.x2 and rect.y1 <= p.y <= rect.y2)
+    assert confirm_clicks == 1, (
+        f'等待结算页期间不应重复点确认:实际点了 {confirm_clicks} 次')
+    assert fixture_controller.click_hit_area('差分宇宙-结算', '按钮-返回主界面'), (
+        '「返回主界面」点击缺失')
+    assert fixture_controller.phase_idx == 4, (
         f'应推进到入口帧:phase_idx={fixture_controller.phase_idx}')

@@ -125,8 +125,8 @@ def test_enter_from_normal_world(
         f'入口全链未成功:status={result.status!r} '
         f'phase_idx={fixture_controller.phase_idx} '
         f'clicks={fixture_controller.recorded_clicks}')
-    assert result.status == '按钮-前往参与', (
-        f'应以「前往参与」的 until 命中收尾:status={result.status!r}')
+    assert result.status == DivUniEnter.STATUS_REACHED_ENTRY, (
+        f'应以「已到差分宇宙入口」收尾:status={result.status!r}')
     assert calls == ['GuideOpen', 'GuideChooseTab', 'GuideChooseCategory'], (
         f'指南子 op 调用序漂移:{calls}')
     assert fixture_controller.click_hit_area('指南-旷宇纷争', '按钮-前往参与'), (
