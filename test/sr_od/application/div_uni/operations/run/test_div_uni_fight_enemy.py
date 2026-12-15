@@ -7,8 +7,11 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 起点只认对局探索(标志线上时好时坏,给 3 轮重试),其它画面有界失败;
 - 追踪条在:走一步、攻击一次;连续 8 步没打中按扫描序列转镜头(30 度一步);
 - 追踪条不在:按扫描序列转镜头,转满一圈(12 步)失败「转了一圈没发现敌人」;
-- 连续 2 轮认不出楼层类型 = 打中进战斗 → 等打完 → 见祝福页调子 op
-  DivUniClaimBless → 回对局探索,收尾按追踪条判「附近没有敌人了」。
+- 进战斗看正面信号:敌方/我方行动中标识或祝福标题任一在,一轮直接判进战斗
+  (攻击后等 1.5 秒截图可能已过转场,不能在战斗画面里接着走);原有的
+  「连续 2 轮认不出楼层类型 = 进了战斗」保留,管转场那段时间;
+- 进战斗后等打完 → 见祝福页调子 op DivUniClaimBless → 回对局探索,
+  收尾按追踪条判「附近没有敌人了」。
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from sr_od.application.div_uni.operations.run.div_uni_run_utils import (
 
 _EXPLORE_ENEMY: tuple[str, str] = ('差分宇宙-探索', '默认')
 _EXPLORE_CLEAR: tuple[str, str] = ('差分宇宙-探索', '战后')
+_BATTLE: tuple[str, str] = ('差分宇宙-战斗', '自动战斗中')
 _BLESS_UNSELECTED: tuple[str, str] = ('差分宇宙-选择祝福', '战后-未选')
 _BLESS_SELECTED: tuple[str, str] = ('差分宇宙-选择祝福', '战后-已选')
 _OTHER: tuple[str, str] = ('差分宇宙-选择祝福', '战后-未选')
@@ -187,5 +191,88 @@ def test_walk_steps_then_scan_turn_when_hits_miss(
     assert not result.success, f'一直打不中应有界失败:status={result.status!r}'
     assert '靠近敌人超时' in (result.status or ''), (
         f'应以总轮数封顶收场:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniFightEnemy.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_battle_frame_positive_signal_enters_wait(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """攻击后落在战斗稳定帧:右下角「敌方行动中」一认出就直接判进战斗,
+    不再走路、攻击、转镜头(这张帧上楼层类型已不在,也不会等两轮漏认);
+    战斗帧停留一轮后画面切到战后探索,等打完判回探索、收尾「附近没有敌人了」。"""
+    frames = [_EXPLORE_ENEMY, _BATTLE, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        # 攻击 = 对画面中心发一次 click,落进中心矩形即推进到战斗帧
+        {'frame': _EXPLORE_ENEMY, 'exit': ('on_click_in', [950, 530, 970, 550])},
+        # 战斗帧经历等打完 1 轮截图后推进(on_polls 第 2 次截图返回旧帧并推进)
+        {'frame': _BATTLE, 'exit': ('on_polls', 2)},
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniFightEnemy(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    # 主断言:打中后只攻击过一次、只走过攻击前那一步,战斗画面里零动作;
+    # 等打完判回探索后按「附近没有敌人」成功收场
+    assert fixture_controller.attack_count == 1, (
+        f'进战斗后不应再攻击:attack_count={fixture_controller.attack_count}')
+    assert fixture_controller.recorded_moves == [
+        ('w', DivUniFightEnemy.WALK_STEP_SECONDS)], (
+        f'进战斗后不应再走路:{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'进战斗后不应转镜头扫描:{fixture_controller.recorded_turns}')
+    assert fixture_controller.recorded_btn_taps == [], (
+        f'全程不应按交互键:{fixture_controller.recorded_btn_taps}')
+    assert fixture_controller.phase_idx == 2, (
+        f'应推进到战后对局探索帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'正面信号判进战斗应走到收场:status={result.status!r}'
+    assert result.status == DivUniFightEnemy.STATUS_NO_ENEMY, (
+        f'收场状态应为「附近没有敌人了」:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniFightEnemy.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_bless_page_positive_signal_claims_bless(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """攻击后直接落在祝福页(战斗秒结束):标题「选择祝福」正面信号一轮
+    判进战斗,交给等打完调子 op 领完祝福(点卡+点确认),回对局探索收场。"""
+    frames = [_EXPLORE_ENEMY, _BLESS_UNSELECTED, _BLESS_SELECTED, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_ENEMY, 'exit': ('on_click_in', [950, 530, 970, 550])},
+        {'frame': _BLESS_UNSELECTED,
+         'exit': ('on_click_in', '差分宇宙-选择祝福', '祝福卡-2')},
+        {'frame': _BLESS_SELECTED,
+         'exit': ('on_click_in', '差分宇宙-选择祝福', '按钮-确认')},
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniFightEnemy(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    # 主断言:攻击后零多余动作,祝福由子 op 领完,回探索成功收场
+    assert fixture_controller.attack_count == 1, (
+        f'应只攻击过一次:attack_count={fixture_controller.attack_count}')
+    assert fixture_controller.recorded_moves == [
+        ('w', DivUniFightEnemy.WALK_STEP_SECONDS)], (
+        f'开打后不应再走路:{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'不应转镜头扫描:{fixture_controller.recorded_turns}')
+    assert fixture_controller.click_hit_area('差分宇宙-选择祝福', '祝福卡-2'), (
+        '子 op 未点祝福卡')
+    assert fixture_controller.click_hit_area('差分宇宙-选择祝福', '按钮-确认'), (
+        '子 op 未点确认')
+    assert fixture_controller.phase_idx == 3, (
+        f'应推进到战后对局探索帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'祝福页正面信号应走到收场:status={result.status!r}'
+    assert result.status == DivUniFightEnemy.STATUS_NO_ENEMY, (
+        f'收场状态应为「附近没有敌人了」:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniFightEnemy.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
