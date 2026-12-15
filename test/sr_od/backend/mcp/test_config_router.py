@@ -20,15 +20,32 @@
   - update：mission_id 定位原位替换（顺序不变、mission 关联沿用既有条目）、
     列表外 mission_id 返回 False、item_dict 与定位 mission_id 不一致抛 ValueError；
   - get_config 当前实例返回 ctx.echo_of_war_config 同一对象（写穿契约同款）。
+- trailblaze_power 的 set/describe 字段（经真实 MCP handler + 共享 ctx，save 置 no-op）：
+  - describe 列出 restore_power / use_fast_ticket 两个枚举字段及全部选项、
+    loop 说明为新口径；plan_reset_dt 不在 set_fields（只由程序写，工具改不了）；
+  - set_config 合法枚举值写入后 get_config 读到（写穿同一实例）；
+  - 非法枚举值、plan_reset_dt 都被拒。
 
 测试零真实副作用：save 经 monkeypatch 置为计数 no-op（仍断言落盘被触发），
 不写任何实例的 yml；add/delete/update 后还原 plan_list 内存态，测试幂等。
 """
 
+import asyncio
+from unittest.mock import MagicMock
+
 import pytest
 from test.conftest import SrTestContext
 
+from sr_od.application.trailblaze_power.trailblaze_power_config import (
+    FastTicketEnum,
+    RestorePowerEnum,
+)
 from sr_od.backend.config_router import _build_list_fields, get_entry
+from sr_od.backend.mcp.config_app import (
+    ConfigError,
+    make_describe_config,
+    make_set_config,
+)
 
 
 def _entry():
@@ -188,3 +205,90 @@ class TestEchoOfWarRoute:
                 entry.update(config, original_first.mission_id, mismatched)
         finally:
             config.plan_list[0] = original_first  # 原位还原首项内存态
+
+
+def _enum_values(enum_cls) -> list[str]:
+    """枚举成员的存储值顺序(describe 的 options 与 set_config 校验共用这一口径)。"""
+    return [m.value.value for m in enum_cls]
+
+
+class TestTrailblazePowerSettableFields:
+    """trailblaze_power 的 set/describe 字段(真实 MCP handler + 共享 ctx,save 置 no-op 零落盘)。"""
+
+    @pytest.fixture()
+    def handlers(self, test_context: SrTestContext):
+        backend = MagicMock()
+        backend.ctx = test_context
+        backend.align_active_instance.return_value = None
+        return make_describe_config(backend), make_set_config(backend)
+
+    def test_describe_lists_new_fields(
+        self, handlers, test_context: SrTestContext,
+    ) -> None:
+        """describe 列出两个新枚举字段及全部选项、loop 新说明;plan_reset_dt 不在 set_fields。"""
+        describe, _ = handlers
+        out = asyncio.run(describe(app_id='trailblaze_power'))
+
+        by_name = {f['name']: f for f in out.set_fields}
+        assert set(by_name) == {'restore_power', 'use_fast_ticket', 'loop'}
+        assert by_name['restore_power']['type'] == 'enum'
+        assert [o['value'] for o in by_name['restore_power']['options']] == _enum_values(RestorePowerEnum)
+        assert [o['label'] for o in by_name['restore_power']['options']] == [
+            '不使用', '使用后备开拓力', '同时使用后备开拓力和燃料',
+        ]
+        assert by_name['use_fast_ticket']['type'] == 'enum'
+        assert [o['value'] for o in by_name['use_fast_ticket']['options']] == _enum_values(FastTicketEnum)
+        assert '从头再来' in by_name['loop']['desc'] and '游戏刷新日' in by_name['loop']['desc']
+        assert 'plan_reset_dt' not in by_name, 'plan_reset_dt 只由程序写,不能出现在可改字段里'
+        assert 'plan_reset_dt' in out.description, 'description 要说清 plan_reset_dt 在这里改不了'
+
+    def test_set_config_enum_roundtrip(
+        self, handlers, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """合法枚举值写入后 get_config 读到(写穿共享实例),便捷属性跟着变。"""
+        config = test_context.power_config
+        monkeypatch.setattr(type(config), 'save', lambda self: None)
+        _, set_config = handlers
+        original_restore = config.restore_power
+        original_ticket = config.use_fast_ticket
+        try:
+            asyncio.run(set_config(
+                app_id='trailblaze_power', key='restore_power',
+                value=RestorePowerEnum.RESERVE_ONLY.value.value,
+            ))
+            asyncio.run(set_config(
+                app_id='trailblaze_power', key='use_fast_ticket',
+                value=FastTicketEnum.ON.value.value,
+            ))
+
+            assert config.restore_power == RestorePowerEnum.RESERVE_ONLY.value.value
+            assert config.use_fast_ticket == FastTicketEnum.ON.value.value
+            assert config.allow_reserve_power is True and config.allow_fuel is False
+            assert config.quick_restore_on is False
+            assert config.use_fast_ticket_enabled is True
+        finally:
+            config.update('restore_power', original_restore, save=False)
+            config.update('use_fast_ticket', original_ticket, save=False)
+
+    def test_set_config_rejects(
+        self, handlers, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """非法枚举值、plan_reset_dt 都被拒,配置值不动。"""
+        config = test_context.power_config
+        monkeypatch.setattr(type(config), 'save', lambda self: None)
+        _, set_config = handlers
+        original_restore = config.restore_power
+        original_reset_dt = config.plan_reset_dt
+        try:
+            with pytest.raises(ConfigError):
+                asyncio.run(set_config(
+                    app_id='trailblaze_power', key='restore_power', value='用星琼补',
+                ))
+            with pytest.raises(ConfigError):
+                asyncio.run(set_config(
+                    app_id='trailblaze_power', key='plan_reset_dt', value='2026-12-14',
+                ))
+            assert config.restore_power == original_restore
+            assert config.plan_reset_dt == original_reset_dt
+        finally:
+            config.update('restore_power', original_restore, save=False)
