@@ -525,3 +525,13 @@ def test_confirm_exception_routes_to_close_on_error(
     assert result.success
     assert result.status == RestoreTrailblazePower.STATUS_CANNOT_RESTORE
     assert _clicks_in_rect(fixture_controller, _CONFIRM_RECT) == 0
+
+
+def test_card_counted_once_across_two_templates(test_context: SrTestContext) -> None:
+    """同一张卡的「未选中」「选中」两份模板会同时命中(拿另一状态的模板去认也有 0.7 以上):
+    燃料数和卡下后备数按卡算,不翻倍(默认帧燃料 33、后备 47)。"""
+    _require_frames(test_context, [_POPUP_FRAME])
+    op = RestoreTrailblazePower(test_context, cost=1, allow_reserve=True, allow_fuel=True)
+    screen = test_context.load_screen(*_POPUP_FRAME)
+    assert op._read_fuel_count(screen) == 33
+    assert op._read_reserve_on_card(screen) == 47
