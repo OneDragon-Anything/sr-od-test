@@ -158,7 +158,7 @@ class FixtureController(MockController):
         self.recorded_moves: list[tuple[str, float]] = []
         self.recorded_turns: list[float] = []
         # 转向按「目标方向 − 当前朝向」转的 op(差分宇宙扫描)用累计朝向断言
-        # 12 个方向都看过
+        # 每一步都转过该转的角度
         self.facing: float = 0.0  # 当前累计朝向(度,相对起点,右正左负)
         self.recorded_facings: list[float] = []  # 每次转向后的累计朝向(度)
         self.attack_count: int = 0

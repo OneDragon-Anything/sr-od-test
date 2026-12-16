@@ -7,13 +7,13 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 锁的设计约定:
 - 起点只认对局探索,其它画面有界失败,不动;
 - 「文本-交互对象」读到「随意门」才算到,成功收场;
-- 没有提示时先按当前朝向直走(最多 10 步,每步都看 F 提示),直走满才按
-  扫描序列转一圈(12 步)找门板,转满失败「转了一圈没看到随意门」,
-  失败时镜头转回出发朝向;
+- 没有提示时先按当前朝向直走(最多 10 步,每步都看 F 提示),直走满才转镜头
+  找门板(往一个方向每步 30 度,11 步转满一圈;每步只转 30 度,不跨过正前方
+  甩到另一侧),转满失败「转了一圈没看到随意门」,失败时就近转回出发朝向;
 - 看到门板:没对准只转镜头(修正转向连摆 3 次不再转、直接走一步),对准了
   往前走,走满 15 步仍无提示失败「可能在门的背面」,全程不横移;
-- 往前走时门板下沿连续 2 步上缩(对准的是高处的东西):放弃这个朝向接着
-  直走扫描,扫描停在与放弃朝向差 20 度以内时认出的门板一律不算;
+- 往前走时门板下沿连续 2 步上缩(对准的是高处的东西):放弃这个朝向直接
+  接着扫描(不朝它直走),扫描停在与放弃朝向差 20 度以内时认出的门板一律不算;
 - 提示是别的字(如实机见过的「调查」):后退+横移+前进让开,左右交替,
   满 3 次让不开失败。
 """
@@ -37,8 +37,8 @@ from sr_od.application.div_uni.operations.run.div_uni_approach_door import (
 )
 from sr_od.application.div_uni.operations.run.div_uni_run_utils import (
     ANGLE_DEPTH,
+    SCAN_STEP_ANGLE,
     DoorTarget,
-    scan_turn_angle,
 )
 
 _EXPLORE_DOOR_HINT: tuple[str, str] = ('差分宇宙-探索', '门口F提示')
@@ -199,9 +199,9 @@ def test_scan_after_blind_steps_fails_and_turns_back(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """画面里一直认不出门板也没出提示(事件站):先直走满 10 步,再按扫描
-    序列转一圈(12 个方向都看过),仍没有就失败「转了一圈没看到随意门」;
-    失败时镜头转回出发朝向(累计朝向归零)。"""
+    """画面里一直认不出门板也没出提示(事件站):先直走满 10 步,再往一个方向
+    每步 30 度转一圈(11 步),仍没有就失败「转了一圈没看到随意门」;
+    失败时就近转回出发朝向(累计朝向归零)。"""
     _require_screens(test_context, [_EXPLORE_NO_DOOR])
     fixture_controller.set_phases([{'frame': _EXPLORE_NO_DOOR}])
     op = _WatchedDivUniApproachDoor(test_context)
@@ -217,17 +217,18 @@ def test_scan_after_blind_steps_fails_and_turns_back(
         f'扫描前应先直走 {DivUniApproachDoor.MAX_BLIND_STEPS} 步:{forward_moves}')
     assert all(m[1] == DivUniApproachDoor.FORWARD_STEP_SECONDS for m in forward_moves), (
         f'直走每步应按 {DivUniApproachDoor.FORWARD_STEP_SECONDS} 秒:{forward_moves}')
-    # 每步实际转的是「目标方向 − 当前朝向」,累计朝向序列应正好扫过左右
-    # 各 180 度的 12 个方向,最后一条是失败时转回出发朝向(归零)
+    # 每步实际转的是「目标方向 − 当前朝向」,都是 30 度;累计朝向序列是
+    # 30、60、…、330 度,最后一条是从 330 度就近转回出发朝向(+30 度)
     assert fixture_controller.recorded_facings[:DivUniApproachDoor.MAX_SCAN_STEPS] == [
-        scan_turn_angle(step) for step in range(1, DivUniApproachDoor.MAX_SCAN_STEPS + 1)
-    ], (f'扫描应按序列转到 {DivUniApproachDoor.MAX_SCAN_STEPS} 个方向:'
+        SCAN_STEP_ANGLE * step for step in range(1, DivUniApproachDoor.MAX_SCAN_STEPS + 1)
+    ], (f'扫描应往一个方向每步 30 度转过 {DivUniApproachDoor.MAX_SCAN_STEPS} 步:'
         f'{fixture_controller.recorded_facings}')
-    assert fixture_controller.recorded_facings[-1] == pytest.approx(0.0), (
-        f'失败后镜头应转回出发朝向:{fixture_controller.recorded_facings}')
-    assert fixture_controller.recorded_turns[-1] == pytest.approx(
-        -scan_turn_angle(DivUniApproachDoor.MAX_SCAN_STEPS)), (
-        f'收尾应按累计朝向取负转回:{fixture_controller.recorded_turns}')
+    assert fixture_controller.recorded_facings[-1] % 360 == pytest.approx(0.0), (
+        f'失败后镜头应转回出发朝向(累计朝向整圈):{fixture_controller.recorded_facings}')
+    assert fixture_controller.recorded_turns[-1] == pytest.approx(SCAN_STEP_ANGLE), (
+        f'收尾应从 330 度就近转回出发朝向(+30 度):{fixture_controller.recorded_turns}')
+    assert all(turn == pytest.approx(SCAN_STEP_ANGLE) for turn in fixture_controller.recorded_turns), (
+        f'扫描每步只该转 30 度,不该一次甩很大角度:{fixture_controller.recorded_turns}')
     assert not any(m[0] in ('a', 'd', 's') for m in fixture_controller.recorded_moves), (
         f'找门过程中不应横移后退:{fixture_controller.recorded_moves}')
 
@@ -431,8 +432,9 @@ def test_abandons_target_when_door_bottom_shrinks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """对准目标往前走时门板下沿连续 2 步上缩(实机:粉紫色广告牌越走越往
-    画面顶上跑):放弃这个朝向接着直走、扫描;扫描停在与放弃朝向差 20 度
-    以内时,认出的门板一律不算(不转向也不追),失败时镜头转回出发朝向。"""
+    画面顶上跑):放弃这个朝向直接接着扫描(不朝它直走);扫描停在与放弃
+    朝向差 20 度以内时,认出的门板一律不算(不转向也不追),失败时镜头转回
+    出发朝向。"""
     from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
 
     # 偏差 +260 像素 → 对准转角 atan(260/985) ≈ 14.8 度,使扫描第 1 步(+30)
@@ -467,23 +469,22 @@ def test_abandons_target_when_door_bottom_shrinks(
 
     align_turn = math.degrees(math.atan(260 / ANGLE_DEPTH))
     turns = fixture_controller.recorded_turns
-    # 第 1 次对准转向 + 放弃后从扫描序列第 1 步继续的 12 步扫描转向 +
-    # 失败时转回出发朝向;第 5 次看到的门板在屏蔽角内,没有引发转向
+    # 第 1 次对准转向 + 放弃后从扫描第 1 步(转到 +30)接着转满一圈的 11 步 +
+    # 失败时就近转回出发朝向;第 5 次看到的门板在屏蔽角内,没有引发转向
     assert len(turns) == 2 + DivUniApproachDoor.MAX_SCAN_STEPS, (
         f'应只有对准、扫描与收尾转向(第 5 次门板被屏蔽):{turns}')
     assert turns[0] == pytest.approx(align_turn, abs=0.01), f'应对准目标:{turns}'
-    assert turns[1] == pytest.approx(30 - align_turn, abs=0.01), (
-        f'放弃后应从扫描序列第 1 步继续:{turns}')
-    assert turns[2] == pytest.approx(-60.0, abs=0.01), (
-        f'屏蔽角内的门板不应引发转向(第 3 条边应是扫描第 2 步):{turns}')
-    assert turns[-1] == pytest.approx(180.0, abs=0.01), (
-        f'失败后镜头应转回出发朝向:{turns}')
-    assert fixture_controller.recorded_facings[-1] == pytest.approx(0.0), (
-        f'失败后累计朝向应归零:{fixture_controller.recorded_facings}')
+    assert turns[1] == pytest.approx(SCAN_STEP_ANGLE - align_turn, abs=0.01), (
+        f'放弃后应从扫描第 1 步(转到 +30)继续:{turns}')
+    assert turns[2] == pytest.approx(SCAN_STEP_ANGLE, abs=0.01), (
+        f'屏蔽角内的门板不应引发转向(第 3 条应是扫描第 2 步的 +30):{turns}')
+    assert turns[-1] == pytest.approx(SCAN_STEP_ANGLE, abs=0.01), (
+        f'失败后应从 330 度就近转回出发朝向:{turns}')
+    assert fixture_controller.recorded_facings[-1] % 360 == pytest.approx(0.0), (
+        f'失败后累计朝向应整圈归零:{fixture_controller.recorded_facings}')
     forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
-    assert len(forward_moves) == 2 + DivUniApproachDoor.MAX_BLIND_STEPS, (
-        f'应是对准目标的 2 步加放弃后直走的 {DivUniApproachDoor.MAX_BLIND_STEPS} 步:'
-        f'{forward_moves}')
+    assert len(forward_moves) == 2, (
+        f'应只有对准目标的 2 步,放弃以后不朝它直走:{forward_moves}')
     assert not any(m[0] in ('a', 'd', 's') for m in fixture_controller.recorded_moves), (
         f'放弃目标不应触发横移后退:{fixture_controller.recorded_moves}')
     assert not result.success, f'扫描封顶应有界失败:status={result.status!r}'
