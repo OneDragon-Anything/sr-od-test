@@ -150,7 +150,7 @@ def _stub_sub_op(monkeypatch: pytest.MonkeyPatch, attr_name: str,
 
 
 def _stub_technique_points(monkeypatch: pytest.MonkeyPatch, value: int | None) -> None:
-    """秘技点读数打桩:每次读返回同一值(两次一致)。"""
+    """秘技点读数打桩:每次读返回同一值。"""
     monkeypatch.setattr(fight_mod, 'get_technique_point', lambda ctx, screen: value)
 
 
@@ -295,7 +295,7 @@ def test_technique_first_presses_technique_instead_of_attack(
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """technique_first 开着且秘技点读到正值(两次一致):按秘技而不是攻击,
+    """technique_first 开着且秘技点读到正值:按秘技而不是攻击,
     打完后照常领祝福、回对局探索收场。"""
     frames = [_EXPLORE_ENEMY, _BLESS_UNSELECTED, _EXPLORE_CLEAR]
     _require_screens(test_context, frames)
@@ -334,6 +334,38 @@ def test_technique_first_presses_technique_instead_of_attack(
     assert len(bless_record) == 1, f'祝福应交子 op 领一次:{bless_record}'
     assert op._watchdog_round_count <= _WatchedDivUniEnterFight.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_technique_point_misread_above_cap_falls_back_to_attack(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """technique_first 开着但秘技点读出比上限还大的数(实机把 4 读成过 7):
+    按读错处理、不按秘技,改攻击开战。"""
+    frames = [_EXPLORE_ENEMY, _BLESS_UNSELECTED, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    _stub_init(test_context, monkeypatch)
+    _stub_detector(test_context, monkeypatch,
+                   [(['界面提示可攻击'], False), ([], False)], fixture_controller)
+    _install_advancing_time(monkeypatch)
+    _stub_technique_points(monkeypatch, DivUniEnterFight.MAX_TECHNIQUE_POINTS + 1)
+    _stub_sub_op(monkeypatch, 'DivUniClaimBless', [], fixture_controller)
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_ENEMY, 'exit': ('on_click_in', _ATTACK_CENTER)},
+        {'frame': _BLESS_UNSELECTED},
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniEnterFight(test_context, technique_first=True)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'读错秘技点应退回攻击并正常收尾:status={result.status!r}'
+    assert fixture_controller.recorded_btn_taps == [], (
+        f'读错时不应按秘技:{fixture_controller.recorded_btn_taps}')
+    assert fixture_controller.attack_count == 1, (
+        f'读错时应攻击开战:attack_count={fixture_controller.attack_count}')
 
 
 def test_fast_recover_dialog_cancelled_when_points_short(
