@@ -1,20 +1,26 @@
 """DivUniApproachDoor(差分宇宙走到随意门前)流程测试。
 
 fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR
-与颜色找门(提示-交互键模板 / 文本-交互对象 / 区域-场景可寻)。
+与颜色找门(提示-交互键模板 / 文本-交互对象 / 区域-场景可寻),个别用例按
+现有做法给 ``find_pink_door`` 喂替身。
 
 锁的设计约定:
 - 起点只认对局探索,其它画面有界失败,不动;
 - 「文本-交互对象」读到「随意门」才算到,成功收场;
-- 没有提示时按颜色加竖长形状找门板:看不到门按扫描序列转一圈(12 步)失败;
-- 门板框宽不小于 400(贴着门)还不出提示:不按门板中心算偏差,直接换站位
-  (后退+横移),换满 3 次仍不出提示失败「贴着随意门了但不出交互提示」,
-  最后看到的别的提示文字带在状态里;
+- 没有提示时先按当前朝向直走(最多 10 步,每步都看 F 提示),直走满才按
+  扫描序列转一圈(12 步)找门板,转满失败「转了一圈没看到随意门」,
+  失败时镜头转回出发朝向;
+- 看到门板:没对准只转镜头(修正转向连摆 3 次不再转、直接走一步),对准了
+  往前走,走满 15 步仍无提示失败「可能在门的背面」,全程不横移;
 - 往前走时门板下沿连续 2 步上缩(对准的是高处的东西):放弃这个朝向接着
-  扫描,扫描停在与放弃朝向差 20 度以内时认出的门板一律不算。
+  直走扫描,扫描停在与放弃朝向差 20 度以内时认出的门板一律不算;
+- 提示是别的字(如实机见过的「调查」):后退+横移+前进让开,左右交替,
+  满 3 次让不开失败。
 """
 
 from __future__ import annotations
+
+import math
 
 import pytest
 from test.conftest import SrTestContext
@@ -30,6 +36,8 @@ from sr_od.application.div_uni.operations.run.div_uni_approach_door import (
     DivUniApproachDoor,
 )
 from sr_od.application.div_uni.operations.run.div_uni_run_utils import (
+    ANGLE_DEPTH,
+    DoorTarget,
     scan_turn_angle,
 )
 
@@ -121,12 +129,79 @@ def test_arrives_when_interact_hint_says_door(
         f'已到门口不应再转镜头:{fixture_controller.recorded_turns}')
 
 
-def test_scan_full_circle_fails_when_no_door_seen(
+def test_blind_walk_arrives_when_hint_appears(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """画面里没有门板(事件站):按扫描序列转一圈(12 步、12 个方向都看过)
-    失败「转了一圈没看到随意门」,全程不走路。"""
+    """画面里认不出门板(事件站):先按当前朝向直走,每步都看 F 提示,
+    提示一出现就到位成功(从出生点出发的新主路),全程不转镜头。"""
+    _require_screens(test_context, [_EXPLORE_NO_DOOR, _EXPLORE_DOOR_HINT])
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_NO_DOOR, 'exit': ('on_polls', 4)},
+        {'frame': _EXPLORE_DOOR_HINT},
+    ])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'直走后出提示应成功:status={result.status!r}'
+    assert result.status == DivUniApproachDoor.STATUS_AT_DOOR, (
+        f'收场状态应为「已站在随意门正前方」:status={result.status!r}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(forward_moves) == 3, (
+        f'提示出现前应只直走 3 步:{fixture_controller.recorded_moves}')
+    assert all(m[1] == DivUniApproachDoor.FORWARD_STEP_SECONDS for m in forward_moves), (
+        f'直走每步应按 {DivUniApproachDoor.FORWARD_STEP_SECONDS} 秒:{forward_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'直走主路不应转镜头:{fixture_controller.recorded_turns}')
+    assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_aligned_door_walks_then_arrives(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """看到已对准的门板:一步步朝它走,提示出现即到位成功;不转镜头、
+    不横移(以前门板够宽会转去换站位,现在只看 F 提示出没出)。"""
+    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
+
+    # 已对准的门板:偏差 +30(容差 60 内)、竖长
+    monkeypatch.setattr(mod, 'find_pink_door',
+                        lambda ctx, screen: DoorTarget(930, 115, 1050, 600))
+    _require_screens(test_context, [_EXPLORE_AFTER_FIGHT, _EXPLORE_DOOR_HINT])
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_AFTER_FIGHT, 'exit': ('on_polls', 5)},
+        {'frame': _EXPLORE_DOOR_HINT},
+    ])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'对准门板走到提示出现应成功:status={result.status!r}'
+    assert result.status == DivUniApproachDoor.STATUS_AT_DOOR, (
+        f'收场状态应为「已站在随意门正前方」:status={result.status!r}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(forward_moves) == 4, (
+        f'提示出现前应朝门板走 4 步:{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'门板已对准不应转镜头:{fixture_controller.recorded_turns}')
+    assert not any(m[0] in ('a', 'd', 's') for m in fixture_controller.recorded_moves), (
+        f'对准门板走路时不应横移后退:{fixture_controller.recorded_moves}')
+    assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_scan_after_blind_steps_fails_and_turns_back(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """画面里一直认不出门板也没出提示(事件站):先直走满 10 步,再按扫描
+    序列转一圈(12 个方向都看过),仍没有就失败「转了一圈没看到随意门」;
+    失败时镜头转回出发朝向(累计朝向归零)。"""
     _require_screens(test_context, [_EXPLORE_NO_DOOR])
     fixture_controller.set_phases([{'frame': _EXPLORE_NO_DOOR}])
     op = _WatchedDivUniApproachDoor(test_context)
@@ -137,14 +212,53 @@ def test_scan_full_circle_fails_when_no_door_seen(
     assert not result.success, f'转一圈没看到门应失败:status={result.status!r}'
     assert '转了一圈没看到随意门' in (result.status or ''), (
         f'失败状态应写明转了一圈:status={result.status!r}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(forward_moves) == DivUniApproachDoor.MAX_BLIND_STEPS, (
+        f'扫描前应先直走 {DivUniApproachDoor.MAX_BLIND_STEPS} 步:{forward_moves}')
+    assert all(m[1] == DivUniApproachDoor.FORWARD_STEP_SECONDS for m in forward_moves), (
+        f'直走每步应按 {DivUniApproachDoor.FORWARD_STEP_SECONDS} 秒:{forward_moves}')
     # 每步实际转的是「目标方向 − 当前朝向」,累计朝向序列应正好扫过左右
-    # 各 180 度的 12 个方向
-    assert fixture_controller.recorded_facings == [
+    # 各 180 度的 12 个方向,最后一条是失败时转回出发朝向(归零)
+    assert fixture_controller.recorded_facings[:DivUniApproachDoor.MAX_SCAN_STEPS] == [
         scan_turn_angle(step) for step in range(1, DivUniApproachDoor.MAX_SCAN_STEPS + 1)
     ], (f'扫描应按序列转到 {DivUniApproachDoor.MAX_SCAN_STEPS} 个方向:'
         f'{fixture_controller.recorded_facings}')
-    assert fixture_controller.recorded_moves == [], (
-        f'没看到门时不应走路:{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_facings[-1] == pytest.approx(0.0), (
+        f'失败后镜头应转回出发朝向:{fixture_controller.recorded_facings}')
+    assert fixture_controller.recorded_turns[-1] == pytest.approx(
+        -scan_turn_angle(DivUniApproachDoor.MAX_SCAN_STEPS)), (
+        f'收尾应按累计朝向取负转回:{fixture_controller.recorded_turns}')
+    assert not any(m[0] in ('a', 'd', 's') for m in fixture_controller.recorded_moves), (
+        f'找门过程中不应横移后退:{fixture_controller.recorded_moves}')
+
+
+def test_forward_cap_fails_may_be_back_without_sidestep(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """门板已对准(战后帧真认出门板)但一直不出交互提示:朝它走满 15 步后
+    失败「可能在门的背面」;全程不横移、不后退、不转镜头(以前会转去换
+    站位,现在贴没贴到只看 F 提示)。"""
+    _require_screens(test_context, [_EXPLORE_AFTER_FIGHT])
+    fixture_controller.set_phases([{'frame': _EXPLORE_AFTER_FIGHT}])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'走满步数没出提示应失败:status={result.status!r}'
+    assert '可能在门的背面' in (result.status or ''), (
+        f'失败状态应写明可能在门的背面:status={result.status!r}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(forward_moves) == DivUniApproachDoor.MAX_FORWARD_STEPS - 1, (
+        f'应走 {DivUniApproachDoor.MAX_FORWARD_STEPS - 1} 步后判失败:'
+        f'{len(forward_moves)}')
+    assert not any(m[0] in ('a', 'd', 's') for m in fixture_controller.recorded_moves), (
+        f'朝门板走时不应横移后退:{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'门板已对准不应转镜头:{fixture_controller.recorded_turns}')
+    assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
 
 
 def test_sway_guard_walks_instead_of_turning(
@@ -154,9 +268,8 @@ def test_sway_guard_walks_instead_of_turning(
 ) -> None:
     """门板偏差来回跳(实机:门被窗框竖切两半时取最大块会在两半间摆):
     连续 3 次修正转向与上次相反后不再转,直接往前走一步;偏差恒不对准,
-    最终有界失败。"""
+    最终走满 15 步以「可能在门的背面」有界失败。"""
     from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
-    from sr_od.application.div_uni.operations.run.div_uni_run_utils import DoorTarget
 
     # 左右两半门板:偏差 ±450 像素,永远不对准(|dev| > 60)
     halves = [DoorTarget(460, 300, 560, 900), DoorTarget(1360, 300, 1460, 900)]
@@ -181,41 +294,50 @@ def test_sway_guard_walks_instead_of_turning(
     assert len(fixture_controller.recorded_turns) < len(calls), (
         f'转向条数应少于找门轮次(有被拦):{fixture_controller.recorded_turns}')
     assert not result.success, f'偏差恒不对准应有界失败:status={result.status!r}'
+    assert '可能在门的背面' in (result.status or ''), (
+        f'失败状态应写明可能在门的背面:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
 
 
-def test_repositions_then_fails_when_no_prompt(
+def test_sidestep_capped_fails_with_seen_text(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """门板已对准但一直不出交互提示:先连续走 15 步,再换站位(后退+横移),
-    换满 3 次仍不出提示,失败「贴着随意门了但不出交互提示」。"""
-    _require_screens(test_context, [_EXPLORE_AFTER_FIGHT])
-    fixture_controller.set_phases([{'frame': _EXPLORE_AFTER_FIGHT}])
+    """交互提示是别的字(实机见过的「调查」,键帽帧上按实机读数打桩):
+    每次先后退、再横移(左右交替)、再往前走,3 次让不开后失败,
+    状态带上看到的字。"""
+    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
+
+    monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '调查')
+    _require_screens(test_context, [_EXPLORE_DOOR_HINT])
+    fixture_controller.set_phases([{'frame': _EXPLORE_DOOR_HINT}])
     op = _WatchedDivUniApproachDoor(test_context)
     op._init_watchdog()  # type: ignore[attr-defined]
 
     result = _run_execute(test_context, op)
 
-    assert not result.success, f'一直不出提示应有界失败:status={result.status!r}'
-    assert '贴着随意门了但不出交互提示' in (result.status or ''), (
-        f'失败状态应写明贴门无提示:status={result.status!r}')
-    assert '门可能没醒' not in (result.status or ''), (
-        f'失败状态不应再猜门没醒:status={result.status!r}')
-    # 4 轮站位各走 MAX_FORWARD_STEPS-1 步(第 15 步触发换站位、不再走)
-    expected_walks = (DivUniApproachDoor.MAX_REPOSITIONS + 1)
-    expected_walks *= DivUniApproachDoor.MAX_FORWARD_STEPS - 1
-    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
-    assert len(forward_moves) == expected_walks, (
-        f'应走 {expected_walks} 步后换站位:实际 {len(forward_moves)}')
-    # 每次换站位 = 后退一步 + 横移一步,共换满 MAX_REPOSITIONS 次
+    assert not result.success, f'让不开应失败:status={result.status!r}'
+    assert '站到了别的交互点上' in (result.status or ''), (
+        f'失败状态应写明站到了别的交互点:status={result.status!r}')
+    assert '「调查」' in (result.status or ''), (
+        f'失败状态应带上看到的字:status={result.status!r}')
+    assert '让不开' in (result.status or ''), (
+        f'失败状态应写明让不开:status={result.status!r}')
     back_moves = [m for m in fixture_controller.recorded_moves if m[0] == 's']
     side_moves = [m for m in fixture_controller.recorded_moves if m[0] in ('a', 'd')]
-    assert len(back_moves) == DivUniApproachDoor.MAX_REPOSITIONS, (
-        f'应后退 {DivUniApproachDoor.MAX_REPOSITIONS} 次:{back_moves}')
-    assert len(side_moves) == DivUniApproachDoor.MAX_REPOSITIONS, (
-        f'应横移 {DivUniApproachDoor.MAX_REPOSITIONS} 次:{side_moves}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(back_moves) == DivUniApproachDoor.MAX_SIDESTEPS, (
+        f'每次让开应先后退,共 {DivUniApproachDoor.MAX_SIDESTEPS} 次:{back_moves}')
+    assert all(m[1] == DivUniApproachDoor.SIDESTEP_BACK_SECONDS for m in back_moves), (
+        f'后退应按 {DivUniApproachDoor.SIDESTEP_BACK_SECONDS} 秒:{back_moves}')
+    assert [m[0] for m in side_moves] == ['a', 'd', 'a'], (
+        f'横移应左右交替:{side_moves}')
+    assert all(m[1] == DivUniApproachDoor.SIDESTEP_SIDE_SECONDS for m in side_moves), (
+        f'横移应按 {DivUniApproachDoor.SIDESTEP_SIDE_SECONDS} 秒:{side_moves}')
+    assert len(forward_moves) == DivUniApproachDoor.MAX_SIDESTEPS, (
+        f'每次让开后应再往前走一步:{forward_moves}')
     assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
 
@@ -303,98 +425,19 @@ def test_right_side_frame_arrives(
         f'到位后不应转镜头:{fixture_controller.recorded_turns}')
 
 
-def test_wide_pressed_door_repositions_without_turning(
-    test_context: SrTestContext,
-    fixture_controller: FixtureController,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """贴着门(门板框宽不小于 400)还不出「随意门」提示(实机:门板占满画面
-    时中心估不准、横跳收敛不了):不转镜头、不往前走,直接换站位;换满
-    3 次失败「贴着随意门了但不出交互提示」。"""
-    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
-    from sr_od.application.div_uni.operations.run.div_uni_run_utils import DoorTarget
-
-    # 事件站贴门的实机形态:宽 567、下沿顶到搜索区域下限附近
-    monkeypatch.setattr(mod, 'find_pink_door',
-                        lambda ctx, screen: DoorTarget(470, 115, 1037, 715))
-    _require_screens(test_context, [_EXPLORE_NO_DOOR])
-    fixture_controller.set_phases([{'frame': _EXPLORE_NO_DOOR}])
-    op = _WatchedDivUniApproachDoor(test_context)
-    op._init_watchdog()  # type: ignore[attr-defined]
-
-    result = _run_execute(test_context, op)
-
-    assert not result.success, f'贴门换满站位应有界失败:status={result.status!r}'
-    assert '贴着随意门了但不出交互提示' in (result.status or ''), (
-        f'失败状态应写明贴门无提示:status={result.status!r}')
-    assert '门可能没醒' not in (result.status or ''), (
-        f'失败状态不应再猜门没醒:status={result.status!r}')
-    assert fixture_controller.recorded_turns == [], (
-        f'贴着门不应转镜头:{fixture_controller.recorded_turns}')
-    assert 'w' not in [m[0] for m in fixture_controller.recorded_moves], (
-        f'贴着门不应往前走:{fixture_controller.recorded_moves}')
-    back_moves = [m for m in fixture_controller.recorded_moves if m[0] == 's']
-    side_moves = [m for m in fixture_controller.recorded_moves if m[0] in ('a', 'd')]
-    assert len(back_moves) == DivUniApproachDoor.MAX_REPOSITIONS, (
-        f'应换满 {DivUniApproachDoor.MAX_REPOSITIONS} 次站位:{back_moves}')
-    assert len(side_moves) == DivUniApproachDoor.MAX_REPOSITIONS, (
-        f'每次换站位应横移:{side_moves}')
-
-
-def test_reposition_fail_carries_last_hint_text(
-    test_context: SrTestContext,
-    fixture_controller: FixtureController,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """最后看到的、不是随意门的提示文字记下来,贴门换满失败时带在状态里
-    (实机:事件站让开「事件」提示后一直无提示,失败要能分辨门没醒的原因)。"""
-    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
-    from sr_od.application.div_uni.operations.run.div_uni_run_utils import DoorTarget
-
-    monkeypatch.setattr(mod, 'find_pink_door',
-                        lambda ctx, screen: DoorTarget(470, 115, 1037, 715))
-    monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '调查')
-    # 第 1 轮在键帽帧上读到「调查」(记文字、横移让开),推进到无提示帧后
-    # 贴门循环换站位;起点判定节点也截一次图,故推进计数含它
-    _require_screens(test_context, [_EXPLORE_DOOR_HINT, _EXPLORE_NO_DOOR])
-    fixture_controller.set_phases([
-        {'frame': _EXPLORE_DOOR_HINT, 'exit': ('on_polls', 2)},
-        {'frame': _EXPLORE_NO_DOOR},
-    ])
-    op = _WatchedDivUniApproachDoor(test_context)
-    op._init_watchdog()  # type: ignore[attr-defined]
-
-    result = _run_execute(test_context, op)
-
-    assert not result.success, f'贴门换满站位应有界失败:status={result.status!r}'
-    assert '贴着随意门了但不出交互提示' in (result.status or ''), (
-        f'失败状态应写明贴门无提示:status={result.status!r}')
-    assert '(最后看到的提示是「调查」)' in (result.status or ''), (
-        f'失败状态应带上最后看到的提示文字:status={result.status!r}')
-    sidestep_moves = [m for m in fixture_controller.recorded_moves
-                      if m[0] in ('a', 'd')][:1]
-    assert sidestep_moves, f'应先横移让开别的交互点:{fixture_controller.recorded_moves}'
-
-
 def test_abandons_target_when_door_bottom_shrinks(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """对准目标往前走时门板下沿连续 2 步上缩(实机:粉紫色广告牌越走越往
-    画面顶上跑):放弃这个朝向接着扫描;扫描停在与放弃
-    朝向差 20 度以内时,认出的门板一律不算。"""
-    import math
-
+    画面顶上跑):放弃这个朝向接着直走、扫描;扫描停在与放弃朝向差 20 度
+    以内时,认出的门板一律不算(不转向也不追),失败时镜头转回出发朝向。"""
     from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
-    from sr_od.application.div_uni.operations.run.div_uni_run_utils import (
-        ANGLE_DEPTH,
-        DoorTarget,
-    )
 
     # 偏差 +260 像素 → 对准转角 atan(260/985) ≈ 14.8 度,使扫描第 1 步(+30)
     # 落在放弃朝向的 20 度屏蔽角内;门板框 930~1050 的中心 990(偏差 +30,
-    # 在对准容差内),宽 120 竖长、不触发贴门判据
+    # 在对准容差内),宽 120 竖长
     calls: list[int] = []
 
     def fake_find_pink_door(ctx, screen) -> DoorTarget | None:
@@ -409,8 +452,10 @@ def test_abandons_target_when_door_bottom_shrinks(
         if n == 4:
             return DoorTarget(930, 115, 1050, 460)  # 再缩 70 → 放弃朝向
         if n == 5:
-            return DoorTarget(930, 115, 1050, 600)  # 扫描 +30 处又见粉色块 → 应被屏蔽
-        return None  # 之后扫描再无门板,直到转满一圈
+            # 第 1 次扫描后的朝向(+30 附近)在放弃朝向的屏蔽角内:
+            # 又见未对准的粉色块,应被屏蔽(不转向、不追,继续直走)
+            return DoorTarget(1090, 115, 1350, 600)
+        return None  # 之后直走满步再扫描,再无门板,直到转满一圈
 
     monkeypatch.setattr(mod, 'find_pink_door', fake_find_pink_door)
     _require_screens(test_context, [_EXPLORE_NO_DOOR])
@@ -422,18 +467,25 @@ def test_abandons_target_when_door_bottom_shrinks(
 
     align_turn = math.degrees(math.atan(260 / ANGLE_DEPTH))
     turns = fixture_controller.recorded_turns
-    # 1 次对准转向 + 12 步扫描转向;第 5 次看到的门板在屏蔽角内,没有引发
-    # 对准转向或前进
-    assert len(turns) == 1 + DivUniApproachDoor.MAX_SCAN_STEPS, (
-        f'应只有对准与扫描转向(第 5 次门板被屏蔽):{turns}')
+    # 第 1 次对准转向 + 放弃后从扫描序列第 1 步继续的 12 步扫描转向 +
+    # 失败时转回出发朝向;第 5 次看到的门板在屏蔽角内,没有引发转向
+    assert len(turns) == 2 + DivUniApproachDoor.MAX_SCAN_STEPS, (
+        f'应只有对准、扫描与收尾转向(第 5 次门板被屏蔽):{turns}')
     assert turns[0] == pytest.approx(align_turn, abs=0.01), f'应对准目标:{turns}'
     assert turns[1] == pytest.approx(30 - align_turn, abs=0.01), (
         f'放弃后应从扫描序列第 1 步继续:{turns}')
+    assert turns[2] == pytest.approx(-60.0, abs=0.01), (
+        f'屏蔽角内的门板不应引发转向(第 3 条边应是扫描第 2 步):{turns}')
+    assert turns[-1] == pytest.approx(180.0, abs=0.01), (
+        f'失败后镜头应转回出发朝向:{turns}')
+    assert fixture_controller.recorded_facings[-1] == pytest.approx(0.0), (
+        f'失败后累计朝向应归零:{fixture_controller.recorded_facings}')
     forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
-    assert len(forward_moves) == 2, (
-        f'放弃前应只走过 2 步(第 5 次门板不应被追):{forward_moves}')
-    assert not any(m[0] == 's' for m in fixture_controller.recorded_moves), (
-        f'放弃目标不应触发换站位:{fixture_controller.recorded_moves}')
+    assert len(forward_moves) == 2 + DivUniApproachDoor.MAX_BLIND_STEPS, (
+        f'应是对准目标的 2 步加放弃后直走的 {DivUniApproachDoor.MAX_BLIND_STEPS} 步:'
+        f'{forward_moves}')
+    assert not any(m[0] in ('a', 'd', 's') for m in fixture_controller.recorded_moves), (
+        f'放弃目标不应触发横移后退:{fixture_controller.recorded_moves}')
     assert not result.success, f'扫描封顶应有界失败:status={result.status!r}'
     assert '转了一圈没看到随意门' in (result.status or ''), (
         f'放弃后的扫描应走到封顶失败:status={result.status!r}')
