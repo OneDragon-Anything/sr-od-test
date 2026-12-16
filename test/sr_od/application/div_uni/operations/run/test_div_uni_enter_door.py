@@ -8,6 +8,9 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
   提示直接失败「不在随意门前」(先调 DivUniApproachDoor);
 - 按交互键(配置键,不写死字母)后逐个认弹窗:面具升级/愿力满盈/信标已部署/
   说明弹窗,关弹窗用公共循环,到选择下一站页成功收场;
+- 链上多一页「选择站点卡」(奇迹选到「指定 1 个区域」类,实机验证后修改
+  R3):三条卡片行现找第 N 张、点确定,接着走原链到选择下一站;现找张数
+  不够第 N 张时失败并写明找到几张;
 - 交互没生效(对局探索 + F 提示两样同时在)重按,按满 3 次失败。
 """
 
@@ -30,6 +33,9 @@ from sr_od.application.div_uni.operations.run.div_uni_enter_door import (
 _EXPLORE_DOOR_HINT: tuple[str, str] = ('差分宇宙-探索', '门口F提示')
 _EXPLORE_NO_HINT: tuple[str, str] = ('差分宇宙-探索', '默认')
 _MASK_UPGRADE: tuple[str, str] = ('差分宇宙-面具升级', '面具已升级')
+_MIRACLE_UNSELECTED: tuple[str, str] = ('差分宇宙-愿力满盈', '未选')
+_MIRACLE_SELECTED: tuple[str, str] = ('差分宇宙-愿力满盈', '已选')
+_CARD_PAGE: tuple[str, str] = ('差分宇宙-选择站点卡', '指定区域附加信标')
 _BEACON: tuple[str, str] = ('差分宇宙-信标已部署', '默认')
 _NEXT_STATION: tuple[str, str] = ('差分宇宙-选择下一站', '未选')
 _OTHER: tuple[str, str] = ('差分宇宙-选择祝福', '战后-未选')
@@ -40,8 +46,8 @@ class _WatchedDivUniEnterDoor(WatchdogOperationMixin, DivUniEnterDoor):
 
     watchdog_max_rounds: int = 80
 
-    def __init__(self, ctx: SrTestContext) -> None:
-        DivUniEnterDoor.__init__(self, ctx, miracle_slot=1)
+    def __init__(self, ctx: SrTestContext, card_slot: int = 1) -> None:
+        DivUniEnterDoor.__init__(self, ctx, miracle_slot=1, card_slot=card_slot)
         self.need_check_game_win = False  # 测试无游戏窗口,execute 期才读
 
 
@@ -170,5 +176,91 @@ def test_repress_three_times_then_fail(
     interact_key = test_context.game_config.key_interact
     assert fixture_controller.recorded_btn_taps == [interact_key] * DivUniEnterDoor.MAX_REPRESS, (
         f'应恰好按 {DivUniEnterDoor.MAX_REPRESS} 次交互键:{fixture_controller.recorded_btn_taps}')
+    assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_chain_through_card_page_selects_card(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """链上多一页「选择站点卡」(实机验证后修改 R3):面具升级点空白 →
+    愿力满盈子 op 选奇迹 → 站点卡页现找第 1 张(在卡片行 1)点确定 →
+    信标已部署点空白 → 选择下一站成功收场。"""
+    frames = [_EXPLORE_DOOR_HINT, _MASK_UPGRADE, _MIRACLE_UNSELECTED,
+              _MIRACLE_SELECTED, _CARD_PAGE, _BEACON, _NEXT_STATION]
+    _require_screens(test_context, frames)
+    interact_key = test_context.game_config.key_interact
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_DOOR_HINT, 'exit': ('on_key', interact_key)},
+        {'frame': _MASK_UPGRADE,
+         'exit': ('on_click_in', '差分宇宙-面具升级', '文本-点击空白处关闭')},
+        {'frame': _MIRACLE_UNSELECTED,
+         'exit': ('on_click_in', '差分宇宙-愿力满盈', '奇迹-1')},
+        {'frame': _MIRACLE_SELECTED,
+         'exit': ('on_click_in', '差分宇宙-愿力满盈', '按钮-确认')},
+        # 点卡的点击是现找的、落行横带而非「确定」,不应推进;点确定才推进
+        {'frame': _CARD_PAGE,
+         'exit': ('on_click_in', '差分宇宙-选择站点卡', '按钮-确定')},
+        {'frame': _BEACON,
+         'exit': ('on_click_in', '差分宇宙-信标已部署', '文本-点击空白处关闭')},
+        {'frame': _NEXT_STATION},
+    ])
+    op = _WatchedDivUniEnterDoor(test_context, card_slot=1)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'带选卡链应走到收场:status={result.status!r}'
+    assert result.status == DivUniEnterDoor.STATUS_AT_NEXT_STATION, (
+        f'收场状态应为「已到选择下一站页」:status={result.status!r}')
+    assert fixture_controller.click_hit_area('差分宇宙-选择站点卡', '区域-卡片行-1'), (
+        '站点卡应点在卡片行 1 里(第 1 张卡在第一行)')
+    assert fixture_controller.click_hit_area('差分宇宙-选择站点卡', '按钮-确定'), (
+        '选卡后的「确定」未点')
+    assert fixture_controller.click_hit_area('差分宇宙-面具升级', '文本-点击空白处关闭'), (
+        '面具升级弹窗未被点空白关闭')
+    assert fixture_controller.click_hit_area('差分宇宙-信标已部署', '文本-点击空白处关闭'), (
+        '信标已部署弹窗未被点空白关闭')
+    assert fixture_controller.recorded_btn_taps == [interact_key], (
+        f'应恰好按一次交互键:{fixture_controller.recorded_btn_taps}')
+    assert fixture_controller.phase_idx == 6, (
+        f'应推进到选择下一站帧:phase_idx={fixture_controller.phase_idx}')
+    assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_card_slot_beyond_found_cards_fails(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """要第 15 张、页上现找只有 13 张(实机验证后修改 R3):失败并写明
+    「只找到 13 张」,不点确定。"""
+    frames = [_EXPLORE_DOOR_HINT, _MASK_UPGRADE, _MIRACLE_UNSELECTED,
+              _MIRACLE_SELECTED, _CARD_PAGE]
+    _require_screens(test_context, frames)
+    interact_key = test_context.game_config.key_interact
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_DOOR_HINT, 'exit': ('on_key', interact_key)},
+        {'frame': _MASK_UPGRADE,
+         'exit': ('on_click_in', '差分宇宙-面具升级', '文本-点击空白处关闭')},
+        {'frame': _MIRACLE_UNSELECTED,
+         'exit': ('on_click_in', '差分宇宙-愿力满盈', '奇迹-1')},
+        {'frame': _MIRACLE_SELECTED,
+         'exit': ('on_click_in', '差分宇宙-愿力满盈', '按钮-确认')},
+        {'frame': _CARD_PAGE},
+    ])
+    op = _WatchedDivUniEnterDoor(test_context, card_slot=15)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'张数不够应失败:status={result.status!r}'
+    assert '站点卡只找到 13 张' in (result.status or ''), (
+        f'失败状态应写明只找到几张:status={result.status!r}')
+    assert '第 15 张' in (result.status or ''), (
+        f'失败状态应写明要的是第几张:status={result.status!r}')
+    assert not fixture_controller.click_hit_area('差分宇宙-选择站点卡', '按钮-确定'), (
+        '没有第 15 张不应点确定')
     assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')

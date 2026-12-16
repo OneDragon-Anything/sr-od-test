@@ -9,7 +9,9 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 现找各张卡,点第 N 张;抽到的张数不够时失败「只抽到 M 张」;
 - 「重抽」永不点;
 - 点确定 → 「失去站点卡」说明弹窗点空白关掉 → 回到对局探索成功收场;
-- 确定没生效(标题还在)重按,按满 3 次失败。
+- 确定没生效(标题还在)重按,按满 3 次失败;
+- 等加载自己数轮数(round_wait,不花节点重试预算),加载 10 轮也照常等到
+  对局探索出现(实机验证后修改 R4)。
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ _NEXT_UNSELECTED: tuple[str, str] = ('差分宇宙-选择下一站', '未选')
 _NEXT_SELECTED: tuple[str, str] = ('差分宇宙-选择下一站', '已选')
 _LOST_CARD_POPUP: tuple[str, str] = ('差分宇宙-失去站点卡', '失去数量1')
 _EXPLORE_CLEAR: tuple[str, str] = ('差分宇宙-探索', '战后')
+# 「加载中」替身帧(实机验证后修改 R4):标题、楼层类型、说明弹窗都不命中
+_LOADING: tuple[str, str] = ('大世界', '普通')
 _OTHER: tuple[str, str] = ('差分宇宙-探索', '战后')
 
 
@@ -176,5 +180,39 @@ def test_already_selected_page_skips_card_click(
         '已选过卡应直接去点确定')
     assert not fixture_controller.click_hit_area('差分宇宙-选择下一站', '按钮-重抽'), (
         '「重抽」全程不应点')
+    assert op._watchdog_round_count <= _WatchedDivUniChooseNextStation.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_loading_ten_rounds_then_enters(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """点确定后加载 10 轮才到下一站(实机验证后修改 R4):等加载自己数轮数、
+    不花节点重试预算,楼层类型一出现就照常成功进下一站。"""
+    frames = [_NEXT_UNSELECTED, _NEXT_SELECTED, _LOADING, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        # 点卡的位置是现找的,任意 click 推进
+        {'frame': _NEXT_UNSELECTED, 'exit': ('on_action',)},
+        {'frame': _NEXT_SELECTED, 'exit': ('on_click_in', '差分宇宙-选择下一站', '按钮-确定')},
+        # 加载画面停 10 轮(on_polls 第 10 次截图返回旧帧并推进)
+        {'frame': _LOADING, 'exit': ('on_polls', 10)},
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniChooseNextStation(test_context, slot=2)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'加载 10 轮也应等到位:status={result.status!r}'
+    assert result.status == DivUniChooseNextStation.STATUS_ENTERED, (
+        f'收场状态应为「已进入下一站」:status={result.status!r}')
+    assert fixture_controller.click_hit_area('差分宇宙-选择下一站', '按钮-确定'), (
+        '「确定」未被点')
+    assert not fixture_controller.click_hit_area('差分宇宙-选择下一站', '按钮-重抽'), (
+        '「重抽」全程不应点')
+    assert fixture_controller.phase_idx == 3, (
+        f'应推进到对局探索帧:phase_idx={fixture_controller.phase_idx}')
     assert op._watchdog_round_count <= _WatchedDivUniChooseNextStation.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')

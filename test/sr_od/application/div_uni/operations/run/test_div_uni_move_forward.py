@@ -101,6 +101,9 @@ def test_moves_forward_for_given_seconds(
     result = _run_execute(test_context, op)
 
     assert result.success, f'走一步应成功:status={result.status!r}'
+    # 最终状态说人话:写清走了几秒(实机验证后修改 R5)
+    assert result.status == '已往前走 0.7 秒', (
+        f'收场状态应写明走了几秒:status={result.status!r}')
     assert fixture_controller.recorded_moves == [('w', 0.7)], (
         f'应只按一次前进键、走参数秒数:{fixture_controller.recorded_moves}')
     assert fixture_controller.recorded_turns == [], (

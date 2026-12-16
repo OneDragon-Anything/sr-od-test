@@ -122,8 +122,8 @@ def test_scan_full_circle_fails_when_no_door_seen(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """画面里没有门板(事件站):按扫描序列转一圈(12 步)失败「转了一圈没看到
-    随意门」,全程不走路。"""
+    """画面里没有门板(事件站):按扫描序列转一圈(12 步、12 个方向都看过)
+    失败「转了一圈没看到随意门」,全程不走路。"""
     _require_screens(test_context, [_EXPLORE_NO_DOOR])
     fixture_controller.set_phases([{'frame': _EXPLORE_NO_DOOR}])
     op = _WatchedDivUniApproachDoor(test_context)
@@ -134,11 +134,52 @@ def test_scan_full_circle_fails_when_no_door_seen(
     assert not result.success, f'转一圈没看到门应失败:status={result.status!r}'
     assert '转了一圈没看到随意门' in (result.status or ''), (
         f'失败状态应写明转了一圈:status={result.status!r}')
-    assert fixture_controller.recorded_turns == [
+    # 每步实际转的是「目标方向 − 当前朝向」,累计朝向序列应正好扫过左右
+    # 各 180 度的 12 个方向(实机验证后修改 R1)
+    assert fixture_controller.recorded_facings == [
         scan_turn_angle(step) for step in range(1, DivUniApproachDoor.MAX_SCAN_STEPS + 1)
-    ], f'应按扫描序列转满 {DivUniApproachDoor.MAX_SCAN_STEPS} 步:{fixture_controller.recorded_turns}'
+    ], (f'扫描应按序列转到 {DivUniApproachDoor.MAX_SCAN_STEPS} 个方向:'
+        f'{fixture_controller.recorded_facings}')
     assert fixture_controller.recorded_moves == [], (
         f'没看到门时不应走路:{fixture_controller.recorded_moves}')
+
+
+def test_sway_guard_walks_instead_of_turning(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """门板偏差来回跳(实机:门被窗框竖切两半时取最大块会在两半间摆):
+    连续 3 次修正转向与上次相反后不再转,直接往前走一步;偏差恒不对准,
+    最终有界失败。"""
+    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
+    from sr_od.application.div_uni.operations.run.div_uni_run_utils import DoorTarget
+
+    # 左右两半门板:偏差 ±450 像素,永远不对准(|dev| > 60)
+    halves = [DoorTarget(460, 300, 560, 900), DoorTarget(1360, 300, 1460, 900)]
+    calls: list[int] = []
+
+    def fake_find_pink_door(ctx, screen) -> DoorTarget:
+        calls.append(1)
+        return halves[len(calls) % 2]
+
+    monkeypatch.setattr(mod, 'find_pink_door', fake_find_pink_door)
+    _require_screens(test_context, [_EXPLORE_AFTER_FIGHT])
+    fixture_controller.set_phases([{'frame': _EXPLORE_AFTER_FIGHT}])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    # 门偏差恒不对准,走路只可能来自「摆动保护不再转」的分支:出现 'w'
+    # 即证明防摆动生效;转向条数应少于找门轮次(有被拦)
+    assert 'w' in [m[0] for m in fixture_controller.recorded_moves], (
+        f'防摆动应改为直接往前走:{fixture_controller.recorded_moves}')
+    assert len(fixture_controller.recorded_turns) < len(calls), (
+        f'转向条数应少于找门轮次(有被拦):{fixture_controller.recorded_turns}')
+    assert not result.success, f'偏差恒不对准应有界失败:status={result.status!r}'
+    assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
 
 
 def test_repositions_then_fails_when_door_not_awake(

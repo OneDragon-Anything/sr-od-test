@@ -157,6 +157,10 @@ class FixtureController(MockController):
         # 3D 场景动作记录(走路/转镜头/攻击,差分宇宙对局探索等开放场景 op 用)
         self.recorded_moves: list[tuple[str, float]] = []
         self.recorded_turns: list[float] = []
+        # 转向按「目标方向 − 当前朝向」转的 op(差分宇宙扫描)用累计朝向断言
+        # 12 个方向都看过
+        self.facing: float = 0.0  # 当前累计朝向(度,相对起点,右正左负)
+        self.recorded_facings: list[float] = []  # 每次转向后的累计朝向(度)
         self.attack_count: int = 0
 
         # MockController 缺失、但 op 会触达的子对象;
@@ -177,6 +181,8 @@ class FixtureController(MockController):
         self.recorded_btn_taps.clear()
         self.recorded_moves.clear()
         self.recorded_turns.clear()
+        self.facing = 0.0
+        self.recorded_facings.clear()
         self.attack_count = 0
 
     @property
@@ -282,6 +288,8 @@ class FixtureController(MockController):
 
     def turn_by_angle(self, angle: float) -> None:
         self.recorded_turns.append(angle)
+        self.facing += angle
+        self.recorded_facings.append(self.facing)
 
     def initiate_attack(self) -> None:
         self.attack_count += 1

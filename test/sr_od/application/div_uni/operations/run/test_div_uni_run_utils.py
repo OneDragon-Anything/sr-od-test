@@ -17,10 +17,14 @@ from pathlib import Path
 
 import pytest
 from cv2.typing import MatLike
+from test.conftest import SrTestContext
 
 from one_dragon.utils import cv2_utils
 from sr_od.application.div_uni.operations.run.div_uni_run_utils import (
+    AREA_CARD_ROWS,
+    CARD_SCREEN,
     SCAN_STEP_ANGLE,
+    find_cards_in_rows,
     find_pink_door_in_region,
     find_station_cards_in_band,
     scan_turn_angle,
@@ -94,3 +98,40 @@ def test_scan_turn_sequence_alternates_near_to_far() -> None:
                 2 * SCAN_STEP_ANGLE, -2 * SCAN_STEP_ANGLE]
     actual = [scan_turn_angle(step) for step in range(1, 5)]
     assert actual == expected, f'扫描序列应为左右交替由近及远:{actual}'
+
+
+def test_merge_split_near_door_and_find_sleeping_door() -> None:
+    """近景两张(实机验证后修改 R2):门被窗框竖切两半的帧要把两半并成一块、
+    中心回到画面正中(960)附近;没醒的门(近景)也要找得到门板。原有三张
+    fixture 的结论不受影响(另两条测试锁)。fixture 由建档批裁,到位前跳过。"""
+    split = find_pink_door_in_region(
+        _load_fixture('door-very-near-split.webp'), *SEARCH_ORIGIN)
+    assert split is not None, '竖切两半的近景门应并成一块找到'
+    assert abs(split.deviation_x) <= 60, f'合并后中心应在 960 附近:{split}'
+    sleeping = find_pink_door_in_region(
+        _load_fixture('door-sleeping-near.webp'), *SEARCH_ORIGIN)
+    assert sleeping is not None, f'近景没醒的门也应找到门板:{sleeping}'
+
+
+def test_find_cards_in_rows_on_card_page(test_context: SrTestContext) -> None:
+    """选择站点卡样本帧(实机验证后修改 R3):三行现找 13 张(5/5/3),
+    点击横坐标落各自卡段、纵坐标取所在行横带的中心;同行卡段从左往右排
+    且不重叠。"""
+    frame = ('差分宇宙-选择站点卡', '指定区域附加信标')
+    if not test_context.has_screen(*frame):
+        pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+    row_centers = {
+        test_context.screen_loader.get_area(CARD_SCREEN, area_name).rect
+        for area_name in AREA_CARD_ROWS
+    }
+    row_center_y = {(rect.y1 + rect.y2) // 2 for rect in row_centers}
+    cards = find_cards_in_rows(test_context, test_context.load_screen(*frame))
+    assert len(cards) == 13, f'应现找出 13 张卡(5/5/3):实际 {len(cards)}'
+    for i, card in enumerate(cards):
+        assert card.x1 <= card.click_x <= card.x2, (
+            f'第 {i + 1} 张的点击应落在自己的卡段里:{card}')
+        assert card.click_y in row_center_y, (
+            f'第 {i + 1} 张的点击纵坐标应在所在行横带中心:{card}')
+    for a, b in zip(cards, cards[1:], strict=False):
+        if a.click_y == b.click_y:
+            assert a.x2 <= b.x1, f'同行卡段应从左往右排且不重叠:{a} / {b}'
