@@ -1,8 +1,7 @@
 """UseTrailblazePower 副本路线分流的剧本测试(调开关、券刷、弹窗取消三条路接入后)。
 
 锁设计约定(src/sr_od/application/trailblaze_power/use_trailblaze_power.py 节点图):
-- 进面板先调游戏的「快捷补充开拓力」开关;培养目标例外——要调成开时跳过,要调成关时
-  照常调、调不成就不打;调不成这一轮失败,不点「挑战」也不回大世界收尾;
+- 进面板先调游戏的「快捷补充开拓力」开关(含培养目标,实机核过它的面板就是普通挑战副本面板、有这个开关),调不成就不打;调不成这一轮失败,不点「挑战」也不回大世界收尾;
 - 开了快速刷取先券刷:全完成去完成后退出;没刷够(七个「没刷」状态都在单元成功里)
   接回战斗路;点了确认以后出错先回大世界、再带着 sweep_error 按失败结束;
 - 券刷单元拿到的是 quick_restore(开关档位)原样传导;
@@ -256,17 +255,17 @@ class TestSwitchNode:
         assert not result.is_success
         assert result.status == '游戏开关调不成：不在挑战副本面板'
 
-    def test_goal_skips_when_turn_on(self, test_context: SrTestContext,
-                                     monkeypatch: pytest.MonkeyPatch) -> None:
-        """培养目标要调成开(缺省) → 跳过不调,单元根本不构造。"""
+    def test_goal_adjusts_when_turn_on(self, test_context: SrTestContext,
+                                       monkeypatch: pytest.MonkeyPatch) -> None:
+        """培养目标要调成开(缺省) → 照常调单元(它的面板就是普通挑战副本面板,有这个开关)。"""
         captured = _install_switch_stub(monkeypatch)
         op = self._make_op(test_context, cate_cn='培养目标')
 
         result = op._adjust_quick_restore_switch()
 
         assert result.is_success
-        assert result.status == '不用调'
-        assert captured == {}
+        assert result.status == '已调好'
+        assert captured['turn_on'] is True
 
     def test_goal_adjusts_when_turn_off(self, test_context: SrTestContext,
                                         monkeypatch: pytest.MonkeyPatch) -> None:
@@ -286,12 +285,12 @@ class TestSwitchFailFlow:
 
     @pytest.mark.parametrize('cate_cn, quick_restore', [
         ('拟造花萼（赤）', True),
-        ('培养目标', False),
+        ('培养目标', True),
     ])
     def test_switch_fail_stops_before_challenge(
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
             cate_cn: str, quick_restore: bool) -> None:
-        """调开关不成(普通副本 / 培养目标要关) → 这一轮失败:不点挑战、不回大世界。"""
+        """调开关不成(普通副本 / 培养目标) → 这一轮失败:不点挑战、不回大世界。"""
         _install_switch_stub(monkeypatch, success=False, status='不在挑战副本面板')
         _install_flow_stubs(monkeypatch)
         back_calls = _install_back_stub(monkeypatch)
