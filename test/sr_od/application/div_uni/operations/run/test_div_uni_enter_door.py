@@ -1,19 +1,20 @@
 """DivUniEnterDoor(差分宇宙按随意门)流程测试。
 
 fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR
-与模板(提示-交互键 / 文本-交互对象 / 各弹窗锚),交互键与点击走假控制器记录。
+与模板(提示-交互键 / 文本-交互对象 / 楼层类型),交互键与点击走假控制器记录;
+门后的过场页面处理交 DivUniReachNextStationPage,测试里打桩。
 
 锁的设计约定:
 - 起点要三样齐:在对局探索、「文本-交互对象」读到「随意门」;键帽在、文字
   是别的(实机:事件站的门没醒时是「事件」)失败零动作;键帽在、文字没读到
   用重试预算再看几轮;键帽不在直接失败「不在随意门前」(先调
   DivUniApproachDoor);
-- 按交互键(配置键,不写死字母)后逐个认弹窗:面具升级/愿力满盈/信标已部署/
-  说明弹窗,关弹窗用公共循环,到选择下一站页成功收场;
-- 链上多一页「选择站点卡」(奇迹选到「指定 1 个区域」类):卡片网格整片
-  现找第 N 张、点确定,接着走原链到选择下一站;现找张数
-  不够第 N 张时失败并写明找到几张;
-- 交互没生效(对局探索 + F 提示两样同时在)重按,按满 3 次失败。
+- 按交互键(配置键,不写死字母)后「楼层类型」消失才算按上了,交给
+  DivUniReachNextStationPage 处理后续页面,它成功本 op 才成功、状态
+  「已到选择下一站页」,它失败本 op 失败且状态同它;
+- 交互没生效(楼层类型 + F 提示两样同时在)重按,按满 3 次失败;
+- 提示消失但楼层类型还在(动画要开始的过渡段)只等,连等 5 轮失败
+  「按了随意门以后画面没变」。
 """
 
 from __future__ import annotations
@@ -28,16 +29,14 @@ from test.harness.fixture_controller import (
     reset_running_state,
 )
 
+import sr_od.application.div_uni.operations.run.div_uni_enter_door as enter_door_mod
+from one_dragon.base.operation.operation_base import OperationResult
 from sr_od.application.div_uni.operations.run.div_uni_enter_door import (
     DivUniEnterDoor,
 )
 
 _EXPLORE_DOOR_HINT: tuple[str, str] = ('差分宇宙-探索', '门口F提示')
 _EXPLORE_NO_HINT: tuple[str, str] = ('差分宇宙-探索', '默认')
-_MASK_UPGRADE: tuple[str, str] = ('差分宇宙-面具升级', '面具已升级')
-_MIRACLE_UNSELECTED: tuple[str, str] = ('差分宇宙-愿力满盈', '未选')
-_MIRACLE_SELECTED: tuple[str, str] = ('差分宇宙-愿力满盈', '已选')
-_CARD_PAGE: tuple[str, str] = ('差分宇宙-选择站点卡', '指定区域附加信标')
 _BEACON: tuple[str, str] = ('差分宇宙-信标已部署', '默认')
 _NEXT_STATION: tuple[str, str] = ('差分宇宙-选择下一站', '未选')
 _OTHER: tuple[str, str] = ('差分宇宙-选择祝福', '战后-未选')
@@ -83,6 +82,27 @@ def _run_execute(test_context: SrTestContext, op) -> object:
         reset_running_state(test_context, op)
 
 
+def _stub_reach_op(
+    monkeypatch: pytest.MonkeyPatch,
+    ctrl: FixtureController,
+    record: list[dict],
+    success: bool = True,
+    status: str = '已到选择下一站页',
+) -> None:
+    """门后过场处理的子 op 打桩:记录构造参数,execute 推进剧本画面。"""
+
+    class _StubReachOp:
+        def __init__(self, ctx, miracle_slot: int = 1, card_slot: int = 1) -> None:
+            record.append({'miracle_slot': miracle_slot, 'card_slot': card_slot})
+
+        def execute(self) -> OperationResult:
+            if success:
+                ctrl._advance_phase()
+            return OperationResult(success=success, status=status)
+
+    monkeypatch.setattr(enter_door_mod, 'DivUniReachNextStationPage', _StubReachOp)
+
+
 def test_wrong_start_screen_fails_bounded(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
@@ -121,21 +141,22 @@ def test_fails_without_door_hint(
         f'不在门前不应按交互键:{fixture_controller.recorded_btn_taps}')
 
 
-def test_popup_chain_to_next_station(
+def test_door_press_hands_off_to_reach_op(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """门口按交互键 → 面具升级弹窗、信标已部署弹窗逐个点空白关掉 →
-    停在选择下一站页成功收场。"""
-    frames = [_EXPLORE_DOOR_HINT, _MASK_UPGRADE, _BEACON, _NEXT_STATION]
+    """门前按一次交互键 → 楼层类型消失(过场开始)→ 交给
+    DivUniReachNextStationPage(打桩,参数原样传入)→ 它成功本 op 以
+    「已到选择下一站页」成功收场。"""
+    frames = [_EXPLORE_DOOR_HINT, _BEACON, _NEXT_STATION]
     _require_screens(test_context, frames)
     interact_key = test_context.game_config.key_interact
+    reach_record: list[dict] = []
+    _stub_reach_op(monkeypatch, fixture_controller, reach_record)
     fixture_controller.set_phases([
         {'frame': _EXPLORE_DOOR_HINT, 'exit': ('on_key', interact_key)},
-        {'frame': _MASK_UPGRADE,
-         'exit': ('on_click_in', '差分宇宙-面具升级', '文本-点击空白处关闭')},
-        {'frame': _BEACON,
-         'exit': ('on_click_in', '差分宇宙-信标已部署', '文本-点击空白处关闭')},
+        {'frame': _BEACON},
         {'frame': _NEXT_STATION},
     ])
     op = _WatchedDivUniEnterDoor(test_context)
@@ -143,18 +164,43 @@ def test_popup_chain_to_next_station(
 
     result = _run_execute(test_context, op)
 
-    # 主断言:交互键按了一次(配置键);两处弹窗的关闭文字都被点过;成功停在选择下一站
-    assert fixture_controller.recorded_btn_taps == [interact_key], (
-        f'应恰好按一次交互键:{fixture_controller.recorded_btn_taps}')
-    assert fixture_controller.click_hit_area(
-        '差分宇宙-面具升级', '文本-点击空白处关闭'), '面具升级弹窗未被点空白关闭'
-    assert fixture_controller.click_hit_area(
-        '差分宇宙-信标已部署', '文本-点击空白处关闭'), '信标已部署弹窗未被点空白关闭'
-    assert fixture_controller.phase_idx == 3, (
-        f'应推进到选择下一站帧:phase_idx={fixture_controller.phase_idx}')
-    assert result.success, f'弹窗链走完应成功:status={result.status!r}'
+    assert result.success, f'按门交子 op 后应成功:status={result.status!r}'
     assert result.status == DivUniEnterDoor.STATUS_AT_NEXT_STATION, (
         f'收场状态应为「已到选择下一站页」:status={result.status!r}')
+    assert fixture_controller.recorded_btn_taps == [interact_key], (
+        f'应恰好按一次交互键:{fixture_controller.recorded_btn_taps}')
+    assert reach_record == [{'miracle_slot': 1, 'card_slot': 1}], (
+        f'子 op 应按本 op 参数构造:{reach_record}')
+    assert fixture_controller.phase_idx == 2, (
+        f'应推进到选择下一站帧:phase_idx={fixture_controller.phase_idx}')
+    assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_reach_op_failure_propagates(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """过场处理子 op 失败:本 op 失败且状态同它。"""
+    frames = [_EXPLORE_DOOR_HINT, _BEACON]
+    _require_screens(test_context, frames)
+    interact_key = test_context.game_config.key_interact
+    reach_record: list[dict] = []
+    _stub_reach_op(monkeypatch, fixture_controller, reach_record,
+                   success=False, status='弹窗链未到选择下一站页')
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_DOOR_HINT, 'exit': ('on_key', interact_key)},
+        {'frame': _BEACON},
+    ])
+    op = _WatchedDivUniEnterDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'子 op 失败本 op 应失败:status={result.status!r}'
+    assert result.status == '弹窗链未到选择下一站页', (
+        f'失败状态应同子 op:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
 
@@ -163,7 +209,7 @@ def test_repress_three_times_then_fail(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """按了交互键画面没变(对局探索 + F 提示两样同时在):重按,按满 3 次
+    """按了交互键画面没变(楼层类型 + F 提示两样同时在):重按,按满 3 次
     失败「按了 3 次随意门没反应」。"""
     _require_screens(test_context, [_EXPLORE_DOOR_HINT])
     fixture_controller.set_phases([{'frame': _EXPLORE_DOOR_HINT}])
@@ -182,88 +228,29 @@ def test_repress_three_times_then_fail(
         '轮次应被封顶拦住,而不是烧到看门狗')
 
 
-def test_chain_through_card_page_selects_card(
+def test_screen_unchanged_after_door_fails(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """链上多一页「选择站点卡」:面具升级点空白 →
-    愿力满盈子 op 选奇迹 → 站点卡页整片网格现找第 1 张点确定 →
-    信标已部署点空白 → 选择下一站成功收场。"""
-    frames = [_EXPLORE_DOOR_HINT, _MASK_UPGRADE, _MIRACLE_UNSELECTED,
-              _MIRACLE_SELECTED, _CARD_PAGE, _BEACON, _NEXT_STATION]
+    """按门后提示消失但楼层类型还在(动画要开始的过渡段):只等不重按,
+    连等 5 轮失败「按了随意门以后画面没变」。"""
+    frames = [_EXPLORE_DOOR_HINT, _EXPLORE_NO_HINT]
     _require_screens(test_context, frames)
     interact_key = test_context.game_config.key_interact
     fixture_controller.set_phases([
         {'frame': _EXPLORE_DOOR_HINT, 'exit': ('on_key', interact_key)},
-        {'frame': _MASK_UPGRADE,
-         'exit': ('on_click_in', '差分宇宙-面具升级', '文本-点击空白处关闭')},
-        {'frame': _MIRACLE_UNSELECTED,
-         'exit': ('on_click_in', '差分宇宙-愿力满盈', '奇迹-1')},
-        {'frame': _MIRACLE_SELECTED,
-         'exit': ('on_click_in', '差分宇宙-愿力满盈', '按钮-确认')},
-        # 点卡的点击是现找的、落卡框而非「确定」,不应推进;点确定才推进
-        {'frame': _CARD_PAGE,
-         'exit': ('on_click_in', '差分宇宙-选择站点卡', '按钮-确定')},
-        {'frame': _BEACON,
-         'exit': ('on_click_in', '差分宇宙-信标已部署', '文本-点击空白处关闭')},
-        {'frame': _NEXT_STATION},
+        {'frame': _EXPLORE_NO_HINT},
     ])
-    op = _WatchedDivUniEnterDoor(test_context, card_slot=1)
+    op = _WatchedDivUniEnterDoor(test_context)
     op._init_watchdog()  # type: ignore[attr-defined]
 
     result = _run_execute(test_context, op)
 
-    assert result.success, f'带选卡链应走到收场:status={result.status!r}'
-    assert result.status == DivUniEnterDoor.STATUS_AT_NEXT_STATION, (
-        f'收场状态应为「已到选择下一站页」:status={result.status!r}')
-    assert fixture_controller.click_hit_area('差分宇宙-选择站点卡', '区域-卡片网格'), (
-        '站点卡应点在卡片网格里(第 1 张卡的现找中心)')
-    assert fixture_controller.click_hit_area('差分宇宙-选择站点卡', '按钮-确定'), (
-        '选卡后的「确定」未点')
-    assert fixture_controller.click_hit_area('差分宇宙-面具升级', '文本-点击空白处关闭'), (
-        '面具升级弹窗未被点空白关闭')
-    assert fixture_controller.click_hit_area('差分宇宙-信标已部署', '文本-点击空白处关闭'), (
-        '信标已部署弹窗未被点空白关闭')
+    assert not result.success, f'画面没变应有界失败:status={result.status!r}'
+    assert '按了随意门以后画面没变' in (result.status or ''), (
+        f'失败状态应写明画面没变:status={result.status!r}')
     assert fixture_controller.recorded_btn_taps == [interact_key], (
-        f'应恰好按一次交互键:{fixture_controller.recorded_btn_taps}')
-    assert fixture_controller.phase_idx == 6, (
-        f'应推进到选择下一站帧:phase_idx={fixture_controller.phase_idx}')
-    assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
-        '轮次应被封顶拦住,而不是烧到看门狗')
-
-
-def test_card_slot_beyond_found_cards_fails(
-    test_context: SrTestContext,
-    fixture_controller: FixtureController,
-) -> None:
-    """要第 15 张、页上现找只有 13 张:失败并写明
-    「只找到 13 张」,不点确定。"""
-    frames = [_EXPLORE_DOOR_HINT, _MASK_UPGRADE, _MIRACLE_UNSELECTED,
-              _MIRACLE_SELECTED, _CARD_PAGE]
-    _require_screens(test_context, frames)
-    interact_key = test_context.game_config.key_interact
-    fixture_controller.set_phases([
-        {'frame': _EXPLORE_DOOR_HINT, 'exit': ('on_key', interact_key)},
-        {'frame': _MASK_UPGRADE,
-         'exit': ('on_click_in', '差分宇宙-面具升级', '文本-点击空白处关闭')},
-        {'frame': _MIRACLE_UNSELECTED,
-         'exit': ('on_click_in', '差分宇宙-愿力满盈', '奇迹-1')},
-        {'frame': _MIRACLE_SELECTED,
-         'exit': ('on_click_in', '差分宇宙-愿力满盈', '按钮-确认')},
-        {'frame': _CARD_PAGE},
-    ])
-    op = _WatchedDivUniEnterDoor(test_context, card_slot=15)
-    op._init_watchdog()  # type: ignore[attr-defined]
-
-    result = _run_execute(test_context, op)
-
-    assert not result.success, f'张数不够应失败:status={result.status!r}'
-    assert '站点卡只找到 13 张' in (result.status or ''), (
-        f'失败状态应写明只找到几张:status={result.status!r}')
-    assert '第 15 张' in (result.status or ''), (
-        f'失败状态应写明要的是第几张:status={result.status!r}')
-    assert not fixture_controller.click_hit_area('差分宇宙-选择站点卡', '按钮-确定'), (
-        '没有第 15 张不应点确定')
+        f'过渡段不应重按交互键:{fixture_controller.recorded_btn_taps}')
     assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
 
@@ -275,9 +262,8 @@ def test_text_only_door_hint_passes_start(
 ) -> None:
     """键帽模板认不出(后面是深色景物)、但「文本-交互对象」读到「随意门」
     时算在门前,起点判定通过、交互键按了出去。"""
-    from sr_od.application.div_uni.operations.run import div_uni_enter_door as mod
-
-    monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '随意门')
+    monkeypatch.setattr(enter_door_mod, 'read_area_text',
+                        lambda ctx, screen, s, a: '随意门')
     _require_screens(test_context, [_EXPLORE_NO_HINT])
     fixture_controller.set_phases([{'frame': _EXPLORE_NO_HINT}])
     op = _WatchedDivUniEnterDoor(test_context)
@@ -304,7 +290,7 @@ def _install_fixture_frames(
     monkeypatch: pytest.MonkeyPatch,
     frames: dict[str, str],
 ) -> None:
-    """让 ``load_screen`` 能按 state 名读 fixtures/div_uni 下的第六轮整帧。"""
+    """让 ``load_screen`` 能按 state 名读 fixtures/div_uni 下的实机整帧。"""
     from pathlib import Path
 
     from one_dragon.utils import cv2_utils
@@ -365,9 +351,8 @@ def test_keycap_without_text_retries_then_fails(
 ) -> None:
     """键帽在但「文本-交互对象」没读到字(识别偶发):
     不按键,用节点重试预算再看几轮,用完失败、状态写明文字没读到。"""
-    from sr_od.application.div_uni.operations.run import div_uni_enter_door as mod
-
-    monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '')
+    monkeypatch.setattr(enter_door_mod, 'read_area_text',
+                        lambda ctx, screen, s, a: '')
     _require_screens(test_context, [_EXPLORE_DOOR_HINT])
     fixture_controller.set_phases([{'frame': _EXPLORE_DOOR_HINT}])
     op = _WatchedDivUniEnterDoor(test_context)

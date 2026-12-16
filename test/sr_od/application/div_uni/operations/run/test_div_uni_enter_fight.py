@@ -6,8 +6,10 @@ OCR(楼层类型 / 各战后标题),识别模型、战后子 op、init_for_sim_u
 fast_sleep 抽掉轮间等待后墙钟不走,生产秒值(2 秒 / 20 秒)不变。
 
 锁的设计约定:
-- 起点:对局探索去攻击;不在对局探索(战斗中/战后页面)直接交战后处理,
-  起点在祝福页时不攻击直接收尾;
+- 起点:对局探索去攻击;不在对局探索(战斗中/战后页面)交战后处理,起点在
+  祝福页时不攻击直接收尾;第一次进起点、对局探索和「战斗或战后页面」标志
+  都认不出时只等,连等 10 轮失败并带认出的画面名,攻击后的过场照旧只等
+  不失败;
 - 认到提示框:technique_first 开着且秘技点读数(两次一致)大于 0 按秘技,
   否则攻击,攻击后回起点节点重新判画面;
 - 一直认到提示框但没进过战斗:秒数封顶有界失败「攻击没打中」(不会一直点);
@@ -45,6 +47,9 @@ _EXPLORE_CLEAR: tuple[str, str] = ('差分宇宙-探索', '战后')
 _EXPLORE_SPAWN: tuple[str, str] = ('差分宇宙-探索', '首领站出生点')
 _BLESS_UNSELECTED: tuple[str, str] = ('差分宇宙-选择祝福', '战后-未选')
 _BATTLE_FAIL: tuple[str, str] = ('大世界-战斗失败', '战斗失败')
+_EVENT_DIALOG: tuple[str, str] = ('差分宇宙-事件对话', '对话中')
+# 「过场」替身帧:楼层类型与战斗 / 战后标志都不命中
+_TRANSITION: tuple[str, str] = ('大世界', '普通')
 
 #: 攻击 = 对画面中心发一次 click,落进中心矩形即推进(打中进战斗/出战后页)
 _ATTACK_CENTER: list[int] = [950, 530, 970, 550]
@@ -457,5 +462,72 @@ def test_battle_fail_screen_fails_with_status(
         f'失败页不应走路:{fixture_controller.recorded_moves}')
     assert fixture_controller.recorded_clicks == [], (
         f'失败页不应点空白:{fixture_controller.recorded_clicks}')
+    assert op._watchdog_round_count <= _WatchedDivUniEnterFight.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_unrelated_start_screen_fails_after_wait(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """第一次进起点、画面与战斗 / 战后无关(实机误触发场景:事件对话页):
+    等 1 秒再看,连等 10 轮仍认不出失败「起点画面不是战斗或战后页面」,
+    状态带认出的画面名,零攻击。"""
+    _require_screens(test_context, [_EVENT_DIALOG])
+    _stub_init(test_context, monkeypatch)
+    _stub_detector(test_context, monkeypatch, [([], False)], fixture_controller)
+    fixture_controller.set_phases([{'frame': _EVENT_DIALOG}])
+    op = _WatchedDivUniEnterFight(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'无关起点应有界失败:status={result.status!r}'
+    assert '起点画面不是战斗或战后页面' in (result.status or ''), (
+        f'失败状态应写明起点不对:status={result.status!r}')
+    assert '差分宇宙-事件对话' in (result.status or ''), (
+        f'失败状态应带上认出的画面名:status={result.status!r}')
+    assert fixture_controller.attack_count == 0, (
+        f'无关起点不应攻击:attack_count={fixture_controller.attack_count}')
+    assert op._watchdog_round_count <= _WatchedDivUniEnterFight.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_transition_after_attack_keeps_waiting(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """攻击后重进起点、画面什么都认不出(过场):第二次以后进起点只等
+    不失败,过场走完照常领祝福、回对局探索成功收场。"""
+    frames = [_EXPLORE_ENEMY, _TRANSITION, _BLESS_UNSELECTED, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    _stub_init(test_context, monkeypatch)
+    _stub_detector(test_context, monkeypatch,
+                   [(['界面提示可攻击'], False), ([], False)], fixture_controller)
+    _install_advancing_time(monkeypatch)
+    bless_record: list[dict] = []
+    _stub_sub_op(monkeypatch, 'DivUniClaimBless', bless_record, fixture_controller)
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_ENEMY, 'exit': ('on_click_in', _ATTACK_CENTER)},
+        # 过场画面停 3 轮(on_polls 第 3 次截图返回旧帧并推进)
+        {'frame': _TRANSITION, 'exit': ('on_polls', 3)},
+        {'frame': _BLESS_UNSELECTED},
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniEnterFight(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'过场只等不该失败:status={result.status!r}'
+    assert result.status == DivUniEnterFight.STATUS_NO_ENEMY, (
+        f'收场状态应为「附近没有敌人了」:status={result.status!r}')
+    assert fixture_controller.attack_count == 1, (
+        f'过场期不应再次攻击:attack_count={fixture_controller.attack_count}')
+    assert len(bless_record) == 1, f'祝福应交子 op 领一次:{bless_record}'
+    assert fixture_controller.phase_idx == 3, (
+        f'应推进到战后对局探索帧:phase_idx={fixture_controller.phase_idx}')
     assert op._watchdog_round_count <= _WatchedDivUniEnterFight.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')

@@ -1,17 +1,20 @@
 """DivUniChooseNextStation(差分宇宙选择下一站)流程测试。
 
 fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR
-(标题 / 确定按钮亮态 / 说明弹窗关闭文字),选卡点击走「区域-站点卡带」白底
-现找(真实识别,样本图归档于 fixtures/div_uni)。
+(标题 / 确定按钮亮态 / 说明弹窗关闭文字 / 人才管理阶段标志),选卡点击走
+「区域-站点卡带」白底现找(真实识别,样本图归档于 fixtures/div_uni)。
 
 锁的设计约定:
 - 进页面先判「按钮-确定-可点」:已选过卡就不点,直接去确定;
 - 现找各张卡,点第 N 张;抽到的张数不够时失败「只抽到 M 张」;
 - 「重抽」永不点;
-- 点确定 → 「失去站点卡」说明弹窗点空白关掉 → 回到对局探索成功收场;
+- 点确定后先认两种中间页:人才管理阶段页按参数点第 N 张区域卡、点「确认」
+  (「这一页消失」才算成);优化阶段的选择站点卡页只点「确定」不重新挑卡;
+- 「获得站点卡」「失去站点卡」说明弹窗点空白关掉 → 回到对局探索成功收场;
 - 确定没生效(标题还在)重按,按满 3 次失败;
 - 等加载自己数轮数(round_wait,不花节点重试预算),加载 10 轮也照常等到
-  对局探索出现。
+  对局探索出现;
+- 优化阶段样本上「标题-选择下一站」不命中(否则会被当成确定没生效重按)。
 """
 
 from __future__ import annotations
@@ -33,6 +36,11 @@ from sr_od.application.div_uni.operations.run.div_uni_choose_next_station import
 _NEXT_UNSELECTED: tuple[str, str] = ('差分宇宙-选择下一站', '未选')
 _NEXT_SELECTED: tuple[str, str] = ('差分宇宙-选择下一站', '已选')
 _LOST_CARD_POPUP: tuple[str, str] = ('差分宇宙-失去站点卡', '失去数量1')
+_GAIN_CARD_POPUP: tuple[str, str] = ('差分宇宙-获得站点卡', 'wealth-lv1')
+_TALENT_3CARDS: tuple[str, str] = ('差分宇宙-人才管理阶段', 'recruit-3cards')
+_TALENT_SELECTED: tuple[str, str] = ('差分宇宙-人才管理阶段', 'recruit-card2-selected')
+_GAIN_CARD_ST06: tuple[str, str] = ('差分宇宙-获得站点卡', 'popup-st06')
+_OPTIMIZE_ELITE: tuple[str, str] = ('差分宇宙-选择站点卡', 'optimize-delete-elite')
 _EXPLORE_CLEAR: tuple[str, str] = ('差分宇宙-探索', '战后')
 # 「加载中」替身帧:标题、楼层类型、说明弹窗都不命中
 _LOADING: tuple[str, str] = ('大世界', '普通')
@@ -44,8 +52,8 @@ class _WatchedDivUniChooseNextStation(WatchdogOperationMixin, DivUniChooseNextSt
 
     watchdog_max_rounds: int = 80
 
-    def __init__(self, ctx: SrTestContext, slot: int = 2) -> None:
-        DivUniChooseNextStation.__init__(self, ctx, slot=slot)
+    def __init__(self, ctx: SrTestContext, slot: int = 2, recruit_slot: int = 1) -> None:
+        DivUniChooseNextStation.__init__(self, ctx, slot=slot, recruit_slot=recruit_slot)
         self.need_check_game_win = False  # 测试无游戏窗口,execute 期才读
 
 
@@ -216,3 +224,126 @@ def test_loading_ten_rounds_then_enters(
         f'应推进到对局探索帧:phase_idx={fixture_controller.phase_idx}')
     assert op._watchdog_round_count <= _WatchedDivUniChooseNextStation.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_gain_card_popup_closed_then_enters(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """点确定后弹「获得站点卡」弹窗:点空白关掉 → 回对局探索成功收场。"""
+    frames = [_NEXT_SELECTED, _GAIN_CARD_POPUP, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _NEXT_SELECTED, 'exit': ('on_click_in', '差分宇宙-选择下一站', '按钮-确定')},
+        {'frame': _GAIN_CARD_POPUP,
+         'exit': ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')},
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniChooseNextStation(test_context, slot=2)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert fixture_controller.click_hit_area(
+        '差分宇宙-说明弹窗', '文本-点击空白处关闭'), '「获得站点卡」弹窗未被点空白关闭'
+    assert fixture_controller.phase_idx == 2, (
+        f'应推进到对局探索帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'关完弹窗应进下一站:status={result.status!r}'
+    assert result.status == DivUniChooseNextStation.STATUS_ENTERED, (
+        f'收场状态应为「已进入下一站」:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniChooseNextStation.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_talent_page_recruit_region_then_enters(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """点确定后弹「人才管理阶段」页(招聘):按参数点第 1 张区域卡 →
+    「确认」变亮点确认 → 「获得站点卡」弹窗点空白关掉 → 回对局探索成功收场。"""
+    frames = [_NEXT_SELECTED, _TALENT_3CARDS, _TALENT_SELECTED, _GAIN_CARD_ST06, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _NEXT_SELECTED, 'exit': ('on_click_in', '差分宇宙-选择下一站', '按钮-确定')},
+        # 区域卡是纯定位区,点位置框正中,落点即推进
+        {'frame': _TALENT_3CARDS,
+         'exit': ('on_click_in', '差分宇宙-人才管理阶段', '区域卡-1')},
+        {'frame': _TALENT_SELECTED,
+         'exit': ('on_click_in', '差分宇宙-人才管理阶段', '按钮-确认')},
+        {'frame': _GAIN_CARD_ST06,
+         'exit': ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')},
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniChooseNextStation(test_context, slot=2, recruit_slot=1)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'招聘页处理完应进下一站:status={result.status!r}'
+    assert result.status == DivUniChooseNextStation.STATUS_ENTERED, (
+        f'收场状态应为「已进入下一站」:status={result.status!r}')
+    assert fixture_controller.click_hit_area('差分宇宙-人才管理阶段', '区域卡-1'), (
+        '应按参数点第 1 张区域卡')
+    assert fixture_controller.click_hit_area('差分宇宙-人才管理阶段', '按钮-确认'), (
+        '招聘页「确认」未点')
+    assert not fixture_controller.click_hit_area('差分宇宙-人才管理阶段', '区域卡-2'), (
+        'recruit_slot=1 不应点第 2 张区域卡')
+    assert fixture_controller.click_hit_area(
+        '差分宇宙-说明弹窗', '文本-点击空白处关闭'), '「获得站点卡」弹窗未被点空白关闭'
+    assert fixture_controller.phase_idx == 4, (
+        f'应推进到对局探索帧:phase_idx={fixture_controller.phase_idx}')
+    assert op._watchdog_round_count <= _WatchedDivUniChooseNextStation.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_optimize_page_only_confirms_without_picking(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """点确定后出「选择站点卡」页(优化阶段,游戏已预选):只点「确定」、
+    不点任何卡 → 回对局探索成功收场。"""
+    frames = [_NEXT_SELECTED, _OPTIMIZE_ELITE, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _NEXT_SELECTED, 'exit': ('on_click_in', '差分宇宙-选择下一站', '按钮-确定')},
+        {'frame': _OPTIMIZE_ELITE,
+         'exit': ('on_click_in', '差分宇宙-选择站点卡', '按钮-确定')},
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniChooseNextStation(test_context, slot=2)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'优化阶段只点确定应进下一站:status={result.status!r}'
+    assert result.status == DivUniChooseNextStation.STATUS_ENTERED, (
+        f'收场状态应为「已进入下一站」:status={result.status!r}')
+    assert fixture_controller.click_hit_area('差分宇宙-选择下一站', '按钮-确定'), (
+        '「确定」未点(选择下一站页)')
+    assert fixture_controller.click_hit_area('差分宇宙-选择站点卡', '按钮-确定'), (
+        '优化阶段页「确定」未点')
+    # 全程只有这两次确定点击:优化阶段页已预选,不应有第 3 次(点卡)点击
+    # (区域-卡片网格的框罩住大半页,选下一站页的确定点击也落在框里,
+    # 用点击总数断言「没点卡」)
+    assert len(fixture_controller.recorded_clicks) == 2, (
+        f'优化阶段只应点两次确定,不应点卡:{fixture_controller.recorded_clicks}')
+    assert fixture_controller.phase_idx == 2, (
+        f'应推进到对局探索帧:phase_idx={fixture_controller.phase_idx}')
+    assert op._watchdog_round_count <= _WatchedDivUniChooseNextStation.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_next_station_title_not_matched_on_optimize_page(
+    test_context: SrTestContext,
+) -> None:
+    """优化阶段样本上「标题-选择下一站」不命中:不然判断去向会把它当成
+    确定没生效去重按确定。"""
+    if not test_context.has_screen(*_OPTIMIZE_ELITE):
+        pytest.skip(f'存档截图缺失:screens/{_OPTIMIZE_ELITE[0]}/{_OPTIMIZE_ELITE[1]}.webp')
+    from one_dragon.base.screen.screen_utils import FindAreaResultEnum, find_area
+
+    screen = test_context.load_screen(*_OPTIMIZE_ELITE)
+    result = find_area(test_context, screen,
+                       '差分宇宙-选择下一站', '标题-选择下一站')
+    assert result != FindAreaResultEnum.TRUE, (
+        '优化阶段页上「标题-选择下一站」不应命中')

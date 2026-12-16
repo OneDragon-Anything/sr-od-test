@@ -7,8 +7,9 @@ fixture 剧本驱动完整 ``execute()``(假控制器 + 测试仓归档样本图
 - 逐跳推进:确认弹窗 → 结算页 → 差分宇宙入口,每跳都由下一画面的出现锚验证;
 - 每次点击只带一组锚(until_find_all 与
   until_not_find_all 禁止同传,框架两组是「任一满足」语义);
-- 点确认后等结算页加载不花重试预算(自己数轮数连等),成功收尾状态是
-  「已回到差分宇宙入口」。
+- 点确认后等结算页加载不花重试预算(自己数轮数连等);
+- 点「返回主界面」以前读一次结算页的奖励读数,成功收尾状态带读到的数,
+  形如「已回到差分宇宙入口(结算:拟合值 50,解锁材料 5,宇宙碎片 207)」。
 前半段(对局探索 → 打开暂停菜单)不写:起点画面「差分宇宙-探索」的样本图
 未归档进测试仓,无法驱动。
 """
@@ -97,8 +98,16 @@ def test_settle_from_pause_menu_to_entry(
         f'结束并结算未成功:status={result.status!r} '
         f'phase_idx={fixture_controller.phase_idx} '
         f'clicks={fixture_controller.recorded_clicks}')
-    assert result.status == DivUniEndAndSettle.STATUS_BACK_ENTRY, (
+    # 成功状态带结算页读到的奖励数(探索中断样本:解锁材料 5、拟合值 50、
+    # 宇宙碎片 207,真实 OCR 读出)
+    assert (result.status or '').startswith(DivUniEndAndSettle.STATUS_BACK_ENTRY), (
         f'应以「已回到差分宇宙入口」收尾:status={result.status!r}')
+    assert '结算:拟合值 50' in (result.status or ''), (
+        f'成功状态应带拟合值读数:status={result.status!r}')
+    assert '解锁材料 5' in (result.status or ''), (
+        f'成功状态应带解锁材料读数:status={result.status!r}')
+    assert '宇宙碎片 207' in (result.status or ''), (
+        f'成功状态应带宇宙碎片读数:status={result.status!r}')
     assert fixture_controller.click_hit_area('差分宇宙-暂停菜单', '菜单-结束并结算'), (
         '「结束并结算」点击缺失')
     assert fixture_controller.click_hit_area('差分宇宙-结束并结算确认', '按钮-确认'), (
@@ -145,8 +154,10 @@ def test_settle_page_slow_load_does_not_burn_retries(
         f'结算页慢加载应连等通过而非重试耗尽:status={result.status!r} '
         f'phase_idx={fixture_controller.phase_idx} '
         f'clicks={fixture_controller.recorded_clicks}')
-    assert result.status == DivUniEndAndSettle.STATUS_BACK_ENTRY, (
+    assert (result.status or '').startswith(DivUniEndAndSettle.STATUS_BACK_ENTRY), (
         f'应以「已回到差分宇宙入口」收尾:status={result.status!r}')
+    assert '结算:' in (result.status or ''), (
+        f'成功状态应带结算读数段:status={result.status!r}')
     area = test_context.screen_loader.get_area('差分宇宙-结束并结算确认', '按钮-确认')
     rect = area.pc_rect
     confirm_clicks = sum(
