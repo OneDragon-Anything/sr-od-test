@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 from cv2.typing import MatLike
 from test.conftest import SrTestContext
@@ -141,6 +142,20 @@ def test_billboard_frame_is_not_door(test_context: SrTestContext) -> None:
     door = find_pink_door_in_region(
         _load_full_frame(test_context, 'door-billboard-ahead.webp'), *SEARCH_ORIGIN)
     assert door is None, f'横扁的广告牌不应判成门板:{door}'
+
+
+def test_tall_smaller_blob_wins_over_wide_bigger_blob() -> None:
+    """同屏有一块横扁的大粉块(广告牌)和一块竖长的小粉块(门板):先剔掉
+    横扁的再取最大,返回的是竖长的那块,不因广告牌更大而判「没看到门」。"""
+    pink = (235, 120, 200)
+    region = np.zeros((675, 1170, 3), dtype=np.uint8)
+    region[0:92, 300:540] = pink  # 横扁:240×92
+    region[200:390, 800:890] = pink  # 竖长:90×190
+    door = find_pink_door_in_region(region, *SEARCH_ORIGIN)
+    assert door is not None, '竖长的门板够格,不应因广告牌更大而判没看到门'
+    assert (door.x1 - SEARCH_ORIGIN[0], door.y1 - SEARCH_ORIGIN[1],
+            door.x2 - SEARCH_ORIGIN[0], door.y2 - SEARCH_ORIGIN[1]) == (800, 200, 890, 390), (
+        f'应返回竖长的那块:{door}')
 
 
 def test_pressed_door_frames_are_tall(test_context: SrTestContext) -> None:
