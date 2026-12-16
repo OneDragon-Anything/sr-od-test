@@ -14,7 +14,8 @@
 - 弹窗关不掉：整个操作按失败结束。
 
 图标和数字怎么配成一张卡（TestCardNumberPairing）直调配对方法，锁「只有图标正下方的数才算
-这张卡的」；识别本身（OCR、模板）不打桩的弹窗读数没有存档帧，不在这里锁。
+这张卡的」；弹窗读数的真实识别链（TestGuideCheckPowerRealScreens）用 screens/开拓力补充弹窗/ 的
+两卡、三卡存档帧直调 read_supplement_counts。
 
 识别读数与关窗打桩：顶栏与弹窗读数桩在模块 / 实例层；关窗给 SrOperation 补同签名替身，
 为的是按剧本控制返回值（close_popup 自身的「不在直接过 / 点取消 / 三次关不掉」归
@@ -320,10 +321,11 @@ class TestGuideCheckPowerFlow:
 
 
 class TestGuideCheckPowerRealScreens:
-    """真实存档帧直调 check_power，走真实识别锁两种顶栏版式的读数映射。
+    """真实存档帧直调识别方法，走真实识别锁两种顶栏版式的读数映射和补充窗口的读数。
 
-    样本见 screens/指南-生存索引/（三格 = 选中「饰品提取」，两格 = 其他类别，无沉浸器格）；
+    顶栏样本见 screens/指南-生存索引/（三格 = 选中「饰品提取」，两格 = 其他类别，无沉浸器格）；
     预期开拓力取自实机记录里的顶栏数字；解析规则本身归 test_power_resource_reader.py。
+    补充窗口样本见 screens/开拓力补充弹窗/，预期取自实机当时的截图。
     """
 
     def _check_power_on(self, test_context: SrTestContext, state: str) -> GuideCheckPower:
@@ -367,3 +369,18 @@ class TestGuideCheckPowerRealScreens:
         """两格排布（拟造花萼金）：开拓力 12、qty 按 0。"""
         op = self._check_power_on(test_context, '两格-拟造花萼金')
         assert (op.power, op.qty) == (12, 0)
+
+    def test_supplement_dialog_three_cards(self, test_context: SrTestContext) -> None:
+        """补充窗口三卡排布：后备 47、燃料 33，各读自己正下方的数，星琼的数不参与。"""
+        op = GuideCheckPower(test_context)
+        screen = test_context.load_screen('开拓力补充弹窗', '默认')
+        assert op.read_supplement_counts(screen) == (47, 33)
+
+    def test_supplement_dialog_fuel_one(self, test_context: SrTestContext) -> None:
+        """补充窗口两卡排布、燃料剩 1 个：数量带原尺寸只认得出星琼的数，燃料的「1」靠图标下那一小块放大再认读出。
+
+        一条龙日志里燃料剩 1 个时这一步读错过：星琼的数被当成燃料数，开拓力应用空派 3 次后报失败。
+        """
+        op = GuideCheckPower(test_context)
+        screen = test_context.load_screen('开拓力补充弹窗', '两卡-燃料剩1')
+        assert op.read_supplement_counts(screen) == (None, 1)
