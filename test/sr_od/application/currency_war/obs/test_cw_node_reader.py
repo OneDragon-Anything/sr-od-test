@@ -23,7 +23,11 @@
   (``classify_node_row``);菱形 = 带投资策略选择的战斗格(类型 = battle);最右一格的首领头像不撞任何图标;
 - **红标记格不抢当前槽**:走过未杀光的战斗格带红色标记(高饱和),其 S 与金色当前格
   互有胜负,当前槽判据须取资格门内 V 峰——回归背景:全败局备战帧实机概要行把
-  current 标到红标记格上,真当前格的节点名标签被位置门正确拒覆盖,概要行污染成 ``current:None``。
+  current 标到红标记格上,真当前格的节点名标签被位置门正确拒覆盖,概要行污染成 ``current:None``;
+- **未到 boss 的亮首领头像不抢当前槽**:首领槽红色头像框把窗内 S 抬过金格资格门,V 是
+  静态头像亮度,亮首领(金血 V≈117.8)正落金格 V 带内与真当前格逐帧赛跑,cur_idx 曾错落
+  最右首领槽致实机概要行整局 ``current:None[boss=…]``——首领槽参选须另过独立 V 资格线
+  ``V_BOSS_CURRENT``,未到 boss 时退赛、boss 当轮以 V≈157 过线夺冠;
 
 fixture(货币战争-位面详情/):位面1选中-深渊育种科技(实机决策帧归档,
 帧内 boss = 深渊育种科技·堕神之血·亚婆离)、位面1选中-棋盘格纹理
@@ -33,7 +37,11 @@ fixture(货币战争-位面详情/):位面1选中-深渊育种科技(实机决�
 正 = 深渊育种科技/不死者联盟大图标各 1,负 = 补给图标 ×3 + 战斗图标 ×1
 的 boss 图标位占位帧);货币战争-备战/:节点条-8局2-5、节点条-8局3-2、
 节点条-5局3-4(走过格带红标记/红环,真当前格 = 金色格)、节点条-8局3-4
-(红标记在场而 S 恰好未抢峰的对局样本)、节点条-5局1-1(开局无走过格)。
+(红标记在场而 S 恰好未抢峰的对局样本)、节点条-5局1-1(开局无走过格);
+货币战争-备战/:节点条-9局1-1/1-2/1-3/1-6/1-8(金血首领局亮首领头像竞争形态,
+真当前格 V 114.6~117.7 输头像静态 V 117.8 或以 ≤0.9 裕度穿越)、节点条-9局1-9首领当轮
+(boss 当轮形态,首领槽 V 156.9)、节点条-9局2-2(暗首领形态,P2 深穹 upcoming
+首领槽 V 92.6)。缺帧/缺模板目录 → skip。
 缺帧/缺模板目录 → skip。
 """
 from __future__ import annotations
@@ -294,6 +302,47 @@ def test_prep_row_current_slot_not_stolen_by_red_marked_slots(
 
     assert [s.state for s in slots] == expected_states, \
         f'{state}: 红标记格在场时当前槽应落在金色当前格(布局里 current 的位置)'
+
+
+#: 亮首领头像形态用例组(第 9 局金血首领局):前五帧真当前格 V 114.6~117.7 与首领头像
+#: 静态 V 117.8 逐帧赛跑(输 0.1~3.2 或穿越);1-9 = boss 当轮(首领槽 V 156.9,布局不回归);
+#: 2-2 = 暗首领形态(P2 深穹 upcoming 首领槽 V 92.6,退赛不回归)。
+_ELITE_AVATAR_CASES = [
+    ('节点条-9局1-1', ['current'] + ['upcoming'] * 8),
+    ('节点条-9局1-2', ['past'] + ['current'] + ['upcoming'] * 7),
+    ('节点条-9局1-3', ['past'] * 2 + ['current'] + ['upcoming'] * 6),
+    ('节点条-9局1-6', ['past'] * 5 + ['current'] + ['upcoming'] * 3),
+    ('节点条-9局1-8', ['past'] * 7 + ['current'] + ['upcoming']),
+    ('节点条-9局1-9首领当轮', ['past'] * 8 + ['current']),
+    ('节点条-9局2-2', ['past'] + ['current'] + ['upcoming'] * 5),
+]
+
+
+@pytest.mark.parametrize('state, expected_states', _ELITE_AVATAR_CASES)
+def test_prep_row_current_slot_not_stolen_by_upcoming_boss_avatar(
+        test_context: SrTestContext, state: str, expected_states: list[str]) -> None:
+    """亮首领头像(未到 boss 的首领槽 V 落金格 V 带内)在场时当前槽仍落金色当前格;
+    boss 当轮帧当前槽保持最右槽;暗首领头像(P2 深穹)形态不回归。
+
+    首领槽红色头像框把窗内 S 抬过金格资格门、V 是静态头像亮度——金血 V≈117.8
+    正落金格 V 带内与真当前格逐帧赛跑(1-1/1-2/1-3/1-6/1-8),实机概要行整局把
+    current 标到最右首领槽(idx 8)上。首领槽参选另过独立 V 资格线
+    ``V_BOSS_CURRENT``(未到 boss 退赛、boss 当轮以 V≈157 过线夺冠;金格资格线
+    与红标记判据零改动)。取值依据:upcoming 首领槽 V 92.6~117.8(深穹/巨鹿/金血
+    三首领样本)全部退赛,当轮首领槽 V 156.9/157.6(金血两样本)过线且为全场 V 峰,
+    阈值居中裕度双向 ≥17。
+    """
+    from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
+        load_node_icon_templates,
+    )
+    from sr_od.application.currency_war.obs.cw_node_reader import classify_node_row
+    icons = load_node_icon_templates()
+    assert icons, '官方节点图标库缺失:assets/template/cw_plane_node_icons'
+
+    slots = classify_node_row(_prep_row(test_context, state), icons)
+
+    assert [s.state for s in slots] == expected_states, \
+        f'{state}: 亮首领头像在场时当前槽应落金色当前格(boss 当轮保持最右槽)'
 
 
 def test_new_template_not_hijacking_other_company_icons(

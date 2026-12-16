@@ -729,3 +729,28 @@ def test_shop_badge_costs_out_param(monkeypatch, portrait_templates) -> None:
     assert [(s.kind, s.card.cost if s.card else None) for s in slots2] \
         == [(s.kind, s.card.cost if s.card else None) for s in slots], \
         '不给字典时读牌的结果和以前一样'
+
+
+# ===== gate_node_type 语义门(boss 轮次门 × 标签位置门分工,纯函数)=====
+
+def test_gate_node_type_round_gate_skipped_without_round_num() -> None:
+    """round_num=None(无轮次锚,read_node_sequence 路径)只走标签位置门:
+    x 对齐的「首领」标签放行——x 对齐即当轮标签;boss 前夕 x 不对齐仍拒。
+    带轮次的路径(read_game_state)boss 轮次门不变:round < 9 拒、round ≥ 9 放行。
+
+    回归背景:boss 轮次门把 None 当 round 0 恒拒,「首领」标签 x 逐像素对齐
+    当前槽也进不了概要行,概要行污染成 ``current:None[boss=…]``(第 9 局
+    1-9 备战 20 帧)。两道门分工:门①(boss 轮次门)只该在带轮次锚的
+    read_game_state 生效;门②(标签位置门)给带位置锚的 read_node_sequence。
+    """
+    from sr_od.application.currency_war.obs.cw_observation import gate_node_type
+    assert gate_node_type('boss', None, label_x=1355, current_cx=1355) == 'boss', \
+        '无轮次锚 + x 对齐:首领标签应放行(位置门是唯一门)'
+    assert gate_node_type('boss', None, label_x=1355, current_cx=900) is None, \
+        '无轮次锚 + x 不对齐:位置门仍应拒(boss 前夕形态不劫持)'
+    assert gate_node_type('boss', 1, label_x=1355, current_cx=1355) is None, \
+        '带轮次 round < 9:boss 轮次门应拒(read_game_state 路径不变)'
+    assert gate_node_type('boss', 9, label_x=1355, current_cx=1355) == 'boss', \
+        '带轮次到 boss 轮 + x 对齐:应放行'
+    assert gate_node_type('reward', None, label_x=588, current_cx=588) == 'reward', \
+        '非 boss 类型不受轮次门影响'
