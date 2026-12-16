@@ -16,6 +16,9 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 位面首领战打完先弹「选择方程」两页:等打完
   认出选择方程标题就调子 op DivUniChooseEquation 每页选一张,选完回本节点
   重新判去向,整条链选完回探索收场;
+- 位面首领战实测的完整页面链(「降维骰子」生效:祝福一页 2 张、确认后
+  多选 1 次):选择方程 1 页 → 说明弹窗 → 2 卡祝福 ×2 页(每页现找卡)
+  → 方程展开 / 获得祝福 / 站点卡升级三个弹窗逐个点空白关掉 → 回探索收场;
 - 认出意外的差分宇宙画面(不是战斗、不是空)连续 3 轮:失败并写明停在哪一页,
   失败前零动作。
 """
@@ -51,14 +54,34 @@ _CURIO_SELECTED: tuple[str, str] = ('差分宇宙-选择奇物', '已选')
 _NEXT_STATION: tuple[str, str] = ('差分宇宙-选择下一站', '未选')
 _OTHER: tuple[str, str] = ('差分宇宙-选择祝福', '战后-未选')
 
+# 首领战战后页面链(奇物「降维骰子」生效)的真图帧
+_BOSS_SPAWN: tuple[str, str] = ('差分宇宙-探索', '首领站出生点')
+_EQUATION_BOSS_P1: tuple[str, str] = ('差分宇宙-选择方程', '首领后-第1页')
+_POPUP: tuple[str, str] = ('差分宇宙-说明弹窗', '获得站点卡')
+_BLESS2_P1_UNSELECTED: tuple[str, str] = ('差分宇宙-选择祝福', '首领后-2卡-未选')
+_BLESS2_P1_SELECTED: tuple[str, str] = ('差分宇宙-选择祝福', '首领后-2卡-已选')
+_EQUATION_EXPANDED: tuple[str, str] = ('差分宇宙-方程展开', '默认')
+_BLESS_GAINED: tuple[str, str] = ('差分宇宙-获得祝福', '默认')
+_BLESS2_P2_UNSELECTED: tuple[str, str] = ('差分宇宙-选择祝福', '首领后-2卡-第2页-未选')
+_BLESS2_P2_SELECTED: tuple[str, str] = ('差分宇宙-选择祝福', '首领后-2卡-第2页-已选')
+_CARD_UPGRADED: tuple[str, str] = ('差分宇宙-站点卡升级', '默认')
+_BOSS_EXPLORE: tuple[str, str] = ('差分宇宙-探索', '首领战后-第二位面')
+
+# 两张 2 卡祝福页上现找算法分段出的左卡横向范围的并集(卡带 y 240~850;
+# 两页的左卡范围 509~942 与 522~920 几乎重合,断言按并集数):剧本用它们做
+# 点击推进条件——点中的必须是现找到的 2 卡排法左卡位置,旧的固定卡位
+# 「祝福卡-1」中心 (483,546) 不在范围里
+_BLESS2_LEFT_CARD: list[int] = [509, 240, 942, 850]
+_CLOSE_TEXT_RECT: list[int] = [865, 975, 1055, 1030]
+
 
 class _WatchedDivUniFightEnemy(WatchdogOperationMixin, DivUniFightEnemy):
     """带看门狗的被测 op(剧本错配时有界失败,防测试死循环)。"""
 
     watchdog_max_rounds: int = 160
 
-    def __init__(self, ctx: SrTestContext) -> None:
-        DivUniFightEnemy.__init__(self, ctx, bless_slot=2, curio_slot=1,
+    def __init__(self, ctx: SrTestContext, bless_slot: int = 2) -> None:
+        DivUniFightEnemy.__init__(self, ctx, bless_slot=bless_slot, curio_slot=1,
                                   equation_slot=1)
         self.need_check_game_win = False  # 测试无游戏窗口,execute 期才读
 
@@ -82,6 +105,13 @@ def _require_screens(test_context: SrTestContext, frames: list[tuple[str, str]])
     for frame in frames:
         if not test_context.has_screen(*frame):
             pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
+
+
+def _clicks_in_rect(ctrl: FixtureController, rect: list[int]) -> int:
+    """记录到的落在显式坐标矩形里的 click 次数(现找卡的点击不在任何建档
+    area 里,按矩形断言)。"""
+    x1, y1, x2, y2 = rect
+    return sum(1 for p in ctrl.recorded_clicks if x1 <= p.x <= x2 and y1 <= p.y <= y2)
 
 
 def _run_execute(test_context: SrTestContext, op) -> object:
@@ -373,5 +403,92 @@ def test_unexpected_screen_three_rounds_fails_with_zero_action(
         f'全程不应按交互键:{fixture_controller.recorded_btn_taps}')
     assert len(fixture_controller.recorded_clicks) == 1, (
         f'除开打的攻击点击外不应有其它点击:{fixture_controller.recorded_clicks}')
+    assert op._watchdog_round_count <= _WatchedDivUniFightEnemy.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_boss_aftermath_two_card_bless_chain_handled(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """位面首领战实测的战后页面链(奇物「降维骰子」生效:祝福一页只有 2 张、
+    可额外选 1 次):打中 → 选择方程 1 页 → 说明弹窗 → 选择祝福 2 张卡 ×2 页
+    (每页现找卡、选左起第 1 张)→ 方程展开 / 获得祝福 / 站点卡升级三个弹窗
+    → 回对局探索,以「一场战斗打完,附近没有敌人了」成功收场。
+    全程真图:两张祝福页的选卡点击都落在现找到的左卡范围(不在旧的固定卡位
+    「祝福卡-1」里),说明弹窗和三个战后弹窗都被点空白关掉。"""
+    frames = [_BOSS_SPAWN, _EQUATION_BOSS_P1, _POPUP,
+              _BLESS2_P1_UNSELECTED, _BLESS2_P1_SELECTED,
+              _EQUATION_EXPANDED, _BLESS_GAINED,
+              _BLESS2_P2_UNSELECTED, _BLESS2_P2_SELECTED,
+              _CARD_UPGRADED, _BOSS_EXPLORE]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        # 攻击 = 对画面中心发一次 click,落进中心矩形即推进到选择方程页(战斗过场略)
+        {'frame': _BOSS_SPAWN, 'exit': ('on_click_in', [950, 530, 970, 550])},
+        # 选择方程页:先点方程卡(不推进),点「确认」推进到说明弹窗
+        {'frame': _EQUATION_BOSS_P1,
+         'exit': ('on_click_in', '差分宇宙-选择方程', '按钮-确认')},
+        {'frame': _POPUP,
+         'exit': ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')},
+        # 两张 2 卡祝福页:选卡点击落在现找到的左卡范围才推进(已选帧确认亮;
+        # 两页的左卡范围几乎重合,推进条件用同一个并集矩形)
+        {'frame': _BLESS2_P1_UNSELECTED, 'exit': ('on_click_in', _BLESS2_LEFT_CARD)},
+        {'frame': _BLESS2_P1_SELECTED,
+         'exit': ('on_click_in', '差分宇宙-选择祝福', '按钮-确认')},
+        # 战后说明弹窗 ×2:点空白逐个关掉
+        {'frame': _EQUATION_EXPANDED,
+         'exit': ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')},
+        {'frame': _BLESS_GAINED,
+         'exit': ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')},
+        {'frame': _BLESS2_P2_UNSELECTED, 'exit': ('on_click_in', _BLESS2_LEFT_CARD)},
+        {'frame': _BLESS2_P2_SELECTED,
+         'exit': ('on_click_in', '差分宇宙-选择祝福', '按钮-确认')},
+        {'frame': _CARD_UPGRADED,
+         'exit': ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')},
+        {'frame': _BOSS_EXPLORE},
+    ])
+    op = _WatchedDivUniFightEnemy(test_context, bless_slot=1)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    # 主断言 1:方程页被选完(点方程卡 + 点确认)
+    assert fixture_controller.click_hit_area('差分宇宙-选择方程', '方程-1'), (
+        '子 op 未点方程卡(首领后选择方程页没接住)')
+    assert fixture_controller.click_hit_area('差分宇宙-选择方程', '按钮-确认'), (
+        '子 op 未点方程确认')
+    # 主断言 2:两张 2 卡祝福页都现找卡、点了左起第 1 张(两页的左卡范围几乎
+    # 重合,按并集数共 2 次;且不落在旧固定卡位「祝福卡-1」上)
+    assert _clicks_in_rect(fixture_controller, _BLESS2_LEFT_CARD) == 2, (
+        '两张 2 卡祝福页应各点一次现找到的左卡:'
+        f'{fixture_controller.recorded_clicks}')
+    # 选卡点击都点在卡带中线(y≈545):中线左段(旧固定卡位「祝福卡-1」矩形
+    # 283~684 里现找卡带 509 以左的空白)不应有任何点击;不能用 click_hit_area
+    # 判「祝福卡-1」,它不分画面,方程卡的点击 (490,427) 恰好也在那个矩形里
+    assert _clicks_in_rect(fixture_controller, [283, 500, 509, 600]) == 0, (
+        '不应点旧固定卡位「祝福卡-1」的空白区(2 卡排法下那里没有卡):'
+        f'{fixture_controller.recorded_clicks}')
+    assert fixture_controller.click_hit_area('差分宇宙-选择祝福', '按钮-确认'), (
+        '子 op 未点祝福确认')
+    # 主断言 3:说明弹窗 ×1(方程后)+ 三个战后弹窗,各被点空白关掉一次
+    assert _clicks_in_rect(fixture_controller, _CLOSE_TEXT_RECT) == 4, (
+        '应共 4 次点空白关弹窗(说明弹窗 + 方程展开 + 获得祝福 + 站点卡升级):'
+        f'{fixture_controller.recorded_clicks}')
+    # 收尾:全程零多余动作,推进到战后对局探索帧,以「附近没有敌人了」成功
+    assert fixture_controller.attack_count == 1, (
+        f'战后选页阶段不应再攻击:attack_count={fixture_controller.attack_count}')
+    assert fixture_controller.recorded_moves == [
+        ('w', DivUniFightEnemy.WALK_STEP_SECONDS)], (
+        f'开打后不应再走路:{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'战后选页阶段不应转镜头:{fixture_controller.recorded_turns}')
+    assert fixture_controller.recorded_btn_taps == [], (
+        f'全程不应按交互键:{fixture_controller.recorded_btn_taps}')
+    assert fixture_controller.phase_idx == 10, (
+        f'应推进到战后对局探索帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'首领战页面链应走到收场:status={result.status!r}'
+    assert result.status == DivUniFightEnemy.STATUS_NO_ENEMY, (
+        f'收场状态应为「附近没有敌人了」:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniFightEnemy.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
