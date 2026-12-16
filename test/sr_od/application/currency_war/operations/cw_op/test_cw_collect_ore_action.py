@@ -299,6 +299,24 @@ def _seed_incident_scene(gs: object) -> None:
                sig=_OBS)
 
 
+def _seed_partial_scene(gs: object) -> None:
+    """席满跳点批种子(第 9 局 partial skip 形态):备战席 8 实 1 空、点击 2 点——
+    第 1 点角色奖励开成(耗掉唯一空格)→ 第 2 点席满跳过(矿合法留场);金账 32、
+    开成点附着 = 生成侧掷好的猜测(角色:砂金 1★)。"""
+    slots = ([BenchSlot(kind='unit', unit=Unit(char_id=f'c{i}', star=1))
+              for i in range(8)]
+             + [BenchSlot(kind='empty')])
+    gs.observe(gs.bench, BenchView(slots=slots), sig=_OBS)
+    gs.observe(gs.gold, 32, sig=_OBS)
+    gs.observe(gs.spheres, OreSight(count=2, colors=('gray',),
+                                    points=(('gray', 1300, 400, 18),
+                                            ('gray', 1450, 430, 18))), sig=_OBS)
+    gs.observe(gs.level, 8, sig=_OBS)
+    gs.observe(gs.ore_rewards,
+               {'1300,400': OreReward(kind='char', char_id='砂金', char_star=1)},
+               sig=_OBS)
+
+
 def _count_observe_calls(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """给 op 模块引用的 ``observe_prep_screen`` 包一层计数(真函数照跑)。"""
     seen: list[int] = []
@@ -416,24 +434,57 @@ def test_blocked_frame_keeps_bench_rand_but_converts_gold(
 def test_ore_still_on_frame_skips_reread_no_regeneration(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path) -> None:
-    """飞行动画未完(点击晶矿还在奖励区)→ 不读:观察链零调用,猜测附着不会被
-    重挂/重掷(防重复生成),随机态保留 + 回执「未转正」。"""
+    """飞行动画未完(预计开成点晶矿还在奖励区)→ 不读:观察链零调用,猜测附着
+    不会被重挂/重掷(防重复生成),随机态保留 + 回执「未转正」。
+    场景 = 席满跳点混合批(全集 2 点 ≠ 预计开成 1 点,跳点矿合法长存于画面):
+    门只对预计开成点判——挡的判据是开成点矿仍在,跳点矿在场不构成拦的理由。"""
     ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
     seen = _count_observe_calls(monkeypatch)
     monkeypatch.setattr(op_mod, 'read_ore_sights',
-                        lambda *_a, **_k: [('gray', Point(1305, 402), 18)])
-    param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
+                        lambda *_a, **_k: [('gray', Point(1305, 402), 18),
+                                           ('gray', Point(1455, 435), 18)])
+    param = CwActionCollectOreParam.from_dict(
+        {'points': [[1300, 400], [1450, 430]]})
     op = CwActionCollectOreOp(test_context, param)
-    _seed_incident_scene(gs)
+    _seed_partial_scene(gs)
 
     with fast_sleep(op):
         result = op.run()
 
     assert result.is_success
-    assert seen == [], '晶矿未消:重读不跑(防重挂)'
+    assert seen == [], '预计开成点晶矿未消:重读不跑(防重挂)'
     assert gs.bench.source == 'logic_rand'
     row = list(gs.receipts.value or [])[0]
     assert '未转正' in row['detail']
+
+
+def test_partial_skipped_ore_left_on_frame_still_converts(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path) -> None:
+    """席满跳点批重读不再被挡(收窄判别):跳点矿合法长存于画面(实读第 1 次即见)
+    而预计开成点矿已消 → 门不拦、重读第 1 次转正、回执「已转正」;bench/gold 翻
+    observation(修前门按点击全集判,跳点矿在场 3 次全挡、观察链零调用)。"""
+    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
+    seen = _count_observe_calls(monkeypatch)
+    monkeypatch.setattr(op_mod, 'read_ore_sights',
+                        lambda *_a, **_k: [('gray', Point(1455, 435), 18)])
+    param = CwActionCollectOreParam.from_dict(
+        {'points': [[1300, 400], [1450, 430]]})
+    op = CwActionCollectOreOp(test_context, param)
+    _seed_partial_scene(gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [
+        (1300, 400), (1450, 430)]
+    assert seen == [1], '跳点矿长存不拦,重读第 1 次即跑观察链'
+    assert gs.bench.source == 'observation'
+    assert gs.gold.source == 'observation' and gs.gold.value == 34
+    row = list(gs.receipts.value or [])[0]
+    assert row['reason'] == ''
+    assert '随机态已转正' in row['detail']
 
 
 def test_no_rand_write_skips_reread(
