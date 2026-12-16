@@ -168,8 +168,9 @@ class TestCardNumberPairing:
 
     - 数字只在图标正下方才算这张卡的：两卡排布燃料图标 891 / 星琼数字 1013，
       三卡排布后备 827 / 燃料 958 / 星琼 1094；
-    - 燃料图标还在、它下面没读到数字（一条龙日志里燃料用光后的形态，数量带只读出星琼的数）：
-      燃料算读不到（None），不拿旁边星琼卡的数顶替。
+    - 燃料图标还在、它下面没读到数字（一条龙日志里燃料剩 1 个时的形态，数量带只读出星琼的数）：
+      燃料算读不到（None），不拿旁边星琼卡的数顶替；
+    - 一张燃料图标都没命中（燃料是 0，这种卡不显示）：燃料读 0。
     """
 
     def test_two_cards(self) -> None:
@@ -192,6 +193,12 @@ class TestCardNumberPairing:
     def test_zero_under_icon_counts_as_zero(self) -> None:
         assert GuideCheckPower._sum_nearest_numbers([(891, 0), (1013, 11928)], [891]) == 0
         assert GuideCheckPower._nearest_number([(827, 0)], [827]) == 0
+
+    def test_no_fuel_card_counts_zero(self) -> None:
+        """一张燃料图标都没命中（这种卡不显示 = 数量是 0）：燃料读 0，不读成「读不到」；后备同理没有卡时是 None。"""
+        numbers = [(958, 11988)]
+        assert GuideCheckPower._sum_nearest_numbers(numbers, []) == 0
+        assert GuideCheckPower._nearest_number(numbers, []) is None
 
 
 class TestGuideCheckPowerFlow:
@@ -384,3 +391,9 @@ class TestGuideCheckPowerRealScreens:
         op = GuideCheckPower(test_context)
         screen = test_context.load_screen('开拓力补充弹窗', '两卡-燃料剩1')
         assert op.read_supplement_counts(screen) == (None, 1)
+
+    def test_supplement_dialog_fuel_zero(self, test_context: SrTestContext) -> None:
+        """补充窗口只剩星琼一张卡（后备 0、燃料 0）：燃料图标不命中，燃料读 0；星琼的数落在三卡排布里燃料卡的位置，不被当成燃料数。"""
+        op = GuideCheckPower(test_context)
+        screen = test_context.load_screen('开拓力补充弹窗', '一卡-燃料0只剩星琼')
+        assert op.read_supplement_counts(screen) == (None, 0)
