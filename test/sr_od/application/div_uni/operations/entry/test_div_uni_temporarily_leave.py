@@ -98,7 +98,7 @@ def test_leave_from_pause_menu_back_to_world(
     assert fixture_controller.click_hit_area('差分宇宙-暂停菜单', '菜单-暂离'), (
         '「暂离」点击缺失')
     assert fixture_controller.recorded_btn_taps == [], (
-        f'不应按任何键(开菜单走图标/起点已在菜单,设计书禁 ESC):'
+        f'不应按任何键(开菜单走图标/起点已在菜单,项目规范禁用 ESC):'
         f'{fixture_controller.recorded_btn_taps}')
     assert not fixture_controller.click_hit_area('差分宇宙-暂停菜单', '菜单-结束并结算'), (
         '不应误点「结束并结算」(不可逆,进度会清空)')
