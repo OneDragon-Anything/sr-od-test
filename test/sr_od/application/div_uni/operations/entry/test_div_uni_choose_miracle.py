@@ -1,14 +1,13 @@
 """DivUniChooseMiracle(选差分宇宙奇迹)测试。
 
-锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-12.md,
-2026-12-16 实机回填):
+锁的设计约定:
 - 构造守卫:slot 不在 1-3 时构造抛 ValueError;
 - 对局中途的愿力满盈(站点出口走到):选卡 → 确认可点出现 → 点确认 →
   无弹窗帧连续两轮看不到关闭文字(期间不点空白)→ 落点在选择下一站,
   成功收尾(status=停在选择下一站)。
 开局版(选完面具的愿力满盈,落点在选择方程)不写:与中途版只差落点帧,
 同一判定节点换一帧即覆盖,由实机验证盯防。
-落点在选择站点卡(奇迹选到「指定 1 个区域」类,实机验证后修改 R3)锁一条:
+落点在选择站点卡(奇迹选到「指定 1 个区域」类)锁一条:
 判定落点要认出第三页、状态=停在选择站点卡。
 """
 
@@ -126,7 +125,7 @@ def test_miracle_lands_on_card_page(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """奇迹选到「指定 1 个区域」类(实机验证后修改 R3):选卡 → 确认 →
+    """奇迹选到「指定 1 个区域」类:选卡 → 确认 →
     落点帧是选择站点卡 → 成功收尾,status=停在选择站点卡。"""
     frames = [_MIRACLE_UNSELECTED, _MIRACLE_SELECTED, _CARD_PAGE_FRAME]
     _require_screens(test_context, frames)

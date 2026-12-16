@@ -2,7 +2,7 @@
 
 fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR。
 
-锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-13.md):
+锁的设计约定:
 - 起点只认差分宇宙-探索,其它画面直接失败「起点不对」,不走路;
 - 走路按方向键走参数秒数,不带转移验证(走一步不产生画面流转)。
 """
@@ -101,7 +101,7 @@ def test_moves_forward_for_given_seconds(
     result = _run_execute(test_context, op)
 
     assert result.success, f'走一步应成功:status={result.status!r}'
-    # 最终状态说人话:写清走了几秒(实机验证后修改 R5)
+    # 最终状态说人话:写清走了几秒
     assert result.status == '已往前走 0.7 秒', (
         f'收场状态应写明走了几秒:status={result.status!r}')
     assert fixture_controller.recorded_moves == [('w', 0.7)], (

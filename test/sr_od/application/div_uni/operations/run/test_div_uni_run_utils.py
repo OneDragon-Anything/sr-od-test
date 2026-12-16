@@ -1,19 +1,18 @@
 """div_uni_run_utils 颜色找门板与白底现找站点卡的真图测试。
 
 fixture 是实机截图按识别区域的裁片(webp 无损,fixtures/div_uni/):
-- door-far / door-near / no-door-sign:探索 C 对局(战斗站地图)「区域-场景
+- door-far / door-near / no-door-sign:战斗站地图对局「区域-场景
   可寻」范围裁片;前两张门在画面里,第三张只有街对面的霓虹招牌;
 - cards-4 / cards-3:选择下一站页「区域-站点卡带」范围裁片,分别是 4 张卡
   (未选)与 3 张卡(已选第 3 张);
 - cards-grid-variant:选择站点卡页「区域-卡片网格」范围裁片(排法变体,
-  只有两张完整卡排在靠下的行,实机验证后修改 S2);
+  只有两张完整卡排在靠下的行);
 - door-billboard-ahead / door-pressed-center-no-prompt / door-right-side-prompt /
-  door-event-asleep-prompt / door-pressed-event-wide:第六轮实机整帧截图
-  (实机验证后修改 S6),识别时按画面档「区域-场景可寻」现裁。
-真值人工确认(依据 .debug/temp/app-explore/2026-12-15-差分宇宙/ 设计书 15、
-17 与设计报告 §8 离线核对:门在画面里的帧最大粉色块都落在门板上,招牌帧
+  door-event-asleep-prompt / door-pressed-event-wide:实机整帧截图,
+  识别时按画面档「区域-场景可寻」现裁。
+真值人工确认(离线核对:门在画面里的帧最大粉色块都落在门板上,招牌帧
 最大粉色块是扁的霓虹招牌、面积在门槛之下;卡带白底列投影分段的张数与
-点击位置人工核对落在卡内;第六轮帧的读数见各测试的注释)。
+点击位置人工核对落在卡内;新增帧的读数见各测试的注释)。
 """
 
 from __future__ import annotations
@@ -112,7 +111,7 @@ def test_scan_turn_sequence_alternates_near_to_far() -> None:
 
 
 def test_merge_split_near_door_and_find_sleeping_door() -> None:
-    """近景两张(实机验证后修改 R2):门被窗框竖切两半的帧要把两半并成一块、
+    """近景两张:门被窗框竖切两半的帧要把两半并成一块、
     中心回到画面正中(960)附近;没醒的门(近景)也要找得到门板。原有三张
     fixture 的结论不受影响(另两条测试锁)。fixture 由建档批裁,到位前跳过。"""
     split = find_pink_door_in_region(
@@ -137,8 +136,8 @@ def _load_full_frame(test_context: SrTestContext, name: str) -> MatLike:
 
 
 def test_billboard_frame_is_not_door(test_context: SrTestContext) -> None:
-    """高处粉紫色广告牌帧(实机验证后修改 S6:曾被认成门、把人物带到位面
-    边界):合并后最大粉块横扁(约 240×92),竖长门槛把它拒掉,判「没看到门」。"""
+    """高处粉紫色广告牌帧(曾被认成门、把人物带到位面边界):合并后最大粉块
+    横扁(约 240×92),竖长门槛把它拒掉,判「没看到门」。"""
     door = find_pink_door_in_region(
         _load_full_frame(test_context, 'door-billboard-ahead.webp'), *SEARCH_ORIGIN)
     assert door is None, f'横扁的广告牌不应判成门板:{door}'
@@ -179,7 +178,7 @@ def test_pressed_door_frames_are_tall(test_context: SrTestContext) -> None:
 
 
 def test_right_side_frame_reads_door_prompt(test_context: SrTestContext) -> None:
-    """站在门的右侧、提示已出现的帧(实机验证后修改 S6):「文本-交互对象」
+    """站在门的右侧、提示已出现的帧:「文本-交互对象」
     读到「随意门」——这是走到门前的到位判据。"""
     path = _fixtures_dir() / 'door-right-side-prompt.webp'
     if not path.exists():
@@ -191,7 +190,7 @@ def test_right_side_frame_reads_door_prompt(test_context: SrTestContext) -> None
 
 
 def test_event_asleep_frame_reads_event_prompt(test_context: SrTestContext) -> None:
-    """事件站门前帧(实机验证后修改 S6):门没醒时「文本-交互对象」读到的
+    """事件站门前帧:门没醒时「文本-交互对象」读到的
     是「事件」——按随意门的 op 靠它拦住「把 F 按到事件上」。"""
     path = _fixtures_dir() / 'door-event-asleep-prompt.webp'
     if not path.exists():
@@ -203,7 +202,7 @@ def test_event_asleep_frame_reads_event_prompt(test_context: SrTestContext) -> N
 
 
 def test_door_bottom_shrinking_needs_consecutive_shrinks() -> None:
-    """下沿上缩判据(实机验证后修改 S6):地上的门走近时下沿不变或变大,不放;
+    """下沿上缩判据:地上的门走近时下沿不变或变大,不放;
     高处的东西连续两步各缩 20 像素以上,放;只缩一步、缩不足量、观测不足
     三次,都不放。"""
     assert not is_door_bottom_shrinking([600, 600, 600]), '下沿不变不应判上缩'
@@ -215,7 +214,7 @@ def test_door_bottom_shrinking_needs_consecutive_shrinks() -> None:
 
 
 def test_find_cards_in_grid_on_card_page(test_context: SrTestContext) -> None:
-    """选择站点卡样本帧(实机验证后修改 S2):「区域-卡片网格」整片现找
+    """选择站点卡样本帧:「区域-卡片网格」整片现找
     13 张(5/5/3),每张卡的点击点落它自己外接框的中心(横纵都在框内);
     同行卡从左往右排且不重叠,行间从上往下排。"""
     frame = ('差分宇宙-选择站点卡', '指定区域附加信标')
@@ -236,7 +235,7 @@ def test_find_cards_in_grid_on_card_page(test_context: SrTestContext) -> None:
 def test_find_cards_in_grid_on_variant_layout(
     test_context: SrTestContext,
 ) -> None:
-    """排法变体(实机验证后修改 S2):只有两张完整卡排在靠下的行——按卡片
+    """排法变体:只有两张完整卡排在靠下的行——按卡片
     行自己的上下沿现找,张数分对、点击点落在各自卡框里。fixture 是「区域-
     卡片网格」rect 的裁片,原点取画面档 rect 左上角(单一真相源)。"""
     fixture = _fixtures_dir() / 'cards-grid-variant.webp'

@@ -4,7 +4,7 @@ fixture 剧本驱动完整 ``execute()``(假控制器 + 测试仓归档样本图
 真实 OCR/模板;三个指南子 op(GuideOpen/GuideChooseTab/GuideChooseCategory)
 是现成独立单元,桩掉 execute 只锁本 op 的调用序与路由。
 
-锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-1.md):
+锁的设计约定:
 - 起点判定:先排除「在对局里」(对局探索帧与「大世界-普通」双精准命中,
   画面判定兜不住,靠「差分宇宙-探索」的「楼层类型」识别);已在「差分宇宙」
   直接成功(零点击、子 op 不跑);在「大世界-普通」走指南链;其它画面显式失败;

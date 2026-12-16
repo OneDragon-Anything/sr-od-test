@@ -3,16 +3,15 @@
 fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR
 与模板(提示-交互键 / 文本-交互对象 / 各弹窗锚),交互键与点击走假控制器记录。
 
-锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-16.md,
-实机验证后修改 S6):
+锁的设计约定:
 - 起点要三样齐:在对局探索、「文本-交互对象」读到「随意门」;键帽在、文字
   是别的(实机:事件站的门没醒时是「事件」)失败零动作;键帽在、文字没读到
   用重试预算再看几轮;键帽不在直接失败「不在随意门前」(先调
   DivUniApproachDoor);
 - 按交互键(配置键,不写死字母)后逐个认弹窗:面具升级/愿力满盈/信标已部署/
   说明弹窗,关弹窗用公共循环,到选择下一站页成功收场;
-- 链上多一页「选择站点卡」(奇迹选到「指定 1 个区域」类,实机验证后修改
-  R3):卡片网格整片现找第 N 张、点确定,接着走原链到选择下一站;现找张数
+- 链上多一页「选择站点卡」(奇迹选到「指定 1 个区域」类):卡片网格整片
+  现找第 N 张、点确定,接着走原链到选择下一站;现找张数
   不够第 N 张时失败并写明找到几张;
 - 交互没生效(对局探索 + F 提示两样同时在)重按,按满 3 次失败。
 """
@@ -187,7 +186,7 @@ def test_chain_through_card_page_selects_card(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """链上多一页「选择站点卡」(实机验证后修改 R3):面具升级点空白 →
+    """链上多一页「选择站点卡」:面具升级点空白 →
     愿力满盈子 op 选奇迹 → 站点卡页整片网格现找第 1 张点确定 →
     信标已部署点空白 → 选择下一站成功收场。"""
     frames = [_EXPLORE_DOOR_HINT, _MASK_UPGRADE, _MIRACLE_UNSELECTED,
@@ -237,7 +236,7 @@ def test_card_slot_beyond_found_cards_fails(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """要第 15 张、页上现找只有 13 张(实机验证后修改 R3):失败并写明
+    """要第 15 张、页上现找只有 13 张:失败并写明
     「只找到 13 张」,不点确定。"""
     frames = [_EXPLORE_DOOR_HINT, _MASK_UPGRADE, _MIRACLE_UNSELECTED,
               _MIRACLE_SELECTED, _CARD_PAGE]
@@ -275,7 +274,7 @@ def test_text_only_door_hint_passes_start(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """键帽模板认不出(后面是深色景物)、但「文本-交互对象」读到「随意门」
-    (实机验证后修改 S3):算在门前,起点判定通过、交互键按了出去。"""
+    时算在门前,起点判定通过、交互键按了出去。"""
     from sr_od.application.div_uni.operations.run import div_uni_enter_door as mod
 
     monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '随意门')
@@ -338,8 +337,8 @@ def test_event_prompt_at_door_fails_without_pressing(
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """事件站的门在事件做完以前提示是「事件」(fixtures 实机帧,实机验证后
-    修改 S6):起点判定失败、状态带「事件」与「不是随意门」,交互键零动作
+    """事件站的门在事件做完以前提示是「事件」(fixtures 实机帧):
+    起点判定失败、状态带「事件」与「不是随意门」,交互键零动作
     (照旧键帽判定会把 F 按到事件上)。"""
     _install_fixture_frames(
         test_context, monkeypatch,
@@ -364,7 +363,7 @@ def test_keycap_without_text_retries_then_fails(
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """键帽在但「文本-交互对象」没读到字(识别偶发,实机验证后修改 S6):
+    """键帽在但「文本-交互对象」没读到字(识别偶发):
     不按键,用节点重试预算再看几轮,用完失败、状态写明文字没读到。"""
     from sr_od.application.div_uni.operations.run import div_uni_enter_door as mod
 

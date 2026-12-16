@@ -3,8 +3,7 @@
 fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR
 与颜色找门(提示-交互键模板 / 文本-交互对象 / 区域-场景可寻)。
 
-锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-15.md,
-实机验证后修改 S6):
+锁的设计约定:
 - 起点只认对局探索,其它画面有界失败,不动;
 - 「文本-交互对象」读到「随意门」才算到,成功收场;
 - 没有提示时按颜色加竖长形状找门板:看不到门按扫描序列转一圈(12 步)失败;
@@ -139,7 +138,7 @@ def test_scan_full_circle_fails_when_no_door_seen(
     assert '转了一圈没看到随意门' in (result.status or ''), (
         f'失败状态应写明转了一圈:status={result.status!r}')
     # 每步实际转的是「目标方向 − 当前朝向」,累计朝向序列应正好扫过左右
-    # 各 180 度的 12 个方向(实机验证后修改 R1)
+    # 各 180 度的 12 个方向
     assert fixture_controller.recorded_facings == [
         scan_turn_angle(step) for step in range(1, DivUniApproachDoor.MAX_SCAN_STEPS + 1)
     ], (f'扫描应按序列转到 {DivUniApproachDoor.MAX_SCAN_STEPS} 个方向:'
@@ -191,8 +190,7 @@ def test_repositions_then_fails_when_no_prompt(
     fixture_controller: FixtureController,
 ) -> None:
     """门板已对准但一直不出交互提示:先连续走 15 步,再换站位(后退+横移),
-    换满 3 次仍不出提示,失败「贴着随意门了但不出交互提示」(实机验证后
-    修改 S6:只写事实,不猜门没醒)。"""
+    换满 3 次仍不出提示,失败「贴着随意门了但不出交互提示」。"""
     _require_screens(test_context, [_EXPLORE_AFTER_FIGHT])
     fixture_controller.set_phases([{'frame': _EXPLORE_AFTER_FIGHT}])
     op = _WatchedDivUniApproachDoor(test_context)
@@ -228,7 +226,7 @@ def test_text_only_door_hint_arrives(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """键帽模板认不出(后面是深色景物)、但「文本-交互对象」读到「随意门」
-    (实机验证后修改 S3):直接到位成功,不再走路、转镜头。"""
+    时直接到位成功,不再走路、转镜头。"""
     from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
 
     monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '随意门')
@@ -286,9 +284,8 @@ def test_right_side_frame_arrives(
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """门右侧站位、提示已出现的实机帧(fixtures door-right-side-prompt,
-    实机验证后修改 S6):键帽命中、「文本-交互对象」真读到「随意门」→
-    到位成功,零动作。"""
+    """门右侧站位、提示已出现的实机帧(fixtures door-right-side-prompt):
+    键帽命中、「文本-交互对象」真读到「随意门」→ 到位成功,零动作。"""
     _install_fixture_frames(
         test_context, monkeypatch, {'门右侧': 'door-right-side-prompt.webp'})
     fixture_controller.set_phases([{'frame': ('差分宇宙-探索', '门右侧')}])
@@ -313,7 +310,7 @@ def test_wide_pressed_door_repositions_without_turning(
 ) -> None:
     """贴着门(门板框宽不小于 400)还不出「随意门」提示(实机:门板占满画面
     时中心估不准、横跳收敛不了):不转镜头、不往前走,直接换站位;换满
-    3 次失败「贴着随意门了但不出交互提示」(实机验证后修改 S6)。"""
+    3 次失败「贴着随意门了但不出交互提示」。"""
     from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
     from sr_od.application.div_uni.operations.run.div_uni_run_utils import DoorTarget
 
@@ -350,8 +347,7 @@ def test_reposition_fail_carries_last_hint_text(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """最后看到的、不是随意门的提示文字记下来,贴门换满失败时带在状态里
-    (实机:事件站让开「事件」提示后一直无提示,失败要能分辨门没醒的原因;
-    实机验证后修改 S6)。"""
+    (实机:事件站让开「事件」提示后一直无提示,失败要能分辨门没醒的原因)。"""
     from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
     from sr_od.application.div_uni.operations.run.div_uni_run_utils import DoorTarget
 
@@ -386,7 +382,7 @@ def test_abandons_target_when_door_bottom_shrinks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """对准目标往前走时门板下沿连续 2 步上缩(实机:粉紫色广告牌越走越往
-    画面顶上跑,实机验证后修改 S6):放弃这个朝向接着扫描;扫描停在与放弃
+    画面顶上跑):放弃这个朝向接着扫描;扫描停在与放弃
     朝向差 20 度以内时,认出的门板一律不算。"""
     import math
 

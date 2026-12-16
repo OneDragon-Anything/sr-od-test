@@ -11,7 +11,7 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 两页确认完弹「说明弹窗」:点空白关掉,弹窗散后回到对局探索,以「已回对局
   探索」成功收场;同样缺「差分宇宙-探索」样本图,暂缺时 skip,采到后自动启用。
 - 说明弹窗一直不散:关弹窗连点封顶,有界失败,状态写明「说明弹窗」。
-- 祝福页确认后弹出「选择奇物」(实机验证后修改 S1):交给子 op
+- 祝福页确认后弹出「选择奇物」:交给子 op
   DivUniChooseCurio 选掉,回对局探索后以「祝福领完、奇物选完、已回对局
   探索」成功收场。
 """
@@ -188,7 +188,7 @@ def test_confirm_then_curio_page_handled_by_sub_op(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """祝福页确认后弹「选择奇物」(实机验证后修改 S1):子 op 选第 1 张
+    """祝福页确认后弹「选择奇物」:子 op 选第 1 张
     奇物卡点确认,回对局探索后本 op 以「祝福领完、奇物选完、已回对局探索」
     成功收场。"""
     frames = [_UNSELECTED, _SELECTED, _CURIO_UNSELECTED, _CURIO_SELECTED, _EXPLORE]
