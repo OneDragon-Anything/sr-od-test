@@ -11,23 +11,30 @@
   (永寿荣枝实机样本)落选返回 None;多行时按静态表预期选中,不误点
   同类别的其他区域;
 - 节点委托:跳转落点核对后,UseTrailblazePower 收到 skip_transport=True、
-  解析出的 mission 与 times。
+  解析出的 mission 与 times;
+- 入口核对:光锥已满级(「已提升至最高阶」)按 NO_LACKING 返回,两块文字都不在才报
+  画面不对;缺料材料没有可刷副本时按 MATERIAL_NO_DUNGEON 返回并关掉弹窗。
 """
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
-
-from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
-from one_dragon.base.operation.operation_base import OperationResult
-from sr_od.application.cultivation.light_cone.operations import farm_material as farm_material_module
-from sr_od.application.cultivation.light_cone.operations.farm_material import FarmLightConeMaterialOp
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import (
     enter_running_state,
     fast_sleep,
     reset_running_state,
+)
+
+from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
+from one_dragon.base.operation.operation_base import OperationResult
+from one_dragon.base.operation.operation_round_result import OperationRoundResult
+from sr_od.application.cultivation.light_cone.operations import (
+    farm_material as farm_material_module,
+)
+from sr_od.application.cultivation.light_cone.operations.farm_material import (
+    FarmLightConeMaterialOp,
 )
 
 _ASCEND: str = '光锥-等级提升'
@@ -145,6 +152,73 @@ def test_scan_lacking_cell(test_context: SrTestContext,
     assert op._scan_lacking_cell() is None
     _install({3: True})
     assert op._scan_lacking_cell() == 3
+
+
+def _check_entry_with_found(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+                            found: set[str]) -> OperationRoundResult:
+    """入口核对打桩跑一次:found 里的识别区算命中,其余算没找到。"""
+    def _fake_find_area(self, screen, s_name, a_name, *args, **kwargs):
+        if a_name in found:
+            return self.round_success(status=a_name)
+        return self.round_wait(status=f'未找到 {a_name}')
+
+    monkeypatch.setattr(FarmLightConeMaterialOp, 'round_by_find_area', _fake_find_area)
+    op = _NoWindowFarmMaterial(test_context, times=1)
+    op.last_screenshot = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    enter_running_state(op.ctx)
+    try:
+        with fast_sleep(op):
+            return op.check_entry()
+    finally:
+        reset_running_state(op.ctx, op)
+
+
+def test_entry_max_level_reports_no_lacking(test_context: SrTestContext,
+                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    """入口核对:光锥已满级(右下「已提升至最高阶」、没有「可提升至」)按无缺料返回。
+
+    实机事故:光锥 80/80 时这个 op 在入口报「不在光锥晋阶画面」,原因说错了。
+    """
+    result = _check_entry_with_found(test_context, monkeypatch, {'文本-已提升至最高阶'})
+    assert not result.is_success
+    assert result.status == 'NO_LACKING'
+
+
+def test_entry_elsewhere_reports_wrong_screen(test_context: SrTestContext,
+                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """入口核对:两块文字都不在,才是「不在光锥晋阶画面」。"""
+    result = _check_entry_with_found(test_context, monkeypatch, set())
+    assert not result.is_success
+    assert result.status is not None and result.status.startswith('不在光锥晋阶画面')
+
+
+def test_entry_max_level_real_frame(test_context: SrTestContext) -> None:
+    """真图:光锥 80/80 的晋阶页(存档帧「晋阶-已满级」),真实识别下入口按无缺料返回。"""
+    op = FarmLightConeMaterialOp(test_context, times=1)
+    op.last_screenshot = test_context.load_screen('光锥-等级提升', '晋阶-已满级')
+    result = op.check_entry()
+    assert not result.is_success, '满级页没有材料栏，入口不应通过'
+    assert result.status == 'NO_LACKING'
+
+
+def test_material_without_dungeon_returns_status(test_context: SrTestContext,
+                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    """缺料材料没有可刷副本:关掉弹窗,按 MATERIAL_NO_DUNGEON 失败返回(不抛异常)。"""
+    op = _NoWindowFarmMaterial(test_context, times=1)
+    monkeypatch.setattr(FarmLightConeMaterialOp, '_read_popup_material_name',
+                        lambda self: '永寿荣枝')
+    monkeypatch.setattr(FarmLightConeMaterialOp, '_resolve_material_key',
+                        lambda self, name: name)
+    monkeypatch.setattr(test_context.material_service, 'find_missions_by_material',
+                        lambda key: [])
+    closed: list[int] = []
+    monkeypatch.setattr(FarmLightConeMaterialOp, '_close_popup', lambda self: closed.append(1))
+
+    result = op.resolve_and_jump()
+
+    assert not result.is_success
+    assert result.status == 'MATERIAL_NO_DUNGEON'
+    assert closed == [1], '返回以前应关掉材料弹窗'
 
 
 def test_delegates_to_use_trailblaze_power_with_skip_transport(
