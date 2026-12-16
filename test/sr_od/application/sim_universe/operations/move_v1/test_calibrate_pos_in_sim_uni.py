@@ -5,7 +5,7 @@
 就以「无法识别坐标」失败;两种场合全程都不调用 move_towards(量到就算完成,不朝
 任何方向走)。
 出处:CalibratePosInSimUni.check_arrive 对 after_fight_confirmed_round 的契约
-(原地量位置详设:量到才算,不拿旧位置冒充)。
+(量到才算,不拿旧位置冒充，做法见 skills/sr-od-dev-sim-universe/references/pathfinding.md §1.2)。
 """
 
 import time

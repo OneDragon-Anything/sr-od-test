@@ -5,7 +5,7 @@
 量不到时这一轮以「无法识别坐标」失败,current_pos 保持巡逻前的;这一条是移动时,
 不产生「巡逻完成」、不调「原地量位置」。
 出处:SimUniRunRouteOp.STATUS_PATROL_DONE 与 _cal_pos_after_patrol 的契约
-(迭代 2026-12-15-sim-uni-cal-pos-after-patrol:巡逻跑完先量位置)。
+(巡逻跑完先量位置，做法见 skills/sr-od-dev-sim-universe/references/pathfinding.md §1.2)。
 """
 
 from unittest.mock import MagicMock, patch
