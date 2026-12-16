@@ -13,6 +13,9 @@
 - 弹窗四轮没打开 / 燃料读不到：先关窗再汇总，燃料按 0 算，照样成功；
 - 弹窗关不掉：整个操作按失败结束。
 
+图标和数字怎么配成一张卡（TestCardNumberPairing）直调配对方法，锁「只有图标正下方的数才算
+这张卡的」；识别本身（OCR、模板）不打桩的弹窗读数没有存档帧，不在这里锁。
+
 识别读数与关窗打桩：顶栏与弹窗读数桩在模块 / 实例层；关窗给 SrOperation 补同签名替身，
 为的是按剧本控制返回值（close_popup 自身的「不在直接过 / 点取消 / 三次关不掉」归
 test_sr_operation.py 锁）。配置不打桩：开关只由构造参数 read_supplement 决定。
@@ -157,6 +160,37 @@ class TestGuideCheckPowerDeclarations:
     def test_result_defaults(self) -> None:
         result = GuidePowerResult(1, 2)
         assert (result.power, result.qty, result.reserve_power, result.fuel_count) == (1, 2, 0, 0)
+
+
+class TestCardNumberPairing:
+    """卡片图标和它正下方数字的配对（直调配对方法，坐标取自弹窗的实机截图）。
+
+    - 数字只在图标正下方才算这张卡的：两卡排布燃料图标 891 / 星琼数字 1013，
+      三卡排布后备 827 / 燃料 958 / 星琼 1094；
+    - 燃料图标还在、它下面没读到数字（一条龙日志里燃料用光后的形态，数量带只读出星琼的数）：
+      燃料算读不到（None），不拿旁边星琼卡的数顶替。
+    """
+
+    def test_two_cards(self) -> None:
+        """两卡排布没有后备卡：后备图标一个都没命中，后备读不到；燃料读自己下面的数。"""
+        numbers = [(892, 29), (1013, 11928)]
+        assert GuideCheckPower._nearest_number(numbers, []) is None
+        assert GuideCheckPower._sum_nearest_numbers(numbers, [891]) == 29
+
+    def test_three_cards(self) -> None:
+        numbers = [(826, 47), (958, 33), (1094, 11748)]
+        assert GuideCheckPower._nearest_number(numbers, [827]) == 47
+        assert GuideCheckPower._sum_nearest_numbers(numbers, [958]) == 33
+        assert GuideCheckPower._sum_nearest_numbers(numbers, [827, 958]) == 80
+
+    def test_fuel_number_gone_is_unread(self) -> None:
+        numbers = [(1013, 11928)]
+        assert GuideCheckPower._sum_nearest_numbers(numbers, [891]) is None
+        assert GuideCheckPower._nearest_number(numbers, [891]) is None
+
+    def test_zero_under_icon_counts_as_zero(self) -> None:
+        assert GuideCheckPower._sum_nearest_numbers([(891, 0), (1013, 11928)], [891]) == 0
+        assert GuideCheckPower._nearest_number([(827, 0)], [827]) == 0
 
 
 class TestGuideCheckPowerFlow:
