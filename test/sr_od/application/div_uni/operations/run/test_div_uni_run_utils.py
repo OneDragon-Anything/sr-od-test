@@ -6,11 +6,14 @@ fixture 是实机截图按识别区域的裁片(webp 无损,fixtures/div_uni/):
 - cards-4 / cards-3:选择下一站页「区域-站点卡带」范围裁片,分别是 4 张卡
   (未选)与 3 张卡(已选第 3 张);
 - cards-grid-variant:选择站点卡页「区域-卡片网格」范围裁片(排法变体,
-  只有两张完整卡排在靠下的行,实机验证后修改 S2)。
+  只有两张完整卡排在靠下的行,实机验证后修改 S2);
+- door-billboard-ahead / door-pressed-center-no-prompt / door-right-side-prompt /
+  door-event-asleep-prompt / door-pressed-event-wide:第六轮实机整帧截图
+  (实机验证后修改 S6),识别时按画面档「区域-场景可寻」现裁。
 真值人工确认(依据 .debug/temp/app-explore/2026-12-15-差分宇宙/ 设计书 15、
 17 与设计报告 §8 离线核对:门在画面里的帧最大粉色块都落在门板上,招牌帧
 最大粉色块是扁的霓虹招牌、面积在门槛之下;卡带白底列投影分段的张数与
-点击位置人工核对落在卡内)。
+点击位置人工核对落在卡内;第六轮帧的读数见各测试的注释)。
 """
 
 from __future__ import annotations
@@ -24,12 +27,16 @@ from test.conftest import SrTestContext
 from one_dragon.utils import cv2_utils
 from sr_od.application.div_uni.operations.run.div_uni_run_utils import (
     AREA_CARD_GRID,
+    AREA_SEARCH_REGION,
     CARD_SCREEN,
+    EXPLORE_SCREEN,
     SCAN_STEP_ANGLE,
     find_cards_in_grid,
     find_cards_in_grid_band,
     find_pink_door_in_region,
     find_station_cards_in_band,
+    is_door_bottom_shrinking,
+    read_area_text,
     scan_turn_angle,
 )
 
@@ -114,6 +121,82 @@ def test_merge_split_near_door_and_find_sleeping_door() -> None:
     sleeping = find_pink_door_in_region(
         _load_fixture('door-sleeping-near.webp'), *SEARCH_ORIGIN)
     assert sleeping is not None, f'近景没醒的门也应找到门板:{sleeping}'
+
+
+def _load_full_frame(test_context: SrTestContext, name: str) -> MatLike:
+    """读第六轮整帧 fixture,按画面档「区域-场景可寻」现裁出识别区域。"""
+    path = _fixtures_dir() / name
+    if not path.exists():
+        pytest.skip(f'fixture 缺失:fixtures/div_uni/{name}')
+    area = test_context.screen_loader.get_area(EXPLORE_SCREEN, AREA_SEARCH_REGION)
+    if area is None:
+        pytest.skip(f'画面档缺少区域 ({EXPLORE_SCREEN}, {AREA_SEARCH_REGION})')
+    frame = cv2_utils.read_image(str(path))
+    return frame[area.rect.y1:area.rect.y2, area.rect.x1:area.rect.x2]
+
+
+def test_billboard_frame_is_not_door(test_context: SrTestContext) -> None:
+    """高处粉紫色广告牌帧(实机验证后修改 S6:曾被认成门、把人物带到位面
+    边界):合并后最大粉块横扁(约 240×92),竖长门槛把它拒掉,判「没看到门」。"""
+    door = find_pink_door_in_region(
+        _load_full_frame(test_context, 'door-billboard-ahead.webp'), *SEARCH_ORIGIN)
+    assert door is None, f'横扁的广告牌不应判成门板:{door}'
+
+
+def test_pressed_door_frames_are_tall(test_context: SrTestContext) -> None:
+    """贴着门的帧:门板都要竖长。贴门正中帧识别到的粉色区约 174×609(颜色
+    范围只咬住门板露出的一条,不足贴门判据的 400 宽——真值照实锁);事件站
+    贴门帧约 567×600,宽过了 400,正是贴门判据要拦的形态。"""
+    center = find_pink_door_in_region(
+        _load_full_frame(test_context, 'door-pressed-center-no-prompt.webp'),
+        *SEARCH_ORIGIN)
+    assert center is not None, '贴门正中帧应找到门板'
+    assert (center.y2 - center.y1) >= (center.x2 - center.x1), (
+        f'贴门正中帧的门板应竖长:{center}')
+    wide = find_pink_door_in_region(
+        _load_full_frame(test_context, 'door-pressed-event-wide.webp'),
+        *SEARCH_ORIGIN)
+    assert wide is not None, '事件站贴门帧应找到门板'
+    assert (wide.x2 - wide.x1) >= 400, (
+        f'事件站贴门帧的门板框应不小于 400 宽:{wide}')
+    assert (wide.y2 - wide.y1) >= (wide.x2 - wide.x1), (
+        f'事件站贴门帧的门板应竖长:{wide}')
+
+
+def test_right_side_frame_reads_door_prompt(test_context: SrTestContext) -> None:
+    """站在门的右侧、提示已出现的帧(实机验证后修改 S6):「文本-交互对象」
+    读到「随意门」——这是走到门前的到位判据。"""
+    path = _fixtures_dir() / 'door-right-side-prompt.webp'
+    if not path.exists():
+        pytest.skip('fixture 缺失:fixtures/div_uni/door-right-side-prompt.webp')
+    text = read_area_text(
+        test_context, cv2_utils.read_image(str(path)),
+        EXPLORE_SCREEN, '文本-交互对象')
+    assert '随意门' in text, f'门右侧帧应读到「随意门」:{text!r}'
+
+
+def test_event_asleep_frame_reads_event_prompt(test_context: SrTestContext) -> None:
+    """事件站门前帧(实机验证后修改 S6):门没醒时「文本-交互对象」读到的
+    是「事件」——按随意门的 op 靠它拦住「把 F 按到事件上」。"""
+    path = _fixtures_dir() / 'door-event-asleep-prompt.webp'
+    if not path.exists():
+        pytest.skip('fixture 缺失:fixtures/div_uni/door-event-asleep-prompt.webp')
+    text = read_area_text(
+        test_context, cv2_utils.read_image(str(path)),
+        EXPLORE_SCREEN, '文本-交互对象')
+    assert '事件' in text, f'事件站门前帧应读到「事件」:{text!r}'
+
+
+def test_door_bottom_shrinking_needs_consecutive_shrinks() -> None:
+    """下沿上缩判据(实机验证后修改 S6):地上的门走近时下沿不变或变大,不放;
+    高处的东西连续两步各缩 20 像素以上,放;只缩一步、缩不足量、观测不足
+    三次,都不放。"""
+    assert not is_door_bottom_shrinking([600, 600, 600]), '下沿不变不应判上缩'
+    assert not is_door_bottom_shrinking([600, 620, 640]), '下沿变大不应判上缩'
+    assert is_door_bottom_shrinking([600, 550, 500]), '连续两步缩 50 应判上缩'
+    assert not is_door_bottom_shrinking([600, 550, 540]), '只连缩一步不应判上缩'
+    assert not is_door_bottom_shrinking([600, 590, 575]), '每步缩不足 20 不应判上缩'
+    assert not is_door_bottom_shrinking([600, 550]), '观测不足三次不应判上缩'
 
 
 def test_find_cards_in_grid_on_card_page(test_context: SrTestContext) -> None:

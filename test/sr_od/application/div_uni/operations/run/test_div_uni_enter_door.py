@@ -3,9 +3,12 @@
 fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR
 与模板(提示-交互键 / 文本-交互对象 / 各弹窗锚),交互键与点击走假控制器记录。
 
-锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-16.md):
-- 起点要三样齐:在对局探索、有交互键提示、提示是「随意门」;在对局探索但没
-  提示直接失败「不在随意门前」(先调 DivUniApproachDoor);
+锁的设计约定(出处 .debug/temp/app-explore/2026-12-15-差分宇宙/operation-flow-16.md,
+实机验证后修改 S6):
+- 起点要三样齐:在对局探索、「文本-交互对象」读到「随意门」;键帽在、文字
+  是别的(实机:事件站的门没醒时是「事件」)失败零动作;键帽在、文字没读到
+  用重试预算再看几轮;键帽不在直接失败「不在随意门前」(先调
+  DivUniApproachDoor);
 - 按交互键(配置键,不写死字母)后逐个认弹窗:面具升级/愿力满盈/信标已部署/
   说明弹窗,关弹窗用公共循环,到选择下一站页成功收场;
 - 链上多一页「选择站点卡」(奇迹选到「指定 1 个区域」类,实机验证后修改
@@ -295,3 +298,86 @@ def test_text_only_door_hint_passes_start(
     assert not result.success, f'无弹窗链应有界失败:status={result.status!r}'
     assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def _install_fixture_frames(
+    test_context: SrTestContext,
+    monkeypatch: pytest.MonkeyPatch,
+    frames: dict[str, str],
+) -> None:
+    """让 ``load_screen`` 能按 state 名读 fixtures/div_uni 下的第六轮整帧。"""
+    from pathlib import Path
+
+    from one_dragon.utils import cv2_utils
+
+    real_load = test_context.load_screen
+    base = Path(__file__).resolve().parent
+    fixtures_dir: Path | None = None
+    for _ in range(8):
+        cand = base / 'fixtures' / 'div_uni'
+        if cand.is_dir():
+            fixtures_dir = cand
+            break
+        base = base.parent
+    if fixtures_dir is None:
+        pytest.skip('未找到 fixtures/div_uni 目录')
+
+    def fake_load(screen_name: str, state: str):
+        if state in frames:
+            path = fixtures_dir / frames[state]
+            if not path.exists():
+                pytest.skip(f'fixture 缺失:fixtures/div_uni/{frames[state]}')
+            return cv2_utils.read_image(str(path))
+        return real_load(screen_name, state)
+
+    monkeypatch.setattr(test_context, 'load_screen', fake_load)
+
+
+def test_event_prompt_at_door_fails_without_pressing(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """事件站的门在事件做完以前提示是「事件」(fixtures 实机帧,实机验证后
+    修改 S6):起点判定失败、状态带「事件」与「不是随意门」,交互键零动作
+    (照旧键帽判定会把 F 按到事件上)。"""
+    _install_fixture_frames(
+        test_context, monkeypatch,
+        {'事件站门前': 'door-event-asleep-prompt.webp'})
+    fixture_controller.set_phases([{'frame': ('差分宇宙-探索', '事件站门前')}])
+    op = _WatchedDivUniEnterDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'门前是「事件」应失败:status={result.status!r}'
+    assert '事件' in (result.status or ''), (
+        f'失败状态应带上读到的提示文字:status={result.status!r}')
+    assert '不是随意门' in (result.status or ''), (
+        f'失败状态应写明不是随意门:status={result.status!r}')
+    assert fixture_controller.recorded_btn_taps == [], (
+        f'门没醒不应按交互键:{fixture_controller.recorded_btn_taps}')
+
+
+def test_keycap_without_text_retries_then_fails(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """键帽在但「文本-交互对象」没读到字(识别偶发,实机验证后修改 S6):
+    不按键,用节点重试预算再看几轮,用完失败、状态写明文字没读到。"""
+    from sr_od.application.div_uni.operations.run import div_uni_enter_door as mod
+
+    monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '')
+    _require_screens(test_context, [_EXPLORE_DOOR_HINT])
+    fixture_controller.set_phases([{'frame': _EXPLORE_DOOR_HINT}])
+    op = _WatchedDivUniEnterDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'文字一直没读到应失败:status={result.status!r}'
+    assert '随意门文字未读到' in (result.status or ''), (
+        f'失败状态应写明文字没读到:status={result.status!r}')
+    assert fixture_controller.recorded_btn_taps == [], (
+        f'没确认是随意门前不应按交互键:{fixture_controller.recorded_btn_taps}')
