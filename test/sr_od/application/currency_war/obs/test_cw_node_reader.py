@@ -42,7 +42,6 @@ fixture(货币战争-位面详情/):位面1选中-深渊育种科技(实机决�
 真当前格 V 114.6~117.7 输头像静态 V 117.8 或以 ≤0.9 裕度穿越)、节点条-9局1-9首领当轮
 (boss 当轮形态,首领槽 V 156.9)、节点条-9局2-2(暗首领形态,P2 深穹 upcoming
 首领槽 V 92.6)。缺帧/缺模板目录 → skip。
-缺帧/缺模板目录 → skip。
 """
 from __future__ import annotations
 
@@ -329,8 +328,8 @@ def test_prep_row_current_slot_not_stolen_by_upcoming_boss_avatar(
     current 标到最右首领槽(idx 8)上。首领槽参选另过独立 V 资格线
     ``V_BOSS_CURRENT``(未到 boss 退赛、boss 当轮以 V≈157 过线夺冠;金格资格线
     与红标记判据零改动)。取值依据:upcoming 首领槽 V 92.6~117.8(深穹/巨鹿/金血
-    三首领样本)全部退赛,当轮首领槽 V 156.9/157.6(金血两样本)过线且为全场 V 峰,
-    阈值居中裕度双向 ≥17。
+    三首领样本)全部退赛,当轮首领槽 V 156.9/157.6(金血两样本)过线且为全场 V 峰;
+    居中值 137.35,取 140 偏保守侧(更防 upcoming 抢位),下侧裕度 16.9、上侧 22.2。
     """
     from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
         load_node_icon_templates,
