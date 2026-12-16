@@ -9,7 +9,7 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 按交互键(配置键,不写死字母)后逐个认弹窗:面具升级/愿力满盈/信标已部署/
   说明弹窗,关弹窗用公共循环,到选择下一站页成功收场;
 - 链上多一页「选择站点卡」(奇迹选到「指定 1 个区域」类,实机验证后修改
-  R3):三条卡片行现找第 N 张、点确定,接着走原链到选择下一站;现找张数
+  R3):卡片网格整片现找第 N 张、点确定,接着走原链到选择下一站;现找张数
   不够第 N 张时失败并写明找到几张;
 - 交互没生效(对局探索 + F 提示两样同时在)重按,按满 3 次失败。
 """
@@ -185,7 +185,7 @@ def test_chain_through_card_page_selects_card(
     fixture_controller: FixtureController,
 ) -> None:
     """链上多一页「选择站点卡」(实机验证后修改 R3):面具升级点空白 →
-    愿力满盈子 op 选奇迹 → 站点卡页现找第 1 张(在卡片行 1)点确定 →
+    愿力满盈子 op 选奇迹 → 站点卡页整片网格现找第 1 张点确定 →
     信标已部署点空白 → 选择下一站成功收场。"""
     frames = [_EXPLORE_DOOR_HINT, _MASK_UPGRADE, _MIRACLE_UNSELECTED,
               _MIRACLE_SELECTED, _CARD_PAGE, _BEACON, _NEXT_STATION]
@@ -199,7 +199,7 @@ def test_chain_through_card_page_selects_card(
          'exit': ('on_click_in', '差分宇宙-愿力满盈', '奇迹-1')},
         {'frame': _MIRACLE_SELECTED,
          'exit': ('on_click_in', '差分宇宙-愿力满盈', '按钮-确认')},
-        # 点卡的点击是现找的、落行横带而非「确定」,不应推进;点确定才推进
+        # 点卡的点击是现找的、落卡框而非「确定」,不应推进;点确定才推进
         {'frame': _CARD_PAGE,
          'exit': ('on_click_in', '差分宇宙-选择站点卡', '按钮-确定')},
         {'frame': _BEACON,
@@ -214,8 +214,8 @@ def test_chain_through_card_page_selects_card(
     assert result.success, f'带选卡链应走到收场:status={result.status!r}'
     assert result.status == DivUniEnterDoor.STATUS_AT_NEXT_STATION, (
         f'收场状态应为「已到选择下一站页」:status={result.status!r}')
-    assert fixture_controller.click_hit_area('差分宇宙-选择站点卡', '区域-卡片行-1'), (
-        '站点卡应点在卡片行 1 里(第 1 张卡在第一行)')
+    assert fixture_controller.click_hit_area('差分宇宙-选择站点卡', '区域-卡片网格'), (
+        '站点卡应点在卡片网格里(第 1 张卡的现找中心)')
     assert fixture_controller.click_hit_area('差分宇宙-选择站点卡', '按钮-确定'), (
         '选卡后的「确定」未点')
     assert fixture_controller.click_hit_area('差分宇宙-面具升级', '文本-点击空白处关闭'), (
@@ -262,5 +262,36 @@ def test_card_slot_beyond_found_cards_fails(
         f'失败状态应写明要的是第几张:status={result.status!r}')
     assert not fixture_controller.click_hit_area('差分宇宙-选择站点卡', '按钮-确定'), (
         '没有第 15 张不应点确定')
+    assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_text_only_door_hint_passes_start(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """键帽模板认不出(后面是深色景物)、但「文本-交互对象」读到「随意门」
+    (实机验证后修改 S3):算在门前,起点判定通过、交互键按了出去。"""
+    from sr_od.application.div_uni.operations.run import div_uni_enter_door as mod
+
+    monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '随意门')
+    _require_screens(test_context, [_EXPLORE_NO_HINT])
+    fixture_controller.set_phases([{'frame': _EXPLORE_NO_HINT}])
+    op = _WatchedDivUniEnterDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    # 起点判定过了:交互键按出去、后续没有弹窗链到封顶失败;失败状态里
+    # 不应有任何「不在门前 / 不是随意门」字样
+    interact_key = test_context.game_config.key_interact
+    assert fixture_controller.recorded_btn_taps == [interact_key], (
+        f'文字读到随意门应算在门前、交互键按出去:{fixture_controller.recorded_btn_taps}')
+    assert '不在随意门前' not in (result.status or ''), (
+        f'不应判不在门前:status={result.status!r}')
+    assert '不是随意门' not in (result.status or ''), (
+        f'不应判提示不是随意门:status={result.status!r}')
+    assert not result.success, f'无弹窗链应有界失败:status={result.status!r}'
     assert op._watchdog_round_count <= _WatchedDivUniEnterDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')

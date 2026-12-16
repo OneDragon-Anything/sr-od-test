@@ -4,7 +4,9 @@ fixture 是实机截图按识别区域的裁片(webp 无损,fixtures/div_uni/):
 - door-far / door-near / no-door-sign:探索 C 对局(战斗站地图)「区域-场景
   可寻」范围裁片;前两张门在画面里,第三张只有街对面的霓虹招牌;
 - cards-4 / cards-3:选择下一站页「区域-站点卡带」范围裁片,分别是 4 张卡
-  (未选)与 3 张卡(已选第 3 张)。
+  (未选)与 3 张卡(已选第 3 张);
+- cards-grid-variant:选择站点卡页「区域-卡片网格」范围裁片(排法变体,
+  只有两张完整卡排在靠下的行,实机验证后修改 S2)。
 真值人工确认(依据 .debug/temp/app-explore/2026-12-15-差分宇宙/ 设计书 15、
 17 与设计报告 §8 离线核对:门在画面里的帧最大粉色块都落在门板上,招牌帧
 最大粉色块是扁的霓虹招牌、面积在门槛之下;卡带白底列投影分段的张数与
@@ -21,10 +23,11 @@ from test.conftest import SrTestContext
 
 from one_dragon.utils import cv2_utils
 from sr_od.application.div_uni.operations.run.div_uni_run_utils import (
-    AREA_CARD_ROWS,
+    AREA_CARD_GRID,
     CARD_SCREEN,
     SCAN_STEP_ANGLE,
-    find_cards_in_rows,
+    find_cards_in_grid,
+    find_cards_in_grid_band,
     find_pink_door_in_region,
     find_station_cards_in_band,
     scan_turn_angle,
@@ -113,25 +116,41 @@ def test_merge_split_near_door_and_find_sleeping_door() -> None:
     assert sleeping is not None, f'近景没醒的门也应找到门板:{sleeping}'
 
 
-def test_find_cards_in_rows_on_card_page(test_context: SrTestContext) -> None:
-    """选择站点卡样本帧(实机验证后修改 R3):三行现找 13 张(5/5/3),
-    点击横坐标落各自卡段、纵坐标取所在行横带的中心;同行卡段从左往右排
-    且不重叠。"""
+def test_find_cards_in_grid_on_card_page(test_context: SrTestContext) -> None:
+    """选择站点卡样本帧(实机验证后修改 S2):「区域-卡片网格」整片现找
+    13 张(5/5/3),每张卡的点击点落它自己外接框的中心(横纵都在框内);
+    同行卡从左往右排且不重叠,行间从上往下排。"""
     frame = ('差分宇宙-选择站点卡', '指定区域附加信标')
     if not test_context.has_screen(*frame):
         pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
-    row_centers = {
-        test_context.screen_loader.get_area(CARD_SCREEN, area_name).rect
-        for area_name in AREA_CARD_ROWS
-    }
-    row_center_y = {(rect.y1 + rect.y2) // 2 for rect in row_centers}
-    cards = find_cards_in_rows(test_context, test_context.load_screen(*frame))
+    cards = find_cards_in_grid(test_context, test_context.load_screen(*frame))
     assert len(cards) == 13, f'应现找出 13 张卡(5/5/3):实际 {len(cards)}'
     for i, card in enumerate(cards):
-        assert card.x1 <= card.click_x <= card.x2, (
-            f'第 {i + 1} 张的点击应落在自己的卡段里:{card}')
-        assert card.click_y in row_center_y, (
-            f'第 {i + 1} 张的点击纵坐标应在所在行横带中心:{card}')
+        assert card.x1 <= card.click_x <= card.x2 and card.y1 <= card.click_y <= card.y2, (
+            f'第 {i + 1} 张的点击应落在自己外接框的中心:{card}')
     for a, b in zip(cards, cards[1:], strict=False):
         if a.click_y == b.click_y:
             assert a.x2 <= b.x1, f'同行卡段应从左往右排且不重叠:{a} / {b}'
+        else:
+            assert a.click_y < b.click_y, f'不同行应按从上往下排:{a} / {b}'
+
+
+def test_find_cards_in_grid_on_variant_layout(
+    test_context: SrTestContext,
+) -> None:
+    """排法变体(实机验证后修改 S2):只有两张完整卡排在靠下的行——按卡片
+    行自己的上下沿现找,张数分对、点击点落在各自卡框里。fixture 是「区域-
+    卡片网格」rect 的裁片,原点取画面档 rect 左上角(单一真相源)。"""
+    fixture = _fixtures_dir() / 'cards-grid-variant.webp'
+    if not fixture.exists():
+        pytest.skip('fixture 缺失:fixtures/div_uni/cards-grid-variant.webp')
+    area = test_context.screen_loader.get_area(CARD_SCREEN, AREA_CARD_GRID)
+    if area is None:
+        pytest.skip(f'画面档缺少区域 ({CARD_SCREEN}, {AREA_CARD_GRID})')
+    cards = find_cards_in_grid_band(
+        cv2_utils.read_image(str(fixture)), area.rect.x1, area.rect.y1)
+    assert len(cards) == 2, f'变体帧应现找出 2 张卡:实际 {[repr(c) for c in cards]}'
+    for i, card in enumerate(cards):
+        assert card.x1 <= card.click_x <= card.x2 and card.y1 <= card.click_y <= card.y2, (
+            f'第 {i + 1} 张的点击应落在自己外接框的中心:{card}')
+    assert cards[0].x2 <= cards[1].x1, f'两张卡应从左往右排:{cards[0]} / {cards[1]}'

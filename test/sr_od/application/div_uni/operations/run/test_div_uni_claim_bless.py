@@ -11,6 +11,9 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 两页确认完弹「说明弹窗」:点空白关掉,弹窗散后回到对局探索,以「已回对局
   探索」成功收场;同样缺「差分宇宙-探索」样本图,暂缺时 skip,采到后自动启用。
 - 说明弹窗一直不散:关弹窗连点封顶,有界失败,状态写明「说明弹窗」。
+- 祝福页确认后弹出「选择奇物」(实机验证后修改 S1):交给子 op
+  DivUniChooseCurio 选掉,回对局探索后以「祝福领完、奇物选完、已回对局
+  探索」成功收场。
 """
 
 from __future__ import annotations
@@ -33,6 +36,8 @@ _UNSELECTED: tuple[str, str] = ('差分宇宙-选择祝福', '战后-未选')
 _SELECTED: tuple[str, str] = ('差分宇宙-选择祝福', '战后-已选')
 _POPUP: tuple[str, str] = ('差分宇宙-说明弹窗', '获得站点卡')
 _EXPLORE: tuple[str, str] = ('差分宇宙-探索', '默认')
+_CURIO_UNSELECTED: tuple[str, str] = ('差分宇宙-选择奇物', '未选')
+_CURIO_SELECTED: tuple[str, str] = ('差分宇宙-选择奇物', '已选')
 
 
 class _WatchedDivUniClaimBless(WatchdogOperationMixin, DivUniClaimBless):
@@ -175,5 +180,47 @@ def test_popup_never_clears_bounded_fail(
         f'弹窗不散应封顶失败而非伪成功:status={result.status!r}')
     assert '说明弹窗' in (result.status or ''), (
         f'失败状态应写明是说明弹窗:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniClaimBless.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_confirm_then_curio_page_handled_by_sub_op(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """祝福页确认后弹「选择奇物」(实机验证后修改 S1):子 op 选第 1 张
+    奇物卡点确认,回对局探索后本 op 以「祝福领完、奇物选完、已回对局探索」
+    成功收场。"""
+    frames = [_UNSELECTED, _SELECTED, _CURIO_UNSELECTED, _CURIO_SELECTED, _EXPLORE]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _UNSELECTED, 'exit': ('on_click_in', '差分宇宙-选择祝福', '祝福卡-2')},
+        {'frame': _SELECTED, 'exit': ('on_click_in', '差分宇宙-选择祝福', '按钮-确认')},
+        {'frame': _CURIO_UNSELECTED,
+         'exit': ('on_click_in', '差分宇宙-选择奇物', '奇物卡-1')},
+        {'frame': _CURIO_SELECTED,
+         'exit': ('on_click_in', '差分宇宙-选择奇物', '按钮-确认')},
+        {'frame': _EXPLORE},
+    ])
+    op = _WatchedDivUniClaimBless(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    # 主断言:子 op 点了奇物卡和奇物确认,流程推进到对局探索帧,以衔接成功状态收场
+    assert fixture_controller.click_hit_area('差分宇宙-选择奇物', '奇物卡-1'), (
+        '子 op 未点奇物卡-1')
+    assert fixture_controller.click_hit_area('差分宇宙-选择奇物', '按钮-确认'), (
+        '子 op 未点奇物确认')
+    assert fixture_controller.phase_idx == 4, (
+        f'应推进到对局探索帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'奇物衔接应成功收场:status={result.status!r}'
+    assert result.status == DivUniClaimBless.STATUS_BLESS_CURIO_DONE, (
+        f'收场状态应为「祝福领完、奇物选完、已回对局探索」:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniClaimBless.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')

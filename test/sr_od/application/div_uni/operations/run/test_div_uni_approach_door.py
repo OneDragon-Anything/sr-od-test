@@ -213,3 +213,29 @@ def test_repositions_then_fails_when_door_not_awake(
         f'应横移 {DivUniApproachDoor.MAX_REPOSITIONS} 次:{side_moves}')
     assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_text_only_door_hint_arrives(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """键帽模板认不出(后面是深色景物)、但「文本-交互对象」读到「随意门」
+    (实机验证后修改 S3):直接到位成功,不再走路、转镜头。"""
+    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
+
+    monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '随意门')
+    _require_screens(test_context, [_EXPLORE_NO_DOOR])
+    fixture_controller.set_phases([{'frame': _EXPLORE_NO_DOOR}])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'文字读到随意门应到位成功:status={result.status!r}'
+    assert result.status == DivUniApproachDoor.STATUS_AT_DOOR, (
+        f'收场状态应为「已站在随意门正前方」:status={result.status!r}')
+    assert fixture_controller.recorded_moves == [], (
+        f'到位后不应走路:{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'到位后不应转镜头:{fixture_controller.recorded_turns}')
