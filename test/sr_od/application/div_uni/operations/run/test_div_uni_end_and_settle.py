@@ -98,16 +98,13 @@ def test_settle_from_pause_menu_to_entry(
         f'结束并结算未成功:status={result.status!r} '
         f'phase_idx={fixture_controller.phase_idx} '
         f'clicks={fixture_controller.recorded_clicks}')
-    # 成功状态带结算页读到的奖励数(探索中断样本:解锁材料 5、拟合值 50、
-    # 宇宙碎片 207,真实 OCR 读出)
+    # 成功状态带结算页读到的奖励数(探索中断样本:积分 900、解锁材料 5、
+    # 拟合值 50、宇宙碎片 207,真实 OCR 读出)
     assert (result.status or '').startswith(DivUniEndAndSettle.STATUS_BACK_ENTRY), (
         f'应以「已回到差分宇宙入口」收尾:status={result.status!r}')
-    assert '结算:拟合值 50' in (result.status or ''), (
-        f'成功状态应带拟合值读数:status={result.status!r}')
-    assert '解锁材料 5' in (result.status or ''), (
-        f'成功状态应带解锁材料读数:status={result.status!r}')
-    assert '宇宙碎片 207' in (result.status or ''), (
-        f'成功状态应带宇宙碎片读数:status={result.status!r}')
+    for reading in ('积分 900', '拟合值 50', '解锁材料 5', '宇宙碎片 207'):
+        assert reading in (result.status or ''), (
+            f'成功状态应带读数「{reading}」:status={result.status!r}')
     assert fixture_controller.click_hit_area('差分宇宙-暂停菜单', '菜单-结束并结算'), (
         '「结束并结算」点击缺失')
     assert fixture_controller.click_hit_area('差分宇宙-结束并结算确认', '按钮-确认'), (
