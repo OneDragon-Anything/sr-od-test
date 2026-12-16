@@ -16,8 +16,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+from test.conftest import SrTestContext
 from test.harness.fixture_controller import fast_sleep
 
+from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
 from sr_od.application.cultivation.upgrade_common import (
     CHALLENGE_SCREEN,
     UpgradeFarmHost,
@@ -152,3 +155,84 @@ class TestFarmInDungeonSwitchGate:
         assert host.events == [f'click:{_FAST_FARM_BTN}']
         assert result.is_success
         assert result.status == 'USE_TICKET'
+
+
+class _ReadNameHost:
+    """read_character_name 的宿主替身:只按画面名给不同 OCR 结果,截图空对象。"""
+
+    def __init__(self, ctx: object, per_screen: dict[str, list[OcrMatchResult]]) -> None:
+        self.ctx = ctx
+        self.last_screenshot = object()
+        self._per_screen = per_screen
+        self.screens_read: list[str] = []
+
+    def screenshot(self) -> object:
+        return self.last_screenshot
+
+
+def _ocr(text: str, x: int = 100, y: int = 60, w: int = 60, h: int = 24) -> OcrMatchResult:
+    return OcrMatchResult(c=1.0, x=x, y=y, w=w, h=h, data=text)
+
+
+class TestReadCharacterName:
+    """读名区认名字:带斜杠(半角/全角)取后段;拆成两条时按角色名单拼认。"""
+
+    def _read(self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+              per_screen: dict[str, list[OcrMatchResult]]) -> str | None:
+        from sr_od.application.cultivation import upgrade_common as module
+
+        host = _ReadNameHost(test_context, per_screen)
+        real_get_area = test_context.screen_loader.get_area
+        real_get_ocr = test_context.ocr_service.get_ocr_result_list
+
+        def _get_area(screen_name: str, area_name: str):
+            if area_name == '读名区-左上' and screen_name in per_screen:
+                host.screens_read.append(screen_name)
+                return SimpleNamespace(pc_rect=None)
+            return real_get_area(screen_name, area_name)
+
+        def _get_ocr(*, image=None, rect=None, crop_first=True, **kwargs):
+            screen = per_screen[host.screens_read[-1]]
+            return screen
+
+        monkeypatch.setattr(test_context.screen_loader, 'get_area', _get_area)
+        monkeypatch.setattr(test_context.ocr_service, 'get_ocr_result_list', _get_ocr)
+        spec = UpgradeLineSpec(
+            log_prefix=_SPEC.log_prefix, stop_status=_SPEC.stop_status,
+            ascend_screen=_SPEC.ascend_screen,
+            dungeon_title_areas=_SPEC.dungeon_title_areas,
+            name_read_screens=tuple(per_screen.keys()),
+            reentry_hint=_SPEC.reentry_hint,
+            trailblaze_per=_SPEC.trailblaze_per, ticket_per=_SPEC.ticket_per)
+        result = module.read_character_name(host, spec)
+        assert real_get_ocr is not None
+        return result
+
+    def test_slash_variants_take_tail(self, test_context: SrTestContext,
+                                     monkeypatch: pytest.MonkeyPatch) -> None:
+        """半角「/」和全角「／」都取斜杠后的名字。"""
+        for text in ('丰饶/藿藿', '丰饶／藿藿'):
+            name = self._read(test_context, monkeypatch,
+                              {'角色-详情': [_ocr('角色详情', y=41), _ocr(text, x=100, y=64)]})
+            assert name == '藿藿'
+
+    def test_split_tokens_recognized_by_roster(self, test_context: SrTestContext,
+                                              monkeypatch: pytest.MonkeyPatch) -> None:
+        """光锥 TAB 实测形态:OCR 把「丰饶」「藿藿」拆成两条,按名单认出藿藿。"""
+        frames = {'角色-光锥': [_ocr('角色光锥', x=102, y=41),
+                                  _ocr('丰饶', x=99, y=63, w=50),
+                                  _ocr('藿藿', x=193, y=64, w=50)]}
+        assert self._read(test_context, monkeypatch, frames) == '藿藿'
+
+    def test_slash_wins_over_tail_token(self, test_context: SrTestContext,
+                                        monkeypatch: pytest.MonkeyPatch) -> None:
+        """带斜杠的那条优先,不会把命途词当成名字。"""
+        frames = {'角色-光锥': [_ocr('角色光锥', x=102, y=41),
+                                  _ocr('丰饶', x=99, y=63, w=50),
+                                  _ocr('丰饶/藿藿', x=99, y=64, w=120)]}
+        assert self._read(test_context, monkeypatch, frames) == '藿藿'
+
+    def test_nothing_readable_returns_none(self, test_context: SrTestContext,
+                                          monkeypatch: pytest.MonkeyPatch) -> None:
+        frames = {'角色-光锥': [_ocr('角色光锥', x=102, y=41), _ocr('丰饶', x=99, y=63)]}
+        assert self._read(test_context, monkeypatch, frames) is None
