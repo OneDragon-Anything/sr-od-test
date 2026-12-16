@@ -6,14 +6,15 @@
   单元失败这一轮按失败结束,后续节点一概不走;
 - 「选择挑战次数」每次都调「选次数」操作单元,只要 1 次也一样
   (开关调成关时面板上的数大于够打的次数,不点挑战会被弹窗拦下);
-- 「等待副本加载」探到开拓力弹框:点取消后按「开拓力不足」就地结束
-  (应用层换下一个计划),不再在没有副本的画面上接着跑;
+- 「等待副本加载」探到开拓力弹框:点取消、确认窗口真的消失了,才按「开拓力不足」就地结束
+  (应用层换下一个计划),不再在没有副本的画面上接着跑;连点 3 次取消窗口还在就按失败结束;
 - 饰品提取的挑战面板(挪了、没挪)经框架画面判定认成「挑战副本」
   ——调开关单元的入口判定靠它(真实识别,不用剧本)。
 
 流程素材 = screens/挑战副本/饰品提取-面板行*.webp;
 开拓力弹框在面板上的帧测试仓没有,等待副本加载的区域命中由 screen_utils 桩按
-识别轮次脚本控制;战斗链各子 op 全部打桩,锁的是节点图路由与参数传导。
+识别轮次脚本控制(关窗小函数 close_popup 用的两个识别函数一并桩掉,走同一张表);
+战斗链各子 op 全部打桩,锁的是节点图路由与参数传导。
 """
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ from sr_od.application.div_uni.operations.ornamenet_extraction import (
     ChallengeOrnamentExtraction,
 )
 from sr_od.interastral_peace_guide.guide_def import GuideMission
+from sr_od.operations import sr_operation as sr_operation_module
 from sr_od.screen_state import battle_screen_state
 
 _PANEL_FRAME = ('挑战副本', '饰品提取-面板行未上移')
@@ -117,6 +119,9 @@ def _stub_screen_utils(monkeypatch: pytest.MonkeyPatch, ctrl: FixtureController,
     monkeypatch.setattr(operation_module, 'screen_utils',
                         SimpleNamespace(find_area=fake_find_area,
                                         find_and_click_area=fake_find_and_click))
+    # close_popup 直接调 sr_operation 模块里的两个识别函数,不走上面那份 screen_utils
+    monkeypatch.setattr(sr_operation_module, 'find_area', fake_find_area)
+    monkeypatch.setattr(sr_operation_module, 'find_and_click_area', fake_find_and_click)
     return clicks
 
 
@@ -208,10 +213,13 @@ def test_popup_ends_power_insufficient(
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """探到开拓力弹框:点取消后按「开拓力不足」成功结束(应用层换下一个计划)。"""
+    """探到开拓力弹框:点取消、窗口消失后按「开拓力不足」成功结束(应用层换下一个计划)。"""
     _require_frames(test_context, [_PANEL_FRAME])
-    fixture_controller.set_phases([{'frame': _PANEL_FRAME, 'exit': ('on_action',)},
-                                   {'frame': _PANEL_FRAME}])
+    fixture_controller.set_phases([
+        {'frame': _PANEL_FRAME, 'exit': ('on_action',)},
+        {'frame': _PANEL_FRAME, 'exit': ('on_click_in', '挑战副本', '开拓力弹框-取消')},
+        {'frame': _PANEL_FRAME},
+    ])
     clicks = _stub_screen_utils(monkeypatch, fixture_controller,
                                 {1: {_POWER_POPUP_TITLE}})
     _stub_sub_ops(monkeypatch)
@@ -223,6 +231,27 @@ def test_popup_ends_power_insufficient(
     assert result.status == ChallengeOrnamentExtraction.STATUS_POWER_INSUFFICIENT
     assert ('挑战副本', '开拓力弹框-取消') in clicks
     assert ('饰品提取', '按钮-开始挑战') in clicks
+
+
+def test_popup_cancel_not_closed_fails(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """点了取消窗口还在:连点 3 次仍不消失按失败结束,不按「开拓力不足」成功返回。"""
+    _require_frames(test_context, [_PANEL_FRAME])
+    fixture_controller.set_phases([{'frame': _PANEL_FRAME, 'exit': ('on_action',)},
+                                   {'frame': _PANEL_FRAME}])
+    clicks = _stub_screen_utils(monkeypatch, fixture_controller,
+                                {1: {_POWER_POPUP_TITLE}})
+    _stub_sub_ops(monkeypatch)
+
+    op = _WatchedOe(test_context, mission=_make_mission(), run_times=1)
+    result = _run(test_context, op)
+
+    assert not result.success
+    assert '关不掉' in result.status
+    assert clicks.count(('挑战副本', '开拓力弹框-取消')) == 3
 
 
 @pytest.mark.parametrize('state', ['饰品提取-面板行上移', '饰品提取-面板行未上移'])

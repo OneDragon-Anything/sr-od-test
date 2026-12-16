@@ -8,7 +8,8 @@
 - 券刷单元拿到的是 quick_restore(开关档位)原样传导;
 - 「选择次数」只要 1 次也调「选次数」操作单元和面板对数(面板上的数可能留着上次的值);
 - 游戏开关关着时点「挑战」弹「开拓力补充」窗:清零记账、点弹窗上的「开拓力弹框-取消」,
-  带状态「开拓力弹框-取消」去完成后退出,不进战斗;
+  窗口真的消失才带状态「开拓力弹框-取消」去完成后退出,不进战斗;
+  连点 3 次取消窗口还在,按「开拓力补充弹窗关不掉」失败返回(照这个节点既有的兜底去完成后退出);
 - 「再来一次」后的弹窗同样处理,取消后去完成后退出,不回等待战斗结果重复记账。
 游戏事实:快捷补充开拓力是全局、会记住的开关,关着时开拓力不够点挑战游戏弹窗拦截。
 剧本素材 = sr-od-test/screens/ 的存档帧(开拓力补充弹窗/默认 实机帧)。
@@ -438,19 +439,18 @@ class TestConfirmPopupBranch:
 
     def _install_popup_found(self, monkeypatch: pytest.MonkeyPatch,
                              op: UseTrailblazePower) -> list[str]:
-        """桩掉弹窗识别(恒命中)与取消点击(记录),返回点击记录。"""
+        """桩掉弹窗识别(恒命中)与关窗(记录点的取消、恒算关掉),返回点击记录。"""
         clicked: list[str] = []
 
         def _fake_find(screen, screen_name, area_name, **kwargs):
             return SimpleNamespace(is_success=True)
 
-        def _fake_click(screen, screen_name, area_name, **kwargs):
-            clicked.append(area_name)
-            # 真 round_by_find_and_click_area 成功时 status=区名,节点把它原样返回
-            return SimpleNamespace(is_success=True, status=area_name)
+        def _fake_close_popup(screen_name, title_area, cancel_area):
+            clicked.append(cancel_area)
+            return True
 
         monkeypatch.setattr(op, 'round_by_find_area', _fake_find)
-        monkeypatch.setattr(op, 'round_by_find_and_click_area', _fake_click)
+        monkeypatch.setattr(op, 'close_popup', _fake_close_popup)
         return clicked
 
     @pytest.mark.parametrize('confirm_method', ['confirm_after_click_challenge',
@@ -540,3 +540,34 @@ class TestPopupCancelFlow:
         assert calls == [(24, 240), (0, 200)]
         assert back_calls == [1]
         assert _clicks_in_rect(ctrl, _CANCEL_RECT) >= 1  # 取消按钮确实被点过
+
+    def test_popup_cancel_not_closed_fails(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """点了取消窗口还在:连点 3 次仍不消失,按「开拓力补充弹窗关不掉」失败返回
+        (这个节点的失败照既有兜底去完成后退出),不带「开拓力弹框-取消」的成功状态。"""
+        _require_frames(test_context, [_PANEL, _POPUP])
+        _install_flow_stubs(monkeypatch)
+        _install_switch_stub(monkeypatch)
+        back_calls = _install_back_stub(monkeypatch)
+        op = _WatchedUseTP(test_context, _make_mission(), plan_times=1,
+                           quick_restore=False)
+        cancel_statuses: list[str] = []
+        real_cancel = op._cancel_power_popup
+
+        def _record_cancel():
+            result = real_cancel()
+            cancel_statuses.append(result.status)
+            return result
+
+        monkeypatch.setattr(op, '_cancel_power_popup', _record_cancel)
+        phases = [
+            {'frame': _PANEL, 'exit': ('on_click_in', '挑战副本', '挑战按钮')},
+            {'frame': _POPUP},
+        ]
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op, phases)
+
+        assert cancel_statuses == ['开拓力补充弹窗关不掉']
+        assert _clicks_in_rect(ctrl, _CANCEL_RECT) == 3
+        assert back_calls == [1]
+        assert result.success
