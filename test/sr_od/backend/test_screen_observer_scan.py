@@ -27,7 +27,7 @@ from sr_od.application.currency_war.obs.cw_plane_detail_obs import (
 )
 from sr_od.application.currency_war.obs.cw_settlement_obs import (
     CHALLENGE_FAILED_SCREEN,
-    SETTLEMENT_FAIL_SCREEN,
+    SETTLEMENT_FINAL_SCREEN,
     SETTLEMENT_SCREEN,
 )
 from sr_od.backend.screen_observer_scan import (
@@ -115,5 +115,5 @@ def test_unified_screens_have_observer(
     assert observer_keys >= (set(PREP_FAMILY_SCREENS)
                              | {SHOP_SCREEN_NAME, PIONEER_SHOP_SCREEN_NAME, BRIEFING_SCREEN,
                                 INVEST_ENV_SCREEN, INVEST_STRATEGY_SCREEN, SETTLEMENT_SCREEN,
-                                SETTLEMENT_FAIL_SCREEN, CHALLENGE_FAILED_SCREEN,
+                                SETTLEMENT_FINAL_SCREEN, CHALLENGE_FAILED_SCREEN,
                                 PLANE_DETAIL_SCREEN_NAME})

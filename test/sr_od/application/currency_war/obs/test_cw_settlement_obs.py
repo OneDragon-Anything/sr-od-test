@@ -199,7 +199,7 @@ def test_read_settlement_frame_loss_and_defeat_pages(test_context: SrTestContext
     团灭页(归档帧 failed):挑战失败,读不到数字也按生命值 0 算。
     两页都没有等级六边形,定点读也不得产出等级/经验(空值,不冒认)。"""
     loss = mod.read_settlement_frame(
-        test_context, _settle_frame(test_context, mod.SETTLEMENT_FAIL_SCREEN, '轮败-前往结算按钮'))
+        test_context, _settle_frame(test_context, mod.SETTLEMENT_FINAL_SCREEN, '轮败-前往结算按钮'))
     assert loss.progress_delta == -22 and loss.killed is False
     assert loss.hp_after is None and loss.hp_confidence == 0.0
     assert loss.level is None and loss.xp is None

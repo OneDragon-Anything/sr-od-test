@@ -88,7 +88,7 @@ def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
     )
     from sr_od.application.currency_war.obs.cw_settlement_obs import (
         CHALLENGE_FAILED_SCREEN,
-        SETTLEMENT_FAIL_SCREEN,
+        SETTLEMENT_FINAL_SCREEN,
         SETTLEMENT_SCREEN,
     )
 
@@ -97,7 +97,7 @@ def test_unified_screens_have_no_recognizer(mock_ctx: MagicMock) -> None:
     assert {result.registry.get(name) for name in
             (*PREP_FAMILY_SCREENS, SHOP_SCREEN_NAME, PIONEER_SHOP_SCREEN_NAME,
              BRIEFING_SCREEN, INVEST_ENV_SCREEN, INVEST_STRATEGY_SCREEN, SETTLEMENT_SCREEN,
-             SETTLEMENT_FAIL_SCREEN, CHALLENGE_FAILED_SCREEN, PLANE_DETAIL_SCREEN_NAME)} == {None}
+             SETTLEMENT_FINAL_SCREEN, CHALLENGE_FAILED_SCREEN, PLANE_DETAIL_SCREEN_NAME)} == {None}
 
 
 #: 逐光捡金「末日幻影-编队」画面:识别器扫描那几条通用用例拿它当「一定登记着的识别器」
