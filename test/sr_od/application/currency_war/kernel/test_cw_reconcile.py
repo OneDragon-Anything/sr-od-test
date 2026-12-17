@@ -43,6 +43,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     Unit,
     consume_defect_sink,
     game_state_of,
+    is_opening_seed,
     unit_is_unknown,
     unknown_unit,
 )
@@ -501,6 +502,17 @@ class _WarningCollector(logging.Handler):
         self.messages.append(record.getMessage())
 
 
+class _InfoCollector(logging.Handler):
+    """框架 INFO 日志采集器(种子基线豁免披露行的锁面,形态同 _WarningCollector)。"""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.INFO)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.messages.append(record.getMessage())
+
+
 @pytest.fixture
 def warn_log() -> Iterator[_WarningCollector]:
     """对账告警日志采集器(纠漂行的按域呈现锁面)。"""
@@ -509,6 +521,19 @@ def warn_log() -> Iterator[_WarningCollector]:
     log.addHandler(collector)
     level_before = log.level
     log.setLevel(logging.WARNING)
+    yield collector
+    log.removeHandler(collector)
+    log.setLevel(level_before)
+
+
+@pytest.fixture
+def info_log() -> Iterator[_InfoCollector]:
+    """对账 INFO 日志采集器(种子基线豁免的披露行锁面)。"""
+    from one_dragon.utils.log_utils import log
+    collector = _InfoCollector()
+    log.addHandler(collector)
+    level_before = log.level
+    log.setLevel(logging.INFO)
     yield collector
     log.removeHandler(collector)
     log.setLevel(level_before)
@@ -561,3 +586,62 @@ def test_drift_row_per_domain_and_unread_marker(
         drift_lines[0]
     assert 'bench' not in drift_lines[0], f'没漂的域不打: {drift_lines[0]}'
     assert 'deployed' in drift_lines[0], drift_lines[0]
+
+
+def test_seed_baseline_drift_adopts_without_alarm(
+        warn_log: _WarningCollector, info_log: _InfoCollector,
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """开局种子基线被读屏覆盖不算对账失配(规范 game-state.md §5:随机态是猜测值,
+    观察覆盖差异预期内;病灶 = 对局中途重建上下文后种子空表 vs 首帧实读,每次接局必落
+    假告警):现账 = 新建容器的开局种子(空表)+ 实读非空 → 采新(返回门后视图 = 实读)、
+    零「对账纠漂」告警行、零 obs_conflict、改落 info 披露行、锚定标志照常置位;
+    deployed 未读(None)透传。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    assert is_opening_seed(gs.bench) and is_opening_seed(gs.deployed), \
+        '前提:新建容器的席位两域是开局种子'
+    consume_defect_sink()
+    read = BenchView(slots=[_u('那刻夏', 2), _u('花火', 2)] + [_E] * 7,
+                     capacity=9)
+    written, b_after, d_after = cw_reconcile.reconcile_tracking(
+        session, read, None, screen=None, source='director')
+    assert written is True
+    assert [_slot(b_after, 1), _slot(b_after, 2)] == ['那刻夏★2', '花火★2'], \
+        '种子基线也照常采新:门后视图 = 实读'
+    assert d_after is None, '未读域(None)照旧透传'
+    assert not any('对账纠漂' in m for m in warn_log.messages), warn_log.messages
+    assert conflict_log == [], conflict_log
+    assert any('开局种子' in m and '那刻夏' in m for m in info_log.messages), \
+        info_log.messages
+    assert gs.prep_anchored is True, '锚定标志照常置位'
+
+
+def test_non_seed_domain_drift_still_alarms_alongside_seed_domain(
+        warn_log: _WarningCollector, info_log: _InfoCollector,
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """豁免只对种子域生效(防豁免变常开):bench 还是开局种子(漂了 → 只落 info
+    披露行,不进告警行、不产冲突证据),deployed 已是观察态(漂了 → 照常落
+    「对账纠漂」告警行 + obs_conflict 证据)。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.deployed, DeployedView(front_slots=[Unit(char_id='姬子', star=1),
+                                                      None, None, None],
+                                         back_slots=[None] * 6), sig=_SIG_OBS)
+    consume_defect_sink()   # 开局种子 → 真值的首个 observe 落 logic_rand_outcome
+    assert is_opening_seed(gs.bench) and not is_opening_seed(gs.deployed), \
+        '前提:bench 仍种子、deployed 已观察态'
+    _, _, _ = cw_reconcile.reconcile_tracking(
+        session, BenchView(slots=[_u('那刻夏', 2)] + [_E] * 8, capacity=9),
+        DeployedView(front_slots=[Unit(char_id='刃', star=1), None, None, None],
+                     back_slots=[None] * 6),
+        screen=None, source='director')
+    drift_lines = [m for m in warn_log.messages if '对账纠漂' in m]
+    assert len(drift_lines) == 1, warn_log.messages
+    assert "'刃', 1" in drift_lines[0] and "'姬子', 1" in drift_lines[0], \
+        drift_lines[0]
+    assert 'bench' not in drift_lines[0] and '那刻夏' not in drift_lines[0], \
+        f'种子域的差异不进告警行: {drift_lines[0]}'
+    assert [kw['verdict'] for _, kw in conflict_log] == [
+        '采新-对账纠漂(SIFT 实读)']
+    assert any('开局种子' in m and '那刻夏' in m for m in info_log.messages), \
+        info_log.messages
