@@ -12,7 +12,8 @@ x>570),选错行 / 回点的用例用别的行位触发。
 - 「确定面具」不带 until(点完交给弹窗循环);
 - 「关说明弹窗」有界循环:连续两轮看不到「点击空白处关闭」才算关完,
   没看到弹窗时不点空白;
-- 落点两页都没出现时先回看说明弹窗(晚出的层),仍没有才按封顶有界失败。
+- 落点两页都没出现时先回看说明弹窗(晚出的层),仍没有才按封顶有界失败;
+  回环的总次数也封顶,弹窗反复弹不会无限关下去。
 """
 
 from __future__ import annotations
@@ -209,6 +210,49 @@ def test_landing_reenters_popup_then_lands_after_five_layers(
         f'状态应为停在愿力满盈:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniChooseMask.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_landing_popup_loop_capped_when_popups_keep_reappearing(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """说明弹窗关完又反复弹、两页落点一直不出:回环每走一遍都清零弹窗计数,
+    靠回环总次数封顶有界失败,不会无限关下去。"""
+
+    class _LongWatchdogDivUniChooseMask(_WatchedDivUniChooseMask):
+        watchdog_max_rounds: int = 200
+
+    frames = [_UNSELECTED, _SELECTED, _NOTICE]
+    _require_screens(test_context, frames)
+    popup_exit = ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')
+    phases: list[dict] = [
+        {'frame': _UNSELECTED, 'exit': ('on_click_in', _MASK_SCREEN, '面具-1')},
+        {'frame': _SELECTED, 'exit': ('on_click_in', _MASK_SCREEN, '按钮-确定')},
+        {'frame': _SELECTED, 'exit': ('on_polls', 6)},
+    ]
+    # 比封顶多两轮的「弹窗 → 空档 → 又弹」
+    phases += [{'frame': _NOTICE, 'exit': popup_exit},
+               {'frame': _SELECTED, 'exit': ('on_polls', 3)}] * (
+                   DivUniChooseMask.MAX_POPUP_AGAIN + 2)
+    fixture_controller.set_phases(phases)
+    op = _LongWatchdogDivUniChooseMask(test_context, mask_slot=1)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    assert not result.success, f'弹窗反复弹应封顶失败:status={result.status!r}'
+    assert '说明弹窗关了' in (result.status or ''), (
+        f'应以回环总次数封顶收尾:status={result.status!r}')
+    assert _count_clicks_in(fixture_controller, *_CLOSE_AREA) == DivUniChooseMask.MAX_POPUP_AGAIN, (
+        f'封顶前每轮弹窗各点一次空白:'
+        f'{_count_clicks_in(fixture_controller, *_CLOSE_AREA)}')
+    assert op._watchdog_round_count < op.watchdog_max_rounds, (
+        '应由回环封顶拦住,而不是烧到看门狗')
 
 
 def test_landing_bounded_fail_when_no_landing_and_no_popup(
