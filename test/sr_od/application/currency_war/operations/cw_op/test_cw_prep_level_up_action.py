@@ -293,6 +293,7 @@ def test_blood_mode_frame_skips_gold_gate(
         result = op.run()
 
     assert result.is_success, result.status
+    assert '花血' in (result.status or ''), '血帧回执文案按花血记,不写花金'
     assert len(ctrl.recorded_clicks) == 1
     assert len(list(gs.receipts.value or [])) == 1
 
