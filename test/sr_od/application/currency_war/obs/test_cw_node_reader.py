@@ -26,8 +26,11 @@
   current 标到红标记格上,真当前格的节点名标签被位置门正确拒覆盖,概要行污染成 ``current:None``;
 - **未到 boss 的亮首领头像不抢当前槽**:首领槽红色头像框把窗内 S 抬过金格资格门,V 是
   静态头像亮度,亮首领(金血 V≈117.8)正落金格 V 带内与真当前格逐帧赛跑,cur_idx 曾错落
-  最右首领槽致实机概要行整局 ``current:None[boss=…]``——首领槽参选须另过独立 V 资格线
-  ``V_BOSS_CURRENT``,未到 boss 时退赛、boss 当轮以 V≈157 过线夺冠;
+  最右首领槽致实机概要行整局 ``current:None[boss=…]``——首领槽参选须另过当轮资格线
+  ``BOSS_CURRENT_GOLD_RATIO``(金色装饰框占比),未到 boss 时退赛;
+- **首领当轮当前槽落最右首领槽**:当轮时游戏给首领头像画金色装饰框+星光,占比判据
+  过线让首领槽参选;旧 V 绝对线(140)对暗首领当轮(增熵 V 123.0、深穹 V 134.7)系统性
+  偏高,首领槽曾退赛、当前格被过金格门的红环遭遇格接走(第 10 局实机概要行错标第 7 格);
 
 fixture(货币战争-位面详情/):位面1选中-深渊育种科技(实机决策帧归档,
 帧内 boss = 深渊育种科技·堕神之血·亚婆离)、位面1选中-棋盘格纹理
@@ -41,7 +44,9 @@ fixture(货币战争-位面详情/):位面1选中-深渊育种科技(实机决�
 货币战争-备战/:节点条-9局1-1/1-2/1-3/1-6/1-8(金血首领局亮首领头像竞争形态,
 真当前格 V 114.6~117.7 输头像静态 V 117.8 或以 ≤0.9 裕度穿越)、节点条-9局1-9首领当轮
 (boss 当轮形态,首领槽 V 156.9)、节点条-9局2-2(暗首领形态,P2 深穹 upcoming
-首领槽 V 92.6)。缺帧/缺模板目录 → skip。
+首领槽 V 92.6)、节点条-10局1-9首领当轮-首帧/概要行帧/拾矿后(增熵当轮三形态,
+旧 V 线判别)、节点条-10局1-8(增熵未到,首领前一格)、节点条-9局2-7首领当轮
+(深穹当轮,旧 V 线对它红)。缺帧/缺模板目录 → skip。
 """
 from __future__ import annotations
 
@@ -325,11 +330,9 @@ def test_prep_row_current_slot_not_stolen_by_upcoming_boss_avatar(
 
     首领槽红色头像框把窗内 S 抬过金格资格门、V 是静态头像亮度——金血 V≈117.8
     正落金格 V 带内与真当前格逐帧赛跑(1-1/1-2/1-3/1-6/1-8),实机概要行整局把
-    current 标到最右首领槽(idx 8)上。首领槽参选另过独立 V 资格线
-    ``V_BOSS_CURRENT``(未到 boss 退赛、boss 当轮以 V≈157 过线夺冠;金格资格线
-    与红标记判据零改动)。取值依据:upcoming 首领槽 V 92.6~117.8(深穹/巨鹿/金血
-    三首领样本)全部退赛,当轮首领槽 V 156.9/157.6(金血两样本)过线且为全场 V 峰;
-    居中值 137.35,取 140 偏保守侧(更防 upcoming 抢位),下侧裕度 16.9、上侧 22.2。
+    current 标到最右首领槽(idx 8)上。首领槽参选另过当轮资格线
+    ``BOSS_CURRENT_GOLD_RATIO``(金色装饰框占比;金格资格线与红标记判据零改动)。
+    取值依据:未到首领槽占比 0.000~0.063(四首领样本)全部退赛。
     """
     from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
         load_node_icon_templates,
@@ -342,6 +345,74 @@ def test_prep_row_current_slot_not_stolen_by_upcoming_boss_avatar(
 
     assert [s.state for s in slots] == expected_states, \
         f'{state}: 亮首领头像在场时当前槽应落金色当前格(boss 当轮保持最右槽)'
+
+
+#: 首领当轮金色装饰框形态用例组:n_slots = 帧上节点圆数(布局 = past×(n−1) + current)。
+_BOSS_TURN_CASES = [
+    ('节点条-10局1-9首领当轮-首帧', 9),
+    ('节点条-10局1-9首领当轮-概要行帧', 9),
+    ('节点条-10局1-9首领当轮-拾矿后', 9),
+    ('节点条-9局2-7首领当轮', 7),
+]
+
+
+@pytest.mark.parametrize('state, n_slots', _BOSS_TURN_CASES)
+def test_prep_row_boss_turn_gold_frame_current_is_boss_slot(
+        test_context: SrTestContext, state: str, n_slots: int) -> None:
+    """首领当轮帧:当前槽落最右首领槽(过金格门的红环遭遇格不接走),首领槽金色占比过线。
+
+    判据 = ``boss_gold_ratio``(R28 patch 内金色像素 S≥100 且色相 15~35 的占比)
+    ≥ ``BOSS_CURRENT_GOLD_RATIO``;布局断言同时含红环遭遇格(第 10 局 slot6,
+    V 72.5 过金格门)是过去态——旧 V 绝对线(140)下暗首领当轮退赛(增熵当轮
+    V 123.0、深穹当轮 V 134.7 均不过线),cur_idx 曾被红环格接走致实机概要行
+    current 错标第 7 格。占比样本(探针实测):当轮 0.428~0.574 对未到
+    0.000~0.063 零重叠,当轮最小值为未到最大值的 6.8 倍。
+    """
+    from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
+        load_node_icon_templates,
+    )
+    from sr_od.application.currency_war.obs.cw_node_reader import (
+        BOSS_CURRENT_GOLD_RATIO,
+        boss_gold_ratio,
+        classify_node_row,
+    )
+    icons = load_node_icon_templates()
+    assert icons, '官方节点图标库缺失:assets/template/cw_plane_node_icons'
+
+    row = _prep_row(test_context, state)
+    slots = classify_node_row(row, icons, _boss_templates())
+
+    assert len(slots) == n_slots, f'{state}: 节点圆数应为 {n_slots},实际 {len(slots)}'
+    assert [s.state for s in slots] == ['past'] * (n_slots - 1) + ['current'], \
+        f'{state}: 首领当轮帧当前槽应落最右首领槽(红环遭遇格是过去态)'
+    ratio = boss_gold_ratio(row, slots[-1].cx, slots[-1].cy)
+    assert ratio >= BOSS_CURRENT_GOLD_RATIO, \
+        f'{state}: 首领槽金色占比 {ratio:.3f} 应过当轮资格线 {BOSS_CURRENT_GOLD_RATIO}'
+
+
+def test_prep_row_boss_upcoming_frame_layout_and_avatar(test_context: SrTestContext) -> None:
+    """首领前一格帧(增熵未到):金格当选不回归,首领槽退赛且头像可认名(未到态 SIFT 留证)。
+
+    第 10 局 1-8 实机概要行 ``7:current:reward, 8:upcoming:None[boss=增熵能源集团/6]``:
+    金色当前格 V 115.9 过金格门当选;首领槽金色占比 0.004 退赛,头像 SIFT 认出
+    增熵能源集团(好匹配 6,压线样本,断言只锁认出名与过断层门,不锁具体数值)。
+    """
+    from sr_od.application.currency_war.obs.cw_node_icon_matcher import (
+        load_node_icon_templates,
+    )
+    from sr_od.application.currency_war.obs.cw_node_reader import classify_node_row
+    icons = load_node_icon_templates()
+    assert icons, '官方节点图标库缺失:assets/template/cw_plane_node_icons'
+
+    slots = classify_node_row(_prep_row(test_context, '节点条-10局1-8'), icons,
+                              boss_templates=_boss_templates())
+
+    assert [s.state for s in slots] == ['past'] * 7 + ['current'] + ['upcoming'], \
+        [s.state for s in slots]
+    boss = slots[-1]
+    assert boss.boss == '增熵能源集团', f'首领未到态头像应认名,实际 {boss.boss}'
+    assert (boss.boss_good or 0) >= BOSS_SIFT_MIN_GOOD, \
+        f'好匹配应过断层门 {BOSS_SIFT_MIN_GOOD},实际 {boss.boss_good}'
 
 
 def test_new_template_not_hijacking_other_company_icons(
