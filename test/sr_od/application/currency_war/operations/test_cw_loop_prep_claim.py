@@ -7,10 +7,10 @@
   收面板 op——面板在时点击落不到备战界面上,不能当备战帧派给备战 op;
 - 开拓商店面板走链形分支(先解锁、拒绝即收店):展示卡形态(首开空池锁住态,徽记
   不渲染)先派解锁 op 点展示卡(只有一种选择,写死);解锁 op 对非展示卡形态
-  带原因拒绝,拒绝即同一帧接派收店 op;真软锁(展示卡买不起解不开)由连续失败
-  上限交「异常退出交接:开拓商店链」。分岔按真实 op 契约判:画面 op 的
-  ``execute`` 交回 ``OperationResult``,分派包装把普通 fail 映射成 ``round_wait``,
-  链首经 ``on_result`` 捕获 ok 分岔,不读返回值的 result 枚举;
+  带原因拒绝,拒绝即同一帧接派收店 op;解锁连续点不开(认不出形态、点击没生效)
+  与收店连续失败达上限交「异常退出交接:开拓商店链」。分岔按真实 op 契约判:
+  画面 op 的 ``execute`` 交回 ``OperationResult``,分派包装把普通 fail 映射成
+  ``round_wait``,链首经 ``on_result`` 捕获 ok 分岔,不读返回值的 result 枚举;
 - 备战暗色锁定态(右上角两个图标被返回钮盖掉)不被认成备战。
 - 补给锁定帧(右上角是「返回补给阶段」钮)按「要不要回补给画面」分两路:当前节点是补给、
   补给没选过 → 派锁定返回 op 点返回钮;补给已选过 → 当备战派备战 op。
@@ -285,10 +285,10 @@ def test_showcase_unlock_then_close_next_frame(
             f'正常链路不应交异常退出,实际 {res.status!r}')
 
 
-def test_softlock_handoff_after_consecutive_fail_limit(
+def test_unlock_consecutive_fail_handoff_after_limit(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path) -> None:
-    """展示卡买不起的软锁态:解锁与收店帧帧双失败,连续失败达上限交异常退出。
+    """解锁连续失败(展示卡帧):解锁与收店帧帧双失败,连续失败达上限交异常退出。
 
     期望表现:前两帧链首+链尾各计一次失败(共 4 次),第 3 帧解锁派发计满
     ``OP_FAIL_REDISPATCH_LIMIT`` → 交「异常退出交接:开拓商店链」,该帧收店不再派;
