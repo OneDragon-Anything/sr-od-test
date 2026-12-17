@@ -416,6 +416,10 @@ class TestBattleXRecognizeScreen:
                 screen_name in PREP_DIRECT_EXIT_SCREENS))
         monkeypatch.setattr(
             CwEntryExit, 'round_by_find_and_click_area', _fake_find_and_click)
+        # 控制器替身固定给一张全黑帧:真实运行路由节点每轮先截屏、帧恒在,
+        # 替身不给帧(None/前序残留)时路由⑥的提示读数会崩或计数漂移。
+        monkeypatch.setattr(test_context.controller, 'mock_screenshot',
+                            np.zeros((1080, 1920, 3), dtype=np.uint8))
 
         op = _RecordingCwEntryExit(test_context, node_trace)
         op._init_watchdog()  # type: ignore[attr-defined]
@@ -691,6 +695,10 @@ class TestSettlementFinalChain:
             monkeypatch.setattr(CwEntryExit, 'round_by_find_area', _fake_find_area)
         monkeypatch.setattr(
             CwEntryExit, 'round_by_find_and_click_area', _fake_find_and_click)
+        # 控制器替身固定给一张全黑帧(真实运行每轮先截屏,帧恒在):替身残留
+        # None 时路由⑥的 None 守卫会跳过提示读数,演出中「只等」就演不出来。
+        monkeypatch.setattr(test_context.controller, 'mock_screenshot',
+                            np.zeros((1080, 1920, 3), dtype=np.uint8))
 
         op = _RecordingCwEntryExit(test_context, node_trace)
         op._init_watchdog()  # type: ignore[attr-defined]
