@@ -104,6 +104,28 @@ def test_analyze_small_offline_frame_does_not_crash(test_context: SrTestContext)
     assert all(not m.is_precise for m in result)
 
 
+@pytest.mark.parametrize(('screen', 'state', 'expected'), [
+    pytest.param('货币战争-结算', '打赢后演出中', [],
+                 id='普通结算演出中帧不精准命中'),
+    pytest.param('货币战争-结算-终局', '轮败-点击空白加速', [],
+                 id='终局页演出中帧不精准命中'),
+    pytest.param('货币战争-结算-终局', '首领没杀光', ['货币战争-结算-终局'],
+                 id='首领没杀光通关首屏只认终局'),
+    pytest.param('货币战争-结算-通关-战果', '首领没杀光-评价B', ['货币战争-结算-通关-战果'],
+                 id='通关战果页只认自己'),
+])
+def test_settlement_frames_precise_match(
+        test_context: SrTestContext, screen: str, state: str,
+        expected: list[str]) -> None:
+    """结算关键帧的精准命中:演出中帧(「前往结算」按钮没出来)不精准命中任何画面;
+    局终按钮帧与战果页各自只精准命中自己。不锁候选清单的排序。"""
+    if not test_context.has_screen(screen, state):
+        pytest.skip(f'存档截图缺失:screens/{screen}/{state}.webp')
+    result = find_screen_matches(test_context, test_context.load_screen(screen, state))
+    precise = [m.screen_name for m in result if m.is_precise]
+    assert precise == expected
+
+
 def test_find_screen_matches_full_ocr_except_color_areas(monkeypatch) -> None:
     """find_screen_matches 在同一张截图上查很多区域：不带颜色范围的都整张识别，复用一次全图 OCR；
     带颜色范围的先裁剪（整张识别时每种颜色范围都要把整张图重新识别一遍）。"""
