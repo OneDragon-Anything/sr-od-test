@@ -9,7 +9,7 @@
 - 画面档里「挑战成功」「挑战结束」两个标题区域互斥(「挑战结束」的帧不得命中「挑战成功」区域);
 - 观察器调它一次,给 agent 的结果取自同一份读数;没有对局上下文、传图片路径读的历史图都不写,读数照样有。
 
-读法全部打桩(读法自己的用例在 ``obs/test_cw_settlement_obs.py``),只有三态那条用真帧。
+读法全部打桩(读法自己的用例在 ``obs/test_cw_settlement_obs.py``),只有三态与终局页两条用真帧。
 """
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_settlement_observer import (
     NOTHING_READ_REASON,
+    SettlementFinalObserver,
     SettlementObservation,
     SettlementObserver,
     settlement_extras_of,
@@ -197,3 +198,31 @@ def test_three_verdict_states_on_real_frames(
     assert receipt['extras']['verdict'] == verdict
     assert receipt['extras']['is_failed'] == is_failed
     assert receipt['extras']['hp_after'] == hp_after
+
+
+#: 局终页的六个键(终局画面的识别范围;读数不带输赢,也没有生命值/等级/经验)。
+_FINAL_SIX_KEYS: set[str] = {'verdict', 'streak', 'progress_delta', 'plane', 'round', 'gold'}
+
+
+@pytest.mark.parametrize(('frame_screen', 'state'), [
+    ('货币战争-结算-终局', '轮败-前往结算按钮'),
+    ('货币战争-结算-终局', '首领没杀光'),
+], ids=['败局按钮帧', '首领没杀光通关首屏'])
+def test_final_observer_six_keys_on_real_frames(
+        test_context: SrTestContext, frame_screen: str, state: str) -> None:
+    """终局页两帧(真帧):给 agent 的读数键集 = extras_doc 的键集,且恰好是本页的六个键;
+    两帧标题都是「挑战结束」,verdict 都是 ended(它不说明这一局是通关还是战败);
+    败局帧进度 -22,没杀光的通关首屏没有进度、节点行是 3-7。"""
+    if not test_context.has_screen(frame_screen, state):
+        pytest.skip(f'存档截图缺失:screens/{frame_screen}/{state}.webp')
+    img = test_context.load_screen(frame_screen, state)
+
+    receipt = SettlementFinalObserver().observe(test_context, img.copy(), None)
+
+    assert set(receipt['extras']) == set(SettlementFinalObserver.extras_doc) == _FINAL_SIX_KEYS
+    assert receipt['extras']['verdict'] == 'ended'
+    if state == '轮败-前往结算按钮':
+        assert receipt['extras']['progress_delta'] == -22
+    else:
+        assert receipt['extras']['progress_delta'] is None
+        assert receipt['extras']['plane'] == 3 and receipt['extras']['round'] == 7

@@ -22,6 +22,9 @@
    它吞掉——路由③要求浮层不在场,这种帧落⑤委托(用真样本帧走真识别)。
 5. 茶歇锁定(无出战钮的备战形态)走「备战退局发起」:屏名在 A 类名单里、浮层门
    通过时不点右上 X、不落委托(画面与浮层判定都是桩,锁的是路由这一层)。
+6. 终局链:合并画面「货币战争-结算-终局」与通关战果页在路由表里有去处,通关/战败
+   两条链都回大厅;结算演出中帧(认不出画面、读得到「点击空白加速」)只等不点右上 X
+   (TestSettlementFinalChain)。
 """
 
 import numpy as np
@@ -80,6 +83,32 @@ _PREP_EXIT_TRANSITIONS.update({
 _RECOGNIZABLE_IN_MATCH: frozenset[str] = _IN_MATCH_SCREENS | frozenset({
     '货币战争-备战', '货币战争-中断挑战弹窗',
 })
+
+#: 终局链(通关)剧本的转移表:合并画面 → 通关战果 → 对局详情 → 战报 → 大厅
+_FINAL_WIN_TRANSITIONS: dict[tuple[str, str], str] = {
+    ('货币战争-结算-终局', '按钮-前往结算'): '货币战争-结算-通关-战果',
+    ('货币战争-结算-通关-战果', '按钮-下一步'): '货币战争-结算-对局详情',
+    ('货币战争-结算-对局详情', '按钮-下一页'): '货币战争-结算-战报',
+    ('货币战争-结算-战报', '按钮-返回货币战争'): '货币战争-大厅',
+}
+
+#: 终局链(战败)剧本的转移表:第二页换成挑战失败,其余与通关链相同
+_FINAL_LOSS_TRANSITIONS: dict[tuple[str, str], str] = {
+    ('货币战争-结算-终局', '按钮-前往结算'): '货币战争-挑战失败',
+    ('货币战争-挑战失败', '按钮-下一步'): '货币战争-结算-对局详情',
+    ('货币战争-结算-对局详情', '按钮-下一页'): '货币战争-结算-战报',
+    ('货币战争-结算-战报', '按钮-返回货币战争'): '货币战争-大厅',
+}
+
+#: 终局链剧本里对局中名单识别能认出的画面(大厅不在名单内,由路由④的大厅白名单认出)
+_FINAL_CHAIN_SCREENS: frozenset[str] = frozenset({
+    '货币战争-结算-终局', '货币战争-结算-通关-战果',
+    '货币战争-挑战失败', '货币战争-结算-对局详情', '货币战争-结算-战报',
+})
+
+#: 演出中帧的轮数:多于连续认不出的门槛 BATTLE_STREAK_ENTER(4)——没有「只等」
+#: 那一条时,第 5 轮就转「战斗中点右上X」
+_SETTLE_ANIM_ROUNDS: int = 6
 
 
 class _WatchedCwEntryExit(WatchdogOperationMixin, CwEntryExit):
@@ -610,3 +639,106 @@ class TestTeaLockDirectExit:
             ('货币战争-结算-对局详情', '按钮-下一页'),
             ('货币战争-结算-战报', '按钮-返回货币战争'),
         ], f'点击序列漂移:{clicks}'
+
+
+class TestSettlementFinalChain:
+    """终局链:合并画面与通关战果页在路由表里有去处,两条链都回大厅。
+
+    通关链从「结算演出中」起跑,多锁一件事:演出中帧认不出画面、但读得到普通结算页的
+    「点击空白加速」,路由只等不点右上 X,等按钮帧出现再继续。识别和点击都是桩,按
+    转移表推进;通关链的演出中各轮多桩 ``round_by_find_area``(只有它问提示)。
+    """
+
+    @staticmethod
+    def _run_chain(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+                   state: dict, transitions: dict[tuple[str, str], str],
+                   clicks: list[tuple[str, str]], node_trace: list[str],
+                   hint_rounds: int = 0) -> None:
+        """装桩跑完整条链:识别按状态机应答,点击驱动转移;``hint_rounds`` > 0 时,
+        前这么多轮对局中名单识别一律认不出、且提示区域应答成功(结算演出中形态)。"""
+        calls = {'in_match': 0}
+
+        def _fake_in_match(ctx, screen):
+            calls['in_match'] += 1
+            if calls['in_match'] <= hint_rounds:
+                return None
+            s = state['screen']
+            return s if s in _FINAL_CHAIN_SCREENS else None
+
+        def _fake_match(ctx, screen, screen_name_list=None):
+            s = state['screen']
+            names = screen_name_list or []
+            return s if s in names else None
+
+        def _fake_find_area(self, screen, s_name, a_name, *args, **kwargs):
+            if (s_name, a_name) == ('货币战争-结算', '提示-点击空白加速'):
+                return self.round_success(status=a_name)
+            return self.round_fail(status=f'未找到 {a_name}')
+
+        def _fake_find_and_click(self, screen, s_name, a_name, *args, **kwargs):
+            key = (s_name, a_name)
+            if state['screen'] == s_name and key in transitions:
+                clicks.append(key)
+                state['screen'] = transitions[key]
+                return self.round_success(status=a_name)
+            return self.round_wait(status=f'未找到 {a_name}')
+
+        monkeypatch.setattr(
+            cw_entry_exit_module, 'get_in_match_screen_name', _fake_in_match)
+        monkeypatch.setattr(
+            cw_entry_exit_module, 'get_match_screen_name', _fake_match)
+        if hint_rounds > 0:
+            monkeypatch.setattr(CwEntryExit, 'round_by_find_area', _fake_find_area)
+        monkeypatch.setattr(
+            CwEntryExit, 'round_by_find_and_click_area', _fake_find_and_click)
+
+        op = _RecordingCwEntryExit(test_context, node_trace)
+        op._init_watchdog()  # type: ignore[attr-defined]
+        enter_running_state(test_context)
+        try:
+            with fast_sleep():
+                return op.execute()
+        finally:
+            reset_running_state(test_context, op)
+
+    def test_win_chain_waits_out_settle_animation(
+        self,
+        test_context: SrTestContext,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """通关链从「结算演出中」起跑:前 6 轮认不出画面、读得到「点击空白加速」,
+        路由只等、不转战斗中、不点右上 X(6 轮多于连续认不出的门槛 4 轮);第 7 轮起
+        是合并画面的按钮帧,走完 通关战果→对局详情→战报→大厅。"""
+        state = {'screen': '货币战争-结算-终局'}
+        clicks: list[tuple[str, str]] = []
+        node_trace: list[str] = []
+
+        result = self._run_chain(test_context, monkeypatch, state,
+                                 _FINAL_WIN_TRANSITIONS, clicks, node_trace,
+                                 hint_rounds=_SETTLE_ANIM_ROUNDS)
+
+        assert result.success, f'应 success(终点=大厅确认),status={result.status}'
+        assert result.status == CwEntryExit.STATUS_AT_LOBBY
+        assert '战斗中点右上X' not in node_trace, (
+            f'演出中的轮数多于连续认不出的门槛,不该转去战斗中:{node_trace}')
+        assert ('货币战争-战斗', '按钮-右上X') not in clicks, (
+            f'演出中不该点右上X,点击序列:{clicks}')
+        assert clicks == list(_FINAL_WIN_TRANSITIONS.keys()), f'点击序列漂移:{clicks}'
+
+    def test_loss_chain_routes_and_clicks(
+        self,
+        test_context: SrTestContext,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """战败链:合并画面(按钮帧)起跑,点「前往结算」进挑战失败页,走完
+        详情→战报→大厅。"""
+        state = {'screen': '货币战争-结算-终局'}
+        clicks: list[tuple[str, str]] = []
+        node_trace: list[str] = []
+
+        result = self._run_chain(test_context, monkeypatch, state,
+                                 _FINAL_LOSS_TRANSITIONS, clicks, node_trace)
+
+        assert result.success, f'应 success(终点=大厅确认),status={result.status}'
+        assert result.status == CwEntryExit.STATUS_AT_LOBBY
+        assert clicks == list(_FINAL_LOSS_TRANSITIONS.keys()), f'点击序列漂移:{clicks}'
