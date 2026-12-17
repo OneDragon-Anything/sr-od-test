@@ -255,6 +255,38 @@ def test_gain_card_popup_closed_then_enters(
         '轮次应被封顶拦住,而不是烧到看门狗')
 
 
+def test_stacked_popups_closed_before_entering(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """进场时连弹好几层(实机见过「信标已部署」加「获得站点卡」两层),刚进场
+    那几下点空白像没反应:连点封顶要留够,层数多也要关完才进下一站。"""
+    frames = [_NEXT_SELECTED, _GAIN_CARD_POPUP, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    popup_phases = [
+        {'frame': _GAIN_CARD_POPUP,
+         'exit': ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')}
+        for _ in range(5)
+    ]
+    fixture_controller.set_phases([
+        {'frame': _NEXT_SELECTED, 'exit': ('on_click_in', '差分宇宙-选择下一站', '按钮-确定')},
+        *popup_phases,
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniChooseNextStation(test_context, slot=2)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert fixture_controller.phase_idx == 6, (
+        f'五层弹窗都该点掉、推进到对局探索帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'多层弹窗关完应进下一站:status={result.status!r}'
+    assert result.status == DivUniChooseNextStation.STATUS_ENTERED, (
+        f'收场状态应为「已进入下一站」:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniChooseNextStation.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
 def test_talent_page_recruit_region_then_enters(
     test_context: SrTestContext,
     fixture_controller: FixtureController,

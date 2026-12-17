@@ -302,20 +302,21 @@ def test_other_hint_text_keeps_walking(
         '轮次应被封顶拦住,而不是烧到看门狗')
 
 
-def test_walk_cap_hands_over_to_approach_door(
+def test_walk_cap_returns_to_spawn_then_approach_door(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """一直认不到提示框、画面里也没有门板(事件站):走满 12 步(每步 1 秒)
-    后交 DivUniApproachDoor 接手;它到位后直接进门(「楼层类型」已消失)
-    成功。"""
+    """一直认不到提示框、画面里也没有门板:走满 12 步(每步 1 秒)说明门不在
+    走的这条路上,不再就地找门,直接回出生点(DivUniReturnToSpawn),再从
+    出发点找入口(DivUniApproachDoor);它到位后进门(「楼层类型」已消失)成功。"""
     _require_screens(test_context, [_EXPLORE_NO_DOOR, _NEXT_STATION])
     _stub_init(test_context, monkeypatch)
     monkeypatch.setattr(test_context, 'yolo_detector',
                         _StubDetector([([], False)], fixture_controller))
     approach_calls = _stub_approach_door(
         monkeypatch, fixture_controller, [(True, '已站在随意门正前方')])
+    return_calls = _stub_return_to_spawn(monkeypatch, [(True, '已回出生点')])
     fixture_controller.set_phases([
         {'frame': _EXPLORE_NO_DOOR},
         {'frame': _NEXT_STATION},
@@ -325,14 +326,16 @@ def test_walk_cap_hands_over_to_approach_door(
 
     result = _run_execute(test_context, op)
 
-    assert result.success, f'找入口接手后应成功:status={result.status!r}'
+    assert result.success, f'回出生点再找入口后应成功:status={result.status!r}'
     assert result.status == DivUniRunCombatRegion.STATUS_ENTERED_NEXT, (
         f'收场状态应为「已进入下一站」:status={result.status!r}')
-    assert len(approach_calls) == 1, f'应调一次找入口子 op:{approach_calls}'
     walk_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
     assert len(walk_moves) == DivUniRunCombatRegion.MAX_WALK_STEPS, (
-        f'应走满 {DivUniRunCombatRegion.MAX_WALK_STEPS} 步再交找入口:'
+        f'应走满 {DivUniRunCombatRegion.MAX_WALK_STEPS} 步再回出生点:'
         f'{len(walk_moves)}')
+    assert len(return_calls) == 1, f'走满步数应直接回一次出生点:{return_calls}'
+    assert len(approach_calls) == 1, (
+        f'走满步数不再就地找门,回出生点以后只找一次入口:{approach_calls}')
     assert fixture_controller.recorded_btn_taps == [], (
         f'进门时楼层类型已消失,不应再按交互键:{fixture_controller.recorded_btn_taps}')
     assert op._watchdog_round_count <= _WatchedDivUniRunCombatRegion.watchdog_max_rounds, (
@@ -344,9 +347,9 @@ def test_approach_fail_returns_to_spawn_then_succeeds(
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """找入口第一次失败(还没回过出生点):回一次出生点
-    (DivUniReturnToSpawn)再找一遍;第二次到位后进门成功。"""
-    _require_screens(test_context, [_EXPLORE_NO_DOOR, _NEXT_STATION])
+    """看到门板交给找入口,第一次失败(还没回过出生点):回一次出生点
+    (DivUniReturnToSpawn)再找一遍;第二次到位后进门成功,全程不走步。"""
+    _require_screens(test_context, [_EXPLORE_DOOR, _NEXT_STATION])
     _stub_init(test_context, monkeypatch)
     monkeypatch.setattr(test_context, 'yolo_detector',
                         _StubDetector([([], False)], fixture_controller))
@@ -356,7 +359,7 @@ def test_approach_fail_returns_to_spawn_then_succeeds(
     return_calls = _stub_return_to_spawn(
         monkeypatch, [(True, '已回出生点')])
     fixture_controller.set_phases([
-        {'frame': _EXPLORE_NO_DOOR},
+        {'frame': _EXPLORE_DOOR},
         {'frame': _NEXT_STATION},
     ])
     op = _WatchedDivUniRunCombatRegion(test_context)
@@ -372,9 +375,8 @@ def test_approach_fail_returns_to_spawn_then_succeeds(
         f'第一次找入口应失败:{approach_calls}')
     assert len(return_calls) == 1, f'应调一次回出生点子 op:{return_calls}'
     walk_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
-    assert len(walk_moves) == DivUniRunCombatRegion.MAX_WALK_STEPS, (
-        f'回出生点只应发生在走满 {DivUniRunCombatRegion.MAX_WALK_STEPS} 步之后:'
-        f'{len(walk_moves)}')
+    assert walk_moves == [], (
+        f'看到门板就交给找入口,回出生点前后都不该自己走步:{fixture_controller.recorded_moves}')
     assert op._watchdog_round_count <= _WatchedDivUniRunCombatRegion.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
 
@@ -386,7 +388,7 @@ def test_second_approach_fail_fails_with_retry_status(
 ) -> None:
     """回过出生点后找入口仍失败:本 op 失败,状态带「回出生点重试过一次」
     和子 op 的失败状态。"""
-    _require_screens(test_context, [_EXPLORE_NO_DOOR])
+    _require_screens(test_context, [_EXPLORE_DOOR])
     _stub_init(test_context, monkeypatch)
     monkeypatch.setattr(test_context, 'yolo_detector',
                         _StubDetector([([], False)], fixture_controller))
@@ -395,7 +397,7 @@ def test_second_approach_fail_fails_with_retry_status(
         [(False, '转了一圈没看到随意门')])
     return_calls = _stub_return_to_spawn(
         monkeypatch, [(True, '已回出生点')])
-    fixture_controller.set_phases([{'frame': _EXPLORE_NO_DOOR}])
+    fixture_controller.set_phases([{'frame': _EXPLORE_DOOR}])
     op = _WatchedDivUniRunCombatRegion(test_context)
     op._init_watchdog()  # type: ignore[attr-defined]
 
@@ -408,8 +410,7 @@ def test_second_approach_fail_fails_with_retry_status(
         f'失败状态应带上找入口子 op 的失败状态:status={result.status!r}')
     assert len(approach_calls) == 2, f'应调两次找入口子 op:{approach_calls}'
     assert len(return_calls) == 1, f'应调一次回出生点子 op:{return_calls}'
-    walk_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
-    assert len(walk_moves) == DivUniRunCombatRegion.MAX_WALK_STEPS, (
-        f'两次找入口都应发生在走满步数之后:{len(walk_moves)}')
+    assert fixture_controller.recorded_moves == [], (
+        f'看到门板就交给找入口,本 op 自己不该走步:{fixture_controller.recorded_moves}')
     assert op._watchdog_round_count <= _WatchedDivUniRunCombatRegion.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
