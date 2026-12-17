@@ -243,7 +243,7 @@ def test_paused_then_resumed_match_is_archived_as_one_game(
     _reset_watermark(manual_env.tmp_path)
     finished = _run_op(manual_env, monkeypatch,
                        lambda ctx: _WatchedEnd(ctx, 'win'),
-                       screen_name='货币战争-结算-通关')
+                       screen_name='货币战争-结算-终局')
 
     assert finished.success, f'status={finished.status}'
     archive = _read_archive(manual_env, game_id)
@@ -293,7 +293,7 @@ def test_rejects_without_manual_match_context(
 
     again = _run_op(manual_env, monkeypatch,
                     lambda ctx: _WatchedEnd(ctx, 'win'),
-                    screen_name='货币战争-结算-通关')
+                    screen_name='货币战争-结算-终局')
 
     assert not again.success
     assert '已经收过尾' in (again.status or '')
@@ -316,13 +316,13 @@ def test_rejects_without_manual_match_context(
 
 @pytest.mark.parametrize(
     ('frame', 'result', 'accepted'),
-    [(('货币战争-结算-通关', 'default'), 'win', True),
+    [(('货币战争-结算-终局', 'default'), 'win', True),
      (('货币战争-挑战失败', 'failed'), 'loss', True),
      (('货币战争-大厅', 'lobby'), 'stopped', True),
      (('货币战争-备战', 'deployed_2star'), 'stopped', True),
      (('货币战争-备战', 'deployed_2star'), 'win', False),
      (('大世界', '普通'), 'stopped', False)],
-    ids=['通关结算画面+win', '挑战失败画面+loss', '大厅+stopped', '备战+stopped',
+    ids=['终局结算画面+win', '挑战失败画面+loss', '大厅+stopped', '备战+stopped',
          '备战+win', '货币战争以外的画面+stopped'])
 def test_accepts_recorded_screens_by_result(
         manual_env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
