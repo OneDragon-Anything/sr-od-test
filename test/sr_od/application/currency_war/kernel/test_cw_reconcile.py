@@ -591,7 +591,7 @@ def test_drift_row_per_domain_and_unread_marker(
 def test_seed_baseline_drift_adopts_without_alarm(
         warn_log: _WarningCollector, info_log: _InfoCollector,
         conflict_log: list[tuple[tuple, dict]]) -> None:
-    """开局种子基线被读屏覆盖不算对账失配(规范 game-state.md §5:随机态是猜测值,
+    """开局种子基线被读屏覆盖不算对账失配(规范 game-state.md §4:随机态是猜测值,
     观察覆盖差异预期内;病灶 = 对局中途重建上下文后种子空表 vs 首帧实读,每次接局必落
     假告警):现账 = 新建容器的开局种子(空表)+ 实读非空 → 采新(返回门后视图 = 实读)、
     零「对账纠漂」告警行、零 obs_conflict、改落 info 披露行、锚定标志照常置位;

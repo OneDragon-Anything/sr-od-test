@@ -1,6 +1,6 @@
 """账实金对账生产者种子基线豁免锁面(``cw_observation._reconcile_gold_against_container``)。
 
-锁的设计约定(规范 skills/sr-od-dev-currency-war/references/game-state.md §5:开局阶段
+锁的设计约定(规范 skills/sr-od-dev-currency-war/references/game-state.md §4:开局阶段
 预填值 = 随机态猜测值,观察覆盖差异预期内、不算对账失败;病灶 = 对局中途重建上下文后
 账面还是开局种子 3 金,首帧实读 18 → gap 15 落告警,每次接局必响):
 
