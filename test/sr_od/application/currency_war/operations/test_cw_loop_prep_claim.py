@@ -5,6 +5,9 @@
   奇遇介绍浮层 → 派 ``CwScreenPrep``;不靠左下角「购买经验」那块文字(满级时它显示「满级」);
 - 压在备战上的商店面板(开拓商店 / 黑市商店)不算备战:阶段一按画面身份派给各自的
   收面板 op——面板在时点击落不到备战界面上,不能当备战帧派给备战 op;
+- 开拓商店面板走链形分支(先解锁、拒绝即收店):展示卡形态(首开空池锁住态,徽记
+  不渲染)先派解锁 op 点展示卡(只有一种选择的直接写死);解锁 op 对非展示卡形态
+  带原因拒绝,拒绝即接派收店 op;
 - 备战暗色锁定态(右上角两个图标被返回钮盖掉)不被认成备战。
 - 补给锁定帧(右上角是「返回补给阶段」钮)按「要不要回补给画面」分两路:当前节点是补给、
   补给没选过 → 派锁定返回 op 点返回钮;补给已选过 → 当备战派备战 op。
@@ -24,7 +27,10 @@ from test.harness.fixture_controller import (
     reset_running_state,
 )
 
-from one_dragon.base.operation.operation_round_result import OperationRoundResultEnum
+from one_dragon.base.operation.operation_round_result import (
+    OperationRoundResult,
+    OperationRoundResultEnum,
+)
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     game_state_of,
@@ -53,6 +59,22 @@ class _FakePrep(_RecordingOp):
     pass
 
 
+class _FakeUnlock(_RecordingOp):
+    """解锁 op 替身:回成功(模拟展示卡形态解锁成功);``fail_status`` 给值时回失败
+    (模拟真实 op 对非展示卡形态的带原因拒绝)。真实 op 交回的是轮次结果对象,
+    替身同构——分派包装只透传轮次结果型,链首按它的 result 枚举走分岔。"""
+
+    fail_status: str | None = None
+
+    def execute(self):
+        _RecordingOp.journal.append(type(self).__name__)
+        if _FakeUnlock.fail_status is None:
+            return OperationRoundResult(result=OperationRoundResultEnum.SUCCESS,
+                                        status='stub-unlock-ok')
+        return OperationRoundResult(result=OperationRoundResultEnum.FAIL,
+                                    status=_FakeUnlock.fail_status)
+
+
 class _FakePioneerClose(_RecordingOp):
     pass
 
@@ -74,14 +96,17 @@ class _FakeLockReturn(_RecordingOp):
 def _drive_one_iter(test_context: SrTestContext,
                     monkeypatch: pytest.MonkeyPatch, tmp_path,
                     frame: tuple[str, str],
+                    unlock_fail_status: str | None = None,
                     ) -> tuple[list[str], OperationRoundResultEnum]:
     """壳直驱 ``loop()`` 一轮,返回 (这一轮派发出去的 op 类名, 按先后; 轮次结果)。
 
-    阶段一身份解析照真跑(面板帧靠它派出去);``identity_stub`` 给值时换成桩。"""
+    阶段一身份解析照真跑(面板帧靠它派出去);``identity_stub`` 给值时换成桩。
+    ``unlock_fail_status`` 给值时解锁替身回失败(模拟非展示卡形态被拒)。"""
     if not test_context.has_screen(*frame):
         pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
     _RecordingOp.journal = []
     _FakeLockReturn.pairs = []
+    _FakeUnlock.fail_status = unlock_fail_status
     ctrl = FixtureController(
         ctx=test_context,
         standard_width=test_context.project_config.screen_standard_width,
@@ -97,6 +122,7 @@ def _drive_one_iter(test_context: SrTestContext,
         'sr_od.application.currency_war.operations.decision_frame_hooks.'
         'get_project_root', lambda: tmp_path)
     monkeypatch.setattr(cw_loop_module, 'CwScreenPrep', _FakePrep)
+    monkeypatch.setattr(cw_loop_module, 'CwUnlockTrainShop', _FakeUnlock)
     monkeypatch.setattr(cw_loop_module, 'CwScreenPioneerShopClose', _FakePioneerClose)
     monkeypatch.setattr(cw_loop_module, 'CwScreenBlackMarketClose', _FakeBlackClose)
     monkeypatch.setattr(cw_loop_module, 'CwScreenPrepLockedReturn', _FakeLockReturn)
@@ -141,25 +167,48 @@ def test_prep_family_and_intro_frames_dispatch_prep_op(
     assert dispatched == ['_FakePrep'], form
 
 
-#: (存档帧, 该派出的收面板 op 替身类名)。两张面板帧左下角「购买经验」和右下「出战」
-#: 都照常可见——按文字判会把它们当备战帧。
-_PANEL_FRAMES: list[tuple[tuple[str, str], str]] = [
-    (('货币战争-备战-开拓商店', 'panel_slots_a_r13'), '_FakePioneerClose'),
-    (('货币战争-备战-黑市商店', '一星翡翠_轮换好运令牌'), '_FakeBlackClose'),
+#: (存档帧, 应派出的 op 替身类名按先后, 解锁替身回不回失败)。四槽面板帧先派解锁
+#: (替身模拟真实 op 对非展示卡形态的拒绝)再派收店;黑市面板帧直接派收店。
+_PANEL_FRAMES: list[tuple[tuple[str, str], list[str], str | None]] = [
+    (('货币战争-备战-开拓商店', 'panel_slots_a_r13'),
+     ['_FakeUnlock', '_FakePioneerClose'], '四槽形态拒绝'),
+    (('货币战争-备战-黑市商店', '一星翡翠_轮换好运令牌'), ['_FakeBlackClose'], None),
 ]
-_PANEL_IDS: list[str] = ['开拓商店面板', '黑市商店面板']
+_PANEL_IDS: list[str] = ['开拓商店面板四槽', '黑市商店面板']
 
 
-@pytest.mark.parametrize(('frame', 'expected_op'), _PANEL_FRAMES, ids=_PANEL_IDS)
+@pytest.mark.parametrize(('frame', 'expected_ops', 'unlock_fail_status'),
+                         _PANEL_FRAMES, ids=_PANEL_IDS)
 def test_panels_over_prep_dispatch_their_own_close_op(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
-        tmp_path, frame: tuple[str, str], expected_op: str) -> None:
-    """压在备战上的商店面板帧 → 派对应的收面板 op,不派备战 op。
+        tmp_path, frame: tuple[str, str], expected_ops: list[str],
+        unlock_fail_status: str | None) -> None:
+    """压在备战上的商店面板帧 → 派各自的处理 op,不派备战 op。
 
-    期望表现:面板在时点击落不到备战界面上,备战 op 在它上面跑不了;先收回面板,
-    下一帧回到备战分支。"""
-    dispatched, _ = _drive_one_iter(test_context, monkeypatch, tmp_path, frame)
-    assert dispatched == [expected_op]
+    期望表现:面板在时点击落不到备战界面上,备战 op 在它上面跑不了。开拓商店四槽
+    面板帧先派解锁(非展示卡形态被拒)再接派收店;黑市面板帧直接派收店;下一帧回到
+    备战分支。"""
+    dispatched, _ = _drive_one_iter(test_context, monkeypatch, tmp_path, frame,
+                                    unlock_fail_status=unlock_fail_status)
+    assert dispatched == expected_ops
+
+
+#: 展示卡帧存档(首开空池锁住态:中央只有一张展示卡,左缘徽记不渲染)。
+_SHOWCASE_FRAME: tuple[str, str] = ('货币战争-备战-开拓商店', 'panel_showcase_r13')
+
+
+def test_showcase_panel_frame_dispatches_unlock_not_close(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path) -> None:
+    """展示卡形态面板帧 → 派解锁 op 点展示卡,不派收店 op。
+
+    期望表现(用户裁定:只有一种选择的局面直接写死):展示卡形态徽记不渲染,
+    收店 op 点不到、收店即显式失败;主循环先派解锁 op,解锁成功下一帧面板已是
+    四槽形态再走收店。"""
+    dispatched, _ = _drive_one_iter(test_context, monkeypatch, tmp_path,
+                                    _SHOWCASE_FRAME)
+    assert dispatched == ['_FakeUnlock'], (
+        f'展示卡形态应派解锁 op 且不派收店,实际 {dispatched}')
 
 
 def test_non_prep_frame_is_not_claimed_by_stage_two(
