@@ -6,7 +6,8 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 
 锁的设计约定:
 - 起点收窄到过门以后的页面(选择下一站 / 面具升级 / 愿力满盈 / 选择站点卡 /
-  信标已部署 / 对局探索 / 说明弹窗类浮层),其它画面失败并写明认出的画面名;
+  信标已部署 / 对局探索 / 说明弹窗类浮层含挑战说明弹窗),其它画面失败并写明
+  认出的画面名;
 - 弹窗链不假设顺序,出哪个处理哪个:面具升级 / 信标已部署 / 说明弹窗点空白
   关掉(公共循环),愿力满盈交子 op 选奇迹,「选择站点卡」页网格现找第 N 张、
   点确定,到选择下一站页成功收场;
@@ -37,6 +38,7 @@ _MIRACLE_UNSELECTED: tuple[str, str] = ('差分宇宙-愿力满盈', '未选')
 _MIRACLE_SELECTED: tuple[str, str] = ('差分宇宙-愿力满盈', '已选')
 _CARD_PAGE: tuple[str, str] = ('差分宇宙-选择站点卡', '指定区域附加信标')
 _BEACON: tuple[str, str] = ('差分宇宙-信标已部署', '默认')
+_CHALLENGE_NOTICE: tuple[str, str] = ('差分宇宙-挑战说明弹窗', '敲罐子挑战')
 _NEXT_STATION: tuple[str, str] = ('差分宇宙-选择下一站', '未选')
 _EXPLORE: tuple[str, str] = ('差分宇宙-探索', '默认')
 _EVENT_OPTIONS: tuple[str, str] = ('差分宇宙-事件选项', '1个选项')
@@ -130,6 +132,36 @@ def test_popup_chain_to_next_station(
     assert fixture_controller.phase_idx == 2, (
         f'应推进到选择下一站帧:phase_idx={fixture_controller.phase_idx}')
     assert result.success, f'弹窗链走完应成功:status={result.status!r}'
+    assert result.status == DivUniReachNextStationPage.STATUS_AT_NEXT_STATION, (
+        f'收场状态应为「已到选择下一站页」:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniReach.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_challenge_notice_popup_as_start_screen(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """起点是挑战说明弹窗:起点判定靠说明弹窗类浮层的「点击空白处关闭」
+    文字兜底认出画面组,不判「起点画面未认出」;点下方空白区关掉 →
+    停在选择下一站页成功收场。"""
+    frames = [_CHALLENGE_NOTICE, _NEXT_STATION]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _CHALLENGE_NOTICE,
+         'exit': ('on_click_in', '差分宇宙-挑战说明弹窗', '区域-点击空白处关闭')},
+        {'frame': _NEXT_STATION},
+    ])
+    op = _WatchedDivUniReach(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert fixture_controller.click_hit_area(
+        '差分宇宙-挑战说明弹窗', '区域-点击空白处关闭'), '挑战说明弹窗未被点空白区关闭'
+    assert fixture_controller.phase_idx == 1, (
+        f'应推进到选择下一站帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'弹窗关完应到选择下一站:status={result.status!r}'
     assert result.status == DivUniReachNextStationPage.STATUS_AT_NEXT_STATION, (
         f'收场状态应为「已到选择下一站页」:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniReach.watchdog_max_rounds, (

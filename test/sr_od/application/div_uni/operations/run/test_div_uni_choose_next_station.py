@@ -10,7 +10,8 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 「重抽」永不点;
 - 点确定后先认两种中间页:人才管理阶段页按参数点第 N 张区域卡、点「确认」
   (「这一页消失」才算成);优化阶段的选择站点卡页只点「确定」不重新挑卡;
-- 「获得站点卡」「失去站点卡」说明弹窗点空白关掉 → 回到对局探索成功收场;
+- 「获得站点卡」「失去站点卡」说明弹窗、进冒险站接着弹的挑战说明弹窗点空白
+  关掉(标准弹窗点自己的关闭文字,挑战弹窗点下方空白区)→ 回到对局探索成功收场;
 - 确定没生效(标题还在)重按,按满 3 次失败;
 - 等加载自己数轮数(round_wait,不花节点重试预算),加载 10 轮也照常等到
   对局探索出现;
@@ -40,6 +41,7 @@ _GAIN_CARD_POPUP: tuple[str, str] = ('差分宇宙-获得站点卡', 'wealth-lv1
 _TALENT_3CARDS: tuple[str, str] = ('差分宇宙-人才管理阶段', 'recruit-3cards')
 _TALENT_SELECTED: tuple[str, str] = ('差分宇宙-人才管理阶段', 'recruit-card2-selected')
 _GAIN_CARD_ST06: tuple[str, str] = ('差分宇宙-获得站点卡', 'popup-st06')
+_CHALLENGE_NOTICE: tuple[str, str] = ('差分宇宙-挑战说明弹窗', '敲罐子挑战')
 _OPTIMIZE_ELITE: tuple[str, str] = ('差分宇宙-选择站点卡', 'optimize-delete-elite')
 _EXPLORE_CLEAR: tuple[str, str] = ('差分宇宙-探索', '战后')
 # 「加载中」替身帧:标题、楼层类型、说明弹窗都不命中
@@ -281,6 +283,44 @@ def test_stacked_popups_closed_before_entering(
     assert fixture_controller.phase_idx == 6, (
         f'五层弹窗都该点掉、推进到对局探索帧:phase_idx={fixture_controller.phase_idx}')
     assert result.success, f'多层弹窗关完应进下一站:status={result.status!r}'
+    assert result.status == DivUniChooseNextStation.STATUS_ENTERED, (
+        f'收场状态应为「已进入下一站」:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniChooseNextStation.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_standard_then_challenge_popups_both_closed(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """进冒险站连弹两层:标准说明弹窗(「获得站点卡」)点自己的关闭文字关掉,
+    接着弹挑战说明弹窗点下方空白区关掉;两层都关完、认出对局探索才报
+    「已进入下一站」。挑战弹窗点的是已验证的空白区,不点它的关闭文字。"""
+    frames = [_NEXT_SELECTED, _GAIN_CARD_POPUP, _CHALLENGE_NOTICE, _EXPLORE_CLEAR]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _NEXT_SELECTED, 'exit': ('on_click_in', '差分宇宙-选择下一站', '按钮-确定')},
+        {'frame': _GAIN_CARD_POPUP,
+         'exit': ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')},
+        {'frame': _CHALLENGE_NOTICE,
+         'exit': ('on_click_in', '差分宇宙-挑战说明弹窗', '区域-点击空白处关闭')},
+        {'frame': _EXPLORE_CLEAR},
+    ])
+    op = _WatchedDivUniChooseNextStation(test_context, slot=2)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert fixture_controller.click_hit_area(
+        '差分宇宙-说明弹窗', '文本-点击空白处关闭'), '标准说明弹窗未被点空白关闭'
+    assert fixture_controller.click_hit_area(
+        '差分宇宙-挑战说明弹窗', '区域-点击空白处关闭'), '挑战说明弹窗未被点空白区关闭'
+    assert not fixture_controller.click_hit_area(
+        '差分宇宙-挑战说明弹窗', '文本-点击空白处关闭'), (
+        '挑战说明弹窗应点下方空白区,不点它的关闭文字')
+    assert fixture_controller.phase_idx == 3, (
+        f'两层弹窗关完应推进到对局探索帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'两层弹窗关完应进下一站:status={result.status!r}'
     assert result.status == DivUniChooseNextStation.STATUS_ENTERED, (
         f'收场状态应为「已进入下一站」:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniChooseNextStation.watchdog_max_rounds, (
