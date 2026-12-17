@@ -15,7 +15,9 @@
 - 合成特效窗内:读数里认不出的格子是未知格;对局状态照旧不写,不取第二帧、不留证,回执里三个域仍是 None;
 - 备战席读成全空(判了、不在窗内):给 agent 的读数给活跃容量个空格,对局状态走沿用;窗内的全空读数不给;
 - 备战席读成零占用(视图是空的,不是「9 格全空」)→ 走沿用;
-- 商店开着时不清空、不覆盖已上阵的阵容、已穿装备、右侧装备栏和晶矿,备战席照常更新。
+- 商店开着时不清空、不覆盖已上阵的阵容、已穿装备、右侧装备栏和晶矿,备战席照常更新;
+- 入口画面判定命中开商店、轻段重判翻转成 False 的帧:读链仍按商店帧走,上阵两排不读不写,
+  回执里两排是 null(入口精准命中为准)。
 
 真识别链的用例(两条路径字段集)锁的是编排、不锁认装备读得对不对,整帧读数用的装备模板库换成缩小的子集
 (见 ``conftest.py`` 的 ``_small_frame_libraries``)。写入口的用例把「认一遍」里的识别
@@ -225,6 +227,52 @@ def test_shop_open_observe_preserves_occluded_game_state(
     assert gs.occupied_equips.value == init_occupied, '商店开着不能清空已穿装备'
     assert gs.spheres.value == init_spheres, '商店开着不能清零奖励晶矿'
     assert gs.bench.value.slots[0].unit.char_id == '卡芙卡', '备战席照常更新'
+
+
+def test_shop_screen_light_flip_still_skips_rows(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """入口画面判定命中开商店、轻段重判翻转成 False 的帧:读链仍按商店帧走——上阵两排不读不写、
+    对账收空值、状态保住,回执里两排是 null(备战席照常更新)。
+
+    期望表现(认不出的格子如实上报,flow/guards.md「不判也不写的帧」):入口精准命中与轻段重判
+    是两条 OCR 路径,同一帧可能只翻转一边;翻转帧会按普通备战帧全读上阵两排,把商店面板挡住的
+    格子判成未知格写进状态。入口精准命中为准。"""
+    gs = _seed_bench_and_deployed(manual_env.match.session)
+    reconciled = _record_reconcile_inputs(monkeypatch)
+    read_lights: list[full_mod.PrepFrameLight] = []
+
+    def fake_light(*_a, **_k) -> full_mod.PrepFrameLight:
+        return full_mod.PrepFrameLight(ores_raw=[], shop_open=False, event_overlay=None,
+                                       front_occupied=frozenset(), back_occupied=frozenset())
+
+    def fake_read(_ctx, _screen, *, light: full_mod.PrepFrameLight,
+                  **_kwargs) -> full_mod.PrepFrameReading:
+        read_lights.append(light)
+        return replace(_fake_reading(shop_open=True), light=light, bench_view=BenchView(
+            slots=[BenchSlot(kind='unit', unit=Unit('爻光', star=1))]
+            + [BenchSlot(kind='empty')] * 8))
+
+    monkeypatch.setattr(full_mod, 'read_prep_frame_light', fake_light)
+    monkeypatch.setattr(full_mod, 'read_prep_frame', fake_read)
+    seen: list[PrepObservation] = []
+    real = pmod.observe_prep_screen
+
+    def counting(*args, **kwargs):   # noqa: ANN001, ANN002
+        obs, ores = real(*args, **kwargs)
+        seen.append(obs)
+        return obs, ores
+
+    monkeypatch.setattr(pmod, 'observe_prep_screen', counting)
+    receipts: list[dict] = []
+    _rows_written_by(manual_env, lambda: receipts.append(
+        pmod.BattlePrepShopOpenObserver().observe(manual_env.ctx, object(), None)))
+
+    receipt, obs = receipts[0], seen[0]
+    assert read_lights[0].shop_open is True, '翻转的轻段判定以入口精准命中为准修正成商店开着'
+    assert len(reconciled) == 1 and reconciled[0][1] is None, '上阵两排不读不写,对账收空值'
+    assert gs.deployed.source == 'observation' and gs.deployed.value == _SEEDED_DEPLOYED
+    assert obs.slots_written == {'bench': True, 'front': False, 'back': False}
+    assert receipt['unknown_slots'] == {'bench': [], 'front': None, 'back': None}
 
 
 # ===== 认不出的格子与过门:写入口 =====

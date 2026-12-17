@@ -5,7 +5,8 @@
   备战、免战、选择主角、茶歇预告四个画面都写状态,认不出的格子记成未知格,给 agent 看的读数里是
   ``kind=unknown``,和状态里的格子对得上(规则出处 flow/guards.md「认不出的格子如实上报」);
 - 没有对局上下文、传的是历史图:不写,回执原因写明,给 agent 看的读数照样有,回执里三个域都是 None;
-- 开商店画面的观察器:结果省掉被面板挡住的键,多给商店牌、刷新概率、刷新钮免费次数三个键;
+- 开商店画面的观察器:结果省掉被面板挡住的键,多给商店牌、刷新概率、刷新钮免费次数三个键,
+  并把自己的画面名传给底层函数(轻段重判翻转时以入口精准命中为准);
 - 三个变体画面多给一句 ``state_note``;模拟后端下不产生回执。
 
 真识别链的用例(归档帧各读一次)每张帧读一遍。它们锁的是编排(读几次、写哪些字段),不锁认装备读得对不对,
@@ -210,6 +211,8 @@ def test_shop_open_observer_gives_shop_keys(monkeypatch: pytest.MonkeyPatch) -> 
     receipt = observer.observe(ctx, object(), None)
 
     assert observer.screen_name == '货币战争-备战-开商店' and seen[0]['heavy'] is True
+    assert seen[0]['entry_screen_name'] == '货币战争-备战-开商店', \
+        '入口画面名传给底层函数:轻段重判翻转时以入口精准命中为准'
     assert (receipt['written'], receipt['reason']) == (True, None)
     assert receipt['unknown_slots'] == _NO_SLOTS
     extras = receipt['extras']
