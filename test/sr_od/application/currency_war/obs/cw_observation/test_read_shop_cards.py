@@ -40,6 +40,8 @@ _FRAME_DIR = get_project_root() / 'sr-od-test' / 'screens' / '货币战争-备�
 
 #: 样本帧名 → (注入金币, 五槽期望 [(kind, 名字, 徽章读数, 买不买得起, 是否试用)]),
 #: 断言元组逐槽对照(设计出处 = design §2.7 四帧逐槽表)。
+#: 帧名是现场采集时的观察记录:「两张认不出」「第1槽认不出」指变体模板掩码收紧
+#: (T-506)前的失读,现在这两帧五槽全能读出,档案名按原样保留作出处标识。
 DIMMED_FRAMES: dict[str, tuple[int, list[tuple]]] = {
     '买不起压暗-金币0-前3槽买空-两张试用压暗.webp': (0, [
         ('empty', None, None, None, None)] * 3 + [
@@ -52,14 +54,14 @@ DIMMED_FRAMES: dict[str, tuple[int, list[tuple]]] = {
         ('content', '白露', 2, False, False),
         ('content', '那刻夏', 1, False, True)]),
     '买不起压暗-金币1-第1槽认不出.webp': (1, [
-        ('unknown', None, None, None, None),
+        ('content', '藿藿', 4, False, False),
         ('content', '千冶·刃', 4, False, False),
         ('content', '星期日', 2, False, False),
         ('content', '忘归人', 1, True, True),
         ('content', '大黑塔', 2, False, True)]),
     '买不起压暗-金币0-两张认不出-第5槽空.webp': (0, [
-        ('unknown', None, None, None, None),
-        ('unknown', None, None, None, None),
+        ('content', '花火', 2, False, False),
+        ('content', '花火', 2, False, False),
         ('content', '长夜月', 1, False, False),
         ('content', '开拓者', 3, False, False),
         ('empty', None, None, None, None)]),
@@ -215,11 +217,12 @@ def test_affordable_three_states(
 def test_evidence_log_carries_name_white_and_cost_pink(
         shop_open_flag, test_context, caplog) -> None:
     """留证行带「名字带白字」与「费用粉红」两个像素数(后续样本分流用):
-    0936 帧(金币 1)槽 1 SIFT 未命中,行内容逐字段可分。"""
-    img = _dimmed_frame('买不起压暗-金币1-第1槽认不出.webp')
+    shop_open 帧槽 5 SIFT 未命中,行内容逐字段可分。(原载体 0936 帧槽 1
+    的变体模板掩码收紧后已能认出,见 T-506,换本帧仍存在的失读槽。)"""
+    img = _dimmed_frame('shop_open.webp')
     with caplog.at_level(logging.DEBUG), offline_frame():
-        obs.read_shop_cards(test_context, img, gold=1)
+        obs.read_shop_cards(test_context, img, gold=9)
     msgs = [r.getMessage() for r in caplog.records
             if _LOG_MARK in r.getMessage() and 'SIFT未命中' in r.getMessage()]
-    assert len(msgs) == 1 and '商店牌1' in msgs[0]
-    assert '名字带白字336px' in msgs[0] and '费用粉红214px' in msgs[0]
+    assert len(msgs) == 1 and '商店牌5' in msgs[0]
+    assert '名字带白字332px' in msgs[0] and '费用粉红31px' in msgs[0]
