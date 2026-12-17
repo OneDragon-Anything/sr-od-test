@@ -3,6 +3,8 @@
 锁的设计约定(选择坐标观察上报 + 开拓商店建账):每个「选项坐标伴随域」(``*_opts_xy`` 族——补给、
 投资环境、投资策略、秘典选卡、武装箱选卡、幕后茶歇、茶歇对话)都登记成「只有观察写端」;开拓商店
 三个字段(余额 / 商品池 / 累计消费进度)同样只有观察写端;审计表里不留已经不存在的字段名。
+登记义务 = GameState 全部 Field 域字段都要登记一行(非 Field 封装的聚合账本不进表),缺行即红;
+维护规则见主仓 skills/sr-od-dev-currency-war/references/game-state.md §5。
 """
 from __future__ import annotations
 
@@ -51,3 +53,11 @@ def test_observation_only_new_fields_are_audited() -> None:
     assert audit_missing_fields(list(_OBSERVATION_ONLY_FIELDS)) == []
     for name in _OBSERVATION_ONLY_FIELDS:
         assert PROJECTION_AUDIT[name].status == AUDIT_OBSERVATION_ONLY
+
+
+def test_all_state_container_fields_are_audited() -> None:
+    gs = game_state_of(SimpleNamespace())
+    names = [f.name for f in dataclasses.fields(GameState)
+             if isinstance(getattr(gs, f.name), Field)]
+    assert audit_missing_fields(names) == []
+    assert audit_stale_keys(names) == []
