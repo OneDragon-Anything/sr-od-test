@@ -1,16 +1,18 @@
 """DivUniChooseMask(选差分宇宙面具)流程测试。
 
 fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识别走真实 OCR。
+存档图「差分宇宙-欢愉假面/已选面具」的选中行在第 1 行(囧之面具,名字右滑到
+x>570),选错行 / 回点的用例用别的行位触发。
 
 锁的设计约定:
-- 选面具以已选子态的「确定」按钮出现为选中证据(until 单组锚);
+- 点行后「确定」按钮出现只算有选中;选中的是哪一行由「核对选中」按
+  详情区面具名与目标行的纵向位置判定(选中行右滑后名字超出行右边界);
+- 核对没选中目标行时回「选择面具」再点,回点封顶后失败并写明要的行位
+  与右边显示的名字;
 - 「确定面具」不带 until(点完交给弹窗循环);
 - 「关说明弹窗」有界循环:连续两轮看不到「点击空白处关闭」才算关完,
-  没看到弹窗时**不点空白**;
-- 落点判定无样本可落时按封顶**有界失败**(不无限等)。
-「关弹窗 → 停在选择方程/愿力满盈」的后半段不写:弹窗帧与两张落点页
-(「差分宇宙-说明弹窗」「差分宇宙-愿力满盈」)都未归档样本图进测试仓,
-无法驱动,由实机验证盯防。
+  没看到弹窗时不点空白;
+- 落点两页都没出现时先回看说明弹窗(晚出的层),仍没有才按封顶有界失败。
 """
 
 from __future__ import annotations
@@ -31,6 +33,11 @@ from sr_od.application.div_uni.operations.entry.div_uni_choose_mask import (
 
 _UNSELECTED: tuple[str, str] = ('差分宇宙-欢愉假面', '未选面具')
 _SELECTED: tuple[str, str] = ('差分宇宙-欢愉假面', '已选面具')
+_NOTICE: tuple[str, str] = ('差分宇宙-说明弹窗', '获得站点卡')
+_WILL_POWER: tuple[str, str] = ('差分宇宙-愿力满盈', '未选')
+_CLOSE_AREA: tuple[str, str] = ('差分宇宙-说明弹窗', '文本-点击空白处关闭')
+
+_MASK_SCREEN: str = '差分宇宙-欢愉假面'
 
 
 class _WatchedDivUniChooseMask(WatchdogOperationMixin, DivUniChooseMask):
@@ -38,8 +45,8 @@ class _WatchedDivUniChooseMask(WatchdogOperationMixin, DivUniChooseMask):
 
     watchdog_max_rounds: int = 60
 
-    def __init__(self, ctx: SrTestContext) -> None:
-        DivUniChooseMask.__init__(self, ctx, mask_slot=2)
+    def __init__(self, ctx: SrTestContext, mask_slot: int) -> None:
+        DivUniChooseMask.__init__(self, ctx, mask_slot=mask_slot)
         self.need_check_game_win = False  # 测试无游戏窗口,execute 期才读
 
 
@@ -64,6 +71,17 @@ def _require_screens(test_context: SrTestContext, frames: list[tuple[str, str]])
             pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
 
 
+def _count_clicks_in(ctrl: FixtureController, screen_name: str, area_name: str) -> int:
+    """统计落在指定 area 内的 click 次数。"""
+    area = ctrl.ctx.screen_loader.get_area(screen_name, area_name)
+    rect = area.pc_rect
+    region = (rect.x1, rect.y1, rect.x2, rect.y2)
+    return sum(
+        1 for p in ctrl.recorded_clicks
+        if region[0] <= p.x <= region[2] and region[1] <= p.y <= region[3]
+    )
+
+
 def test_construction_rejects_invalid_mask_slot(test_context: SrTestContext) -> None:
     """mask_slot 不在 1-3 时构造抛 ValueError(列表滚动未支持,调用方改参即可过)。"""
     for bad in (0, 4, -1):
@@ -73,19 +91,20 @@ def test_construction_rejects_invalid_mask_slot(test_context: SrTestContext) -> 
     assert op.mask_slot == 2
 
 
-def test_select_then_confirm_then_bounded_landing_fail(
+def test_verify_pass_then_confirm_then_land_at_will_power(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
 ) -> None:
-    """未选 → 点第 2 行面具 → 「确定」出现才算选中 → 点确定(不带 until)→
-    无弹窗帧连续两轮看不到关闭文字(期间不点空白)→ 落点判定封顶有界失败。"""
-    frames = [_UNSELECTED, _SELECTED]
+    """点第 1 行(存档图的选中行)→ 核对选中通过(详情名落在第 1 行纵向内)
+    → 点确定 → 未见弹窗连续两轮不点空白 → 落点愿力满盈,成功收场。"""
+    frames = [_UNSELECTED, _SELECTED, _WILL_POWER]
     _require_screens(test_context, frames)
     fixture_controller.set_phases([
-        {'frame': _UNSELECTED, 'exit': ('on_click_in', '差分宇宙-欢愉假面', '面具-2')},
-        {'frame': _SELECTED},
+        {'frame': _UNSELECTED, 'exit': ('on_click_in', _MASK_SCREEN, '面具-1')},
+        {'frame': _SELECTED, 'exit': ('on_click_in', _MASK_SCREEN, '按钮-确定')},
+        {'frame': _WILL_POWER},
     ])
-    op = _WatchedDivUniChooseMask(test_context)
+    op = _WatchedDivUniChooseMask(test_context, mask_slot=1)
     op._init_watchdog()  # type: ignore[attr-defined]
 
     enter_running_state(test_context)
@@ -95,22 +114,135 @@ def test_select_then_confirm_then_bounded_landing_fail(
     finally:
         reset_running_state(test_context, op)
 
-    # 主断言:选面具点击发生、「确定」被识别(流程走到确定节点)、确定点击发生
-    assert fixture_controller.click_hit_area('差分宇宙-欢愉假面', '面具-2'), (
-        '未点面具-2')
-    assert fixture_controller.click_hit_area('差分宇宙-欢愉假面', '按钮-确定'), (
+    assert fixture_controller.click_hit_area(_MASK_SCREEN, '面具-1'), '未点面具-1'
+    assert fixture_controller.click_hit_area(_MASK_SCREEN, '按钮-确定'), (
         '「确定」未被识别,流程没走到确定节点')
-    assert fixture_controller.phase_idx == 1, (
-        f'应推进到已选帧:phase_idx={fixture_controller.phase_idx}')
-    # 没看到弹窗时不点空白(点空白 = 点到「点击空白处关闭」文字本身)
-    assert not fixture_controller.click_hit_area(
-        '差分宇宙-说明弹窗', '文本-点击空白处关闭'), (
+    assert fixture_controller.phase_idx == 2, (
+        f'应推进到愿力满盈帧:phase_idx={fixture_controller.phase_idx}')
+    assert not fixture_controller.click_hit_area(*_CLOSE_AREA), (
         '未见弹窗时不应点空白关闭')
     assert fixture_controller.recorded_btn_taps == [], (
         f'不应按任何键:{fixture_controller.recorded_btn_taps}')
 
-    # 终态:没有落点页样本,判定落点按封顶有界失败(不是无限等)
+    assert result.success, f'关完弹窗落点愿力满盈应成功:status={result.status!r}'
+    assert result.status == DivUniChooseMask.STATUS_AT_WILL_POWER, (
+        f'状态应为停在愿力满盈:status={result.status!r}')
+
+
+def test_verify_wrong_row_repoints_then_bounded_fail(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """要第 3 行但存档图选中的是第 1 行:核对不通过回「选择面具」再点,
+    回点封顶 3 次后失败,状态写明要的行位与右边显示的名字。"""
+    frames = [_UNSELECTED, _SELECTED]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _UNSELECTED, 'exit': ('on_click_in', _MASK_SCREEN, '面具-3')},
+        {'frame': _SELECTED},
+    ])
+    op = _WatchedDivUniChooseMask(test_context, mask_slot=3)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    # 首次点行 + 封顶内 3 次回点,共 4 次;始终没走到「确定」
+    assert _count_clicks_in(fixture_controller, _MASK_SCREEN, '面具-3') == 4, (
+        f'面具-3 应被点 4 次(首次 + 3 次回点):'
+        f'{_count_clicks_in(fixture_controller, _MASK_SCREEN, "面具-3")}')
+    assert not fixture_controller.click_hit_area(_MASK_SCREEN, '按钮-确定'), (
+        '核对不通过时不应点确定')
+
+    assert not result.success, f'连错应封顶失败而非伪成功:status={result.status!r}'
+    assert '要第 3 行' in (result.status or ''), (
+        f'失败状态应写明要的行位:status={result.status!r}')
+    assert '囧之面具' in (result.status or ''), (
+        f'失败状态应带上读到的名字:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniChooseMask.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_landing_reenters_popup_then_lands_after_five_layers(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """第一层弹窗晚出:关弹窗判「关完」后落点两页未出,回看发现弹窗、
+    回弹窗循环;连弹 5 层逐层点空白关完,落点愿力满盈成功收场。
+
+    phase 3 用 on_polls 模拟「点完确定后弹窗隔几轮才出来」;5 个弹窗 phase
+    复用同一张「获得站点卡」样本,模拟一层开局连弹 5 层。
+    """
+    frames = [_UNSELECTED, _SELECTED, _SELECTED, _WILL_POWER]
+    _require_screens(test_context, frames)
+    popup_exit = ('on_click_in', '差分宇宙-说明弹窗', '文本-点击空白处关闭')
+    phases: list[dict] = [
+        {'frame': _UNSELECTED, 'exit': ('on_click_in', _MASK_SCREEN, '面具-1')},
+        {'frame': _SELECTED, 'exit': ('on_click_in', _MASK_SCREEN, '按钮-确定')},
+        {'frame': _SELECTED, 'exit': ('on_polls', 6)},
+    ]
+    phases += [{'frame': _NOTICE, 'exit': popup_exit} for _ in range(5)]
+    phases.append({'frame': _WILL_POWER})
+    fixture_controller.set_phases(phases)
+    op = _WatchedDivUniChooseMask(test_context, mask_slot=1)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    assert _count_clicks_in(fixture_controller, *_CLOSE_AREA) == 5, (
+        f'5 层弹窗应各点一次空白:'
+        f'{_count_clicks_in(fixture_controller, *_CLOSE_AREA)}')
+    assert fixture_controller.phase_idx == len(phases) - 1, (
+        f'应推进到愿力满盈帧:phase_idx={fixture_controller.phase_idx}')
+
+    assert result.success, f'连弹 5 层关完应成功落点:status={result.status!r}'
+    assert result.status == DivUniChooseMask.STATUS_AT_WILL_POWER, (
+        f'状态应为停在愿力满盈:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniChooseMask.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_landing_bounded_fail_when_no_landing_and_no_popup(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """选中核对通过、弹窗也判关完,但画面停在假面页(两页落点与弹窗都不出):
+    判定落点按封顶有界失败,不无限等。"""
+    frames = [_UNSELECTED, _SELECTED]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _UNSELECTED, 'exit': ('on_click_in', _MASK_SCREEN, '面具-1')},
+        {'frame': _SELECTED, 'exit': ('on_click_in', _MASK_SCREEN, '按钮-确定')},
+        {'frame': _SELECTED},
+    ])
+    op = _WatchedDivUniChooseMask(test_context, mask_slot=1)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    assert fixture_controller.click_hit_area(_MASK_SCREEN, '面具-1'), '未点面具-1'
+    assert not fixture_controller.click_hit_area(*_CLOSE_AREA), (
+        '未见弹窗时不应点空白关闭')
+    assert fixture_controller.recorded_btn_taps == [], (
+        f'不应按任何键:{fixture_controller.recorded_btn_taps}')
+
     assert not result.success, (
-        f'无落点样本应封顶失败而非伪成功:status={result.status!r}')
+        f'无落点页应封顶失败而非伪成功:status={result.status!r}')
     assert '连续等待' in (result.status or ''), (
         f'应以判定落点封顶收尾:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniChooseMask.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
