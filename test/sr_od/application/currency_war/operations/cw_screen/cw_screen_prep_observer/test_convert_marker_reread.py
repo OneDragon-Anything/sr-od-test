@@ -2,8 +2,9 @@
 
 锁的设计约定:标记看不看得准由调用方交不交重新截图函数定——画面 op 传自己的截图口,单帧没看到时
 先重新截图复看,复看到一次就定「在」,连续复看没看到才定「不在」;定下的值写进状态容器,给 agent
-看的也是这个值。画面观察器(analyze_screen 的入口)不交复看函数:读屏只分析传进来的这一帧,
-传历史图也不去截当前游戏窗口(专用用例锁)。白厄不在上阵的前后排(没有标记读数)时这个字段
+看的也是这个值。画面观察器(analyze_screen 的入口)按帧来源分:实时帧(服务自己截的当前画面)
+照旧交复看函数;传历史图不交——读屏只分析传进来的这一帧,不去截当前游戏窗口
+(两种各有一条走观察器的用例锁)。白厄不在上阵的前后排(没有标记读数)时这个字段
 一步不写、不重新截图。其中真识别链的用例锁的是编排、不锁认装备读得对不对,整帧读数用的装备模板库换成
 缩小的子集(见 ``conftest.py`` 的 ``_small_frame_libraries``)。
 同目录共用的辅助函数在 ``harness.py``,环境见 ``conftest.py`` 的 ``manual_env``。
@@ -145,6 +146,38 @@ def test_observer_read_does_not_recapture(
             manual_env.ctx, image, manual_env.match.session)
 
     assert shots == [], '传图读屏不回抓实时窗口'
+
+
+def test_observer_read_recaptures_on_live_frame(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """画面观察器读实时帧(``analyze_screen`` 自己截的当前画面)照旧复看:观察器把重新截图的
+    函数交给底层,标记没看到的帧复看跑满 3 次,复看都没看到 → 报「不在」并写进状态容器
+    (读链打桩让标记复看成为唯一截图源;对比历史图那条:不交函数,零截图)。"""
+    image = _live_frame(manual_env, monkeypatch, _CLEAN_FRAME)
+    _stub_frame_readers(monkeypatch)
+    monkeypatch.setattr(marker_mod, 'CONFIRM_INTERVAL_S', 0.0)
+    monkeypatch.setattr(full_mod, 'read_prep_frame',
+                        lambda *_a, **_k: _marker_reading(False))
+    reread_results: list[bool] = [False, False, False]
+    monkeypatch.setattr(marker_mod, 'reread_seen',
+                        lambda _frame, _reading: reread_results.pop(0))
+    shots: list[MatLike | None] = []
+    real_get = manual_env.ctx.controller.get_screenshot
+
+    def recording(independent: bool = False) -> MatLike | None:
+        shots.append(real_get(independent))
+        return shots[-1]
+
+    monkeypatch.setattr(manual_env.ctx.controller, 'get_screenshot', recording)
+    receipts: list[dict] = []
+
+    rows = _rows_written_by(manual_env, lambda: receipts.append(
+        pmod.BattlePrepObserver().observe(manual_env.ctx, image, None)))
+
+    assert len(shots) == 3, '实时帧没看到标记:观察器交复看函数,底层复看 3 次'
+    assert (receipts[0]['written'], receipts[0]['extras']['phainon_convert_ready']) == (True, False)
+    assert game_state_of(manual_env.match.session).phainon_convert_ready.value is False
+    assert 'phainon_convert_ready' in _fields_written(rows)
 
 
 @pytest.mark.parametrize(('frame', 'observer_type', 'expected'), [
