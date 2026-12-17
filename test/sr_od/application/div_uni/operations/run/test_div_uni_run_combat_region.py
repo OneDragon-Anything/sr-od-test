@@ -9,7 +9,9 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),画�
 - 出生点认到提示框:先调战斗子 op(technique_first 原样传入)再走,
   不先走;打完后「往前走」步数清零重新数;
 - 没有提示框时往前走(每步 1 秒),每走一步都回画面识别重新认;
-- 没出交互提示时顺手找门板,看到门板不等走满步数就交给找入口;
+- 没出交互提示时顺手找门板,看到门板不等走满步数就交给找入口;找入口
+  的走到门前 op 带检查回调(认攻击框),路上认到敌人子 op 原地停下,
+  先调战斗子 op 打完再回来找门;
 - 右下角出「随意门」交互提示:按交互键,「楼层类型」消失(下一站加载
   动画)即以「已进入下一站」成功收场;
 - 门前提示是别的字(如实机见过的「调查」):不当失败,继续往前走;
@@ -144,7 +146,7 @@ def _stub_approach_door(monkeypatch: pytest.MonkeyPatch, ctrl: FixtureController
     calls: list[OperationResult] = []
 
     class _StubApproach:
-        def __init__(self, ctx) -> None:
+        def __init__(self, ctx, stop_check=None) -> None:
             pass
 
         def execute(self) -> OperationResult:
@@ -158,6 +160,32 @@ def _stub_approach_door(monkeypatch: pytest.MonkeyPatch, ctrl: FixtureController
 
     monkeypatch.setattr(region_mod, 'DivUniApproachDoor', _StubApproach)
     return calls
+
+
+def _stub_approach_door_with_check(monkeypatch: pytest.MonkeyPatch,
+                                   ctrl: FixtureController,
+                                   max_steps: int) -> list[str | None]:
+    """带检查回调的找入口子 op 打桩:execute 每步调一次 stop_check,返回
+    非空即以该状态成功收场(原地停下,不推进画面);走满 max_steps 没被拦下
+    视为走到门前(推进画面、返回到位)。返回 stop_check 的逐次返回值。"""
+    check_results: list[str | None] = []
+
+    class _StubApproachWithCheck:
+        def __init__(self, ctx, stop_check=None) -> None:
+            self.stop_check = stop_check
+
+        def execute(self) -> OperationResult:
+            for _ in range(max_steps):
+                status = (self.stop_check(ctrl.current_frame)
+                          if self.stop_check is not None else None)
+                check_results.append(status)
+                if status is not None:
+                    return OperationResult(success=True, status=status)
+            ctrl._advance_phase()
+            return OperationResult(success=True, status='已站在随意门正前方')
+
+    monkeypatch.setattr(region_mod, 'DivUniApproachDoor', _StubApproachWithCheck)
+    return check_results
 
 
 def _stub_return_to_spawn(monkeypatch: pytest.MonkeyPatch,
@@ -412,5 +440,57 @@ def test_second_approach_fail_fails_with_retry_status(
     assert len(return_calls) == 1, f'应调一次回出生点子 op:{return_calls}'
     assert fixture_controller.recorded_moves == [], (
         f'看到门板就交给找入口,本 op 自己不该走步:{fixture_controller.recorded_moves}')
+    assert op._watchdog_round_count <= _WatchedDivUniRunCombatRegion.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_approach_stopped_by_enemy_fights_then_enters(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """出生点没有攻击框、看得到门板:交给走到门前 op(带检查回调),它走到
+    第 3 步时出现攻击框原地停下 → 调战斗子 op 打完 → 从原地接着走到门前、
+    按门、进下一站(整段路不再遇到敌人)。"""
+    frames = [_EXPLORE_DOOR, _EXPLORE_AFTER_FIGHT, _EXPLORE_DOOR_HINT, _NEXT_STATION]
+    _require_screens(test_context, frames)
+    _stub_init(test_context, monkeypatch)
+    # 识别调用序:出生点 1 次 → 子 op 每步 1 次(第 3 步出攻击框)→
+    # 打完仗回探索 3 次(第 3 次顺手推进到门口提示帧)
+    detector = _StubDetector(
+        [([], False), ([], False), ([], False), (['界面提示可攻击'], False),
+         ([], False), ([], False), ([], True)],
+        fixture_controller)
+    monkeypatch.setattr(test_context, 'yolo_detector', detector)
+    fight_record: list[dict] = []
+    _stub_fight_op(monkeypatch, fight_record, fixture_controller)
+    check_results = _stub_approach_door_with_check(
+        monkeypatch, fixture_controller, max_steps=5)
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_DOOR},
+        {'frame': _EXPLORE_AFTER_FIGHT},
+        {'frame': _EXPLORE_DOOR_HINT,
+         'exit': ('on_key', test_context.game_config.key_interact)},
+        {'frame': _NEXT_STATION},
+    ])
+    op = _WatchedDivUniRunCombatRegion(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'路上遇敌打完应继续进门:status={result.status!r}'
+    assert result.status == DivUniRunCombatRegion.STATUS_ENTERED_NEXT, (
+        f'收场状态应为「已进入下一站」:status={result.status!r}')
+    assert check_results == [None, None, DivUniRunCombatRegion.STATUS_ENEMY_FOUND], (
+        f'子 op 应走到第 3 步才被攻击框拦下:{check_results}')
+    assert len(fight_record) == 1, (
+        f'拦下后应调一次战斗子 op,打完不再遇敌:{fight_record}')
+    walk_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(walk_moves) == 2, (
+        f'打完仗应从原地接着走 2 步到门口:{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_btn_taps == [test_context.game_config.key_interact], (
+        f'门前应按一次交互键:{fixture_controller.recorded_btn_taps}')
+    assert fixture_controller.phase_idx == 3, (
+        f'应推进到下一站画面:phase_idx={fixture_controller.phase_idx}')
     assert op._watchdog_round_count <= _WatchedDivUniRunCombatRegion.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')

@@ -16,13 +16,18 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
   接着扫描(不朝它直走),扫描停在与放弃朝向差 20 度以内时认出的门板一律不算;
 - 提示是别的字(如实机见过的「调查」):后退+横移+前进让开,左右交替,
   满 3 次让不开失败。
+- 传入 stop_check 检查回调:每轮动身(转向/走步/扫描)前调一次(键帽与
+  文字判断之后),返回非空即以该状态成功收场、那一轮不再有任何动作;
+  一直返回 None 与不传走完全一样的路。
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import pytest
+from cv2.typing import MatLike
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import (
     FixtureController,
@@ -52,8 +57,9 @@ class _WatchedDivUniApproachDoor(WatchdogOperationMixin, DivUniApproachDoor):
 
     watchdog_max_rounds: int = 160
 
-    def __init__(self, ctx: SrTestContext) -> None:
-        DivUniApproachDoor.__init__(self, ctx)
+    def __init__(self, ctx: SrTestContext,
+                 stop_check: Callable[[MatLike], str | None] | None = None) -> None:
+        DivUniApproachDoor.__init__(self, ctx, stop_check=stop_check)
         self.need_check_game_win = False  # 测试无游戏窗口,execute 期才读
 
 
@@ -490,5 +496,75 @@ def test_abandons_target_when_door_bottom_shrinks(
     assert not result.success, f'扫描封顶应有界失败:status={result.status!r}'
     assert '转了一圈没看到随意门' in (result.status or ''), (
         f'放弃后的扫描应走到封顶失败:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_stop_check_returns_status_op_stops_without_action(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """带 stop_check 回调、第 2 次被调返回一句状态:op 以那句状态成功收场,
+    收场那一轮不再有任何动作(只有第 1 轮直走的一步),也不转镜头。"""
+    _require_screens(test_context, [_EXPLORE_NO_DOOR])
+    fixture_controller.set_phases([{'frame': _EXPLORE_NO_DOOR}])
+    stop_calls: list[str | None] = []
+
+    def stop_check(screen) -> str | None:
+        stop_calls.append(1)
+        return '认到攻击框' if len(stop_calls) >= 2 else None
+
+    op = _WatchedDivUniApproachDoor(test_context, stop_check=stop_check)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'回调拦下应成功收场:status={result.status!r}'
+    assert result.status == '认到攻击框', (
+        f'收场状态应为回调返回的那句:status={result.status!r}')
+    assert len(stop_calls) == 2, (
+        f'回调应在第 2 轮拦下,之后不再有轮次:{len(stop_calls)}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(forward_moves) == 1, (
+        f'拦下前只应有第 1 轮的 1 步,拦下那轮不再有任何动作:'
+        f'{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'拦下后不应转镜头:{fixture_controller.recorded_turns}')
+    assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_stop_check_always_none_walks_same_as_without(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """带 stop_check 回调、一直返回 None:与不带回调走完全一样的路——
+    直走每轮被问一次,提示一出现就到位成功,全程不转镜头。"""
+    _require_screens(test_context, [_EXPLORE_NO_DOOR, _EXPLORE_DOOR_HINT])
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_NO_DOOR, 'exit': ('on_polls', 4)},
+        {'frame': _EXPLORE_DOOR_HINT},
+    ])
+    stop_calls: list[str | None] = []
+
+    def stop_check(screen) -> str | None:
+        stop_calls.append(None)
+        return None
+
+    op = _WatchedDivUniApproachDoor(test_context, stop_check=stop_check)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'回调放行应照常到位:status={result.status!r}'
+    assert result.status == DivUniApproachDoor.STATUS_AT_DOOR, (
+        f'收场状态应为「已站在随意门正前方」:status={result.status!r}')
+    # 3 轮直走各被问一次;到位那一轮(键帽判断命中)不再动身、不再被问
+    assert len(stop_calls) == 3, f'回调应只在动身前被调:{len(stop_calls)}'
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(forward_moves) == 3, (
+        f'应与不带回调一样只直走 3 步:{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'直走主路不应转镜头:{fixture_controller.recorded_turns}')
     assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
