@@ -10,21 +10,25 @@
   情报采集 fail 与位面详情关闭 ok 交替,旧「任一 ok 即归零」下永无出口);
 - 推进型成功清零照旧(主路径不回归):真失败 → 重派 → 成功 → 继续的
   正向面原样;
-- 链形分支(投资环境链)粘滞 fail(app 主路径默认):两 dispatch 同
-  ``chain_key`` 归组,每直调烧 2 次 fail 事件(链首+链尾),第 3 直调链首
+- 链形分支(投资环境链)分岔按真实 op 契约判:画面 op 的 ``execute`` 回
+  ``OperationResult``,分派包装把普通 fail 映射成 ``round_wait``,链首经
+  ``on_result`` 捕获的 ok 分岔——环境 op 普通 fail 本帧不派链尾、交回
+  下帧重派(guards.md §1);粘滞 fail(app 主路径默认)两 dispatch 同
+  ``chain_key`` 归组,每直调烧 1 次 fail 事件(仅链首),第 5 直调链首
   达限 → 防线交接 ``round_success``(status 以 ``STATUS_HANDOFF_PREFIX``
-  开头,后缀 = 计数键)经链首双条件透传为分支出口(链尾不空跑);
+  开头,后缀 = 计数键)经链首双条件透传为分支出口;
 - 委托清理模式(``cleanup_delegate=True``,route⑤ 专用):耗尽维持
-  ``round_fail`` 现状语义(exit 节点重试承接),链尾同样不空跑;
-- 链形分支 ok 归零:链尾 ok(备战就绪)= 画面证实推进 → 整窗归零,粘滞
-  不跨情节带病累加(轮内次序 = 链首 fail 先 tick、链尾 ok 后归零);
+  ``round_fail`` 现状语义(exit 节点重试承接),链尾同样零派发;
+- 链形分支 ok 归零:环境 op 成功 → 链尾(等待 1-1)照跑,链尾 ok(备战
+  就绪)= 画面证实推进 → 整窗归零,粘滞不跨情节带病累加;
 - 单发分支计数键 = journal 名(``chain_key`` 缺省 None 逐位不变),与
   链形键隔离。
 
-演法(粘滞形态无法实机复现,按剧本演):投资环境帧喂 OCR 假件「投资环境
-标题」——标题在入口门区内命中(过观察门)、又在卡名过滤带外被剔除 →
-act 节点「空候选 OCR 读缺」fail,与现役申报的 fail 点一致;链尾在投资
-环境帧上认不出备战画面 → 假时钟跨过超时线 fail。
+演法(粘滞形态无法实机复现,按剧本演):粘滞用例走真实环境 op——投资
+环境帧喂 OCR 假件「投资环境标题」,标题在入口门区内命中(过观察门)、
+又在卡名过滤带外被剔除 → act 节点「空候选 OCR 读缺」fail,与现役申报
+的 fail 点一致;链尾派发与否由链尾替身的构造记录观察,链尾自身行为
+归各自用例(成功链用例用剧本替身驱动链首、真链尾跑备战帧)。
 """
 
 from types import SimpleNamespace
@@ -42,6 +46,7 @@ from test.harness.run_id_clock import advancing_run_clock
 from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
 from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.operation.operation_round_result import (
+    OperationRoundResult,
     OperationRoundResultEnum,
 )
 from sr_od.application.currency_war.currency_war_config import CurrencyWarConfig
@@ -56,14 +61,8 @@ from sr_od.application.currency_war.operations.cw_loop import (
     CwLoop,
     op_fail_redispatch_tick,
 )
-from sr_od.application.currency_war.operations.cw_screen.cw_flow_const import (
-    ONE_ONE_MAX_WAIT_S,
-)
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_battle_wait import (
     SettlementState,
-)
-from sr_od.application.currency_war.operations.cw_screen.cw_screen_wait_one_one import (
-    CwScreenWaitOneOne,
 )
 
 #: 投资环境归档帧(3 选 1 modal,认不出备战画面——链尾粘滞 fail 的物理前提)。
@@ -205,11 +204,6 @@ def _make_shell(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     monkeypatch.setattr(
         'sr_od.application.currency_war.operations.decision_frame_hooks.'
         'get_project_root', lambda: tmp_path)
-    # 链尾超时留证 no-op:链尾 op 的 last_screenshot 是 fixture 帧(非
-    # None),超时路径 ``wait_one_one_timeout`` 不桩会真实写盘;no-op 与
-    # 「留证失败不阻塞停机」语义兼容。
-    monkeypatch.setattr(CwScreenWaitOneOne, 'save_screenshot',
-                        lambda self, *a, **k: '')
     shell = CwLoop.__new__(CwLoop)
     shell.ctx = test_context
     shell.last_screenshot = None
@@ -217,20 +211,41 @@ def _make_shell(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
     return ctrl, shell
 
 
-def _install_fake_monotonic(monkeypatch: pytest.MonkeyPatch,
-                            calls: list[float]) -> None:
-    """等待 1-1 轮询假时钟:第 k 次调用返回 ``k × ONE_ONE_MAX_WAIT_S``。
-    每轮观察首调设基、次调跨过超时线 → 链尾每轮恰 1 次 fail;新 op 实例
-    下一对同构,跨直调自然续走。阈值取常量单一源,不手抄 10。"""
+#: 投资环境链首的真实模块位置(链形分支内懒导入,替身要打在源模块属性上)。
+_INVEST_ENV_CLS_QNAME = ('sr_od.application.currency_war.operations.cw_screen.'
+                         'cw_screen_invest_env.CwScreenInvestEnv')
 
-    def _fake() -> float:
-        v = len(calls) * ONE_ONE_MAX_WAIT_S
-        calls.append(v)
-        return v
 
-    monkeypatch.setattr(
-        'sr_od.application.currency_war.operations.cw_screen.'
-        'cw_screen_wait_one_one._monotonic', _fake)
+class _ScriptedEnvOp:
+    """投资环境链首替身:按真实画面 op 的 ``Operation.execute`` 契约回
+    ``OperationResult``(分派包装按 ``success`` 判定,普通 fail 被映射成
+    ``round_wait``);``script`` 逐次弹出 True/False,弹完重复末项,缺省恒
+    成功。用例入口重置剧本,防类属性跨测串染。"""
+
+    script: list[bool] = []
+    _last: bool = True
+
+    def __init__(self, ctx) -> None:
+        pass
+
+    def execute(self):
+        if type(self).script:
+            type(self)._last = bool(type(self).script.pop(0))
+        return OperationResult(success=type(self)._last, status='stub-env')
+
+
+def _make_tail_probe(calls: list[str]) -> type:
+    """链尾替身类工厂:记录每次构造(= 被派发一次),按真实画面 op 契约回
+    成功 ``OperationResult``;链尾自身行为归各自的用例,这里只观察派发与否。"""
+
+    class _TailProbe:
+        def __init__(self, ctx) -> None:
+            calls.append('CwScreenWaitOneOne')
+
+        def execute(self):
+            return OperationResult(success=True, status='stub-tail')
+
+    return _TailProbe
 
 
 def test_op_fail_redispatch_tick_four_states() -> None:
@@ -386,48 +401,43 @@ def test_mixed_partial_advance_sequence(
 def test_chain_sticky_fail_reaches_redispatch_limit(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path) -> None:
-    """链形分支粘滞 fail 回归(app 主路径默认):同键双计使计数能达限,
-    防线交接 success 经链首前缀条件透传为分支出口。粘滞形态每直调烧
-    2 次 fail 事件(链首+链尾同键累加),直调 1-2 出口 WAIT、直调 3 链首
-    达限(n=5)出口交接 success(status = 前缀 + 计数键)。"""
+    """链形分支粘滞 fail 回归(app 主路径默认):普通 fail 链尾不派,同键
+    每直调烧 1 次 fail 事件(仅链首),直调 1-4 出口 WAIT、直调 5 链首达限
+    (n=5)防线交接 success 透传为分支出口(status = 前缀 + 计数键);
+    全程链尾零派发(普通 fail 后继续等 1-1 超时无意义)。"""
     _require_screens(test_context)
     ctrl, shell = _make_shell(test_context, monkeypatch, tmp_path)
-    monotonic_calls: list[float] = []
-    _install_fake_monotonic(monkeypatch, monotonic_calls)
+    tail_calls: list[str] = []
+    monkeypatch.setattr(cw_loop_module, 'CwScreenWaitOneOne',
+                        _make_tail_probe(tail_calls))
     ctrl.set_phases([{'frame': _INVEST_FRAME}])
     enter_running_state(test_context)
+    results: list[OperationRoundResult] = []
+    ns: list[int] = []
     try:
         with fast_sleep(shell):
-            res1 = shell._dispatch_identity_screen(
-                '货币战争-投资环境', ctrl.current_frame)
-            n1 = shell._op_fail_streak_n
-            key1 = shell._op_fail_streak_key
-            res2 = shell._dispatch_identity_screen(
-                '货币战争-投资环境', ctrl.current_frame)
-            n2 = shell._op_fail_streak_n
-            polls_before_limit = len(monotonic_calls)
-            res3 = shell._dispatch_identity_screen(
-                '货币战争-投资环境', ctrl.current_frame)
-            n3 = shell._op_fail_streak_n
-            polls_after_limit = len(monotonic_calls)
+            for _ in range(CwLoop.OP_FAIL_REDISPATCH_LIMIT):
+                results.append(shell._dispatch_identity_screen(
+                    '货币战争-投资环境', ctrl.current_frame))
+                ns.append(shell._op_fail_streak_n)
     finally:
         reset_running_state(test_context, shell)
 
-    assert res1.result == OperationRoundResultEnum.WAIT, (
-        f'直调 1 未达限,链尾默认映射交回主循环,实际 {res1.result}')
-    assert (n1, key1) == (2, _CHAIN_KEY), f'直调 1 应烧 2 次 fail: {n1}'
-    assert res2.result == OperationRoundResultEnum.WAIT, (
-        f'直调 2 未达限,实际 {res2.result}')
-    assert n2 == 4, f'直调 2 累计 4 次 fail: {n2}'
-    assert res3.result == OperationRoundResultEnum.SUCCESS, (
-        f'直调 3 链首达限,防线交接 success 应透传为分支出口,实际 {res3.result}')
-    assert (res3.status or '').startswith(STATUS_HANDOFF_PREFIX), (
-        f'交接出口 status 应带交接前缀(消费契约 = startswith): {res3.status}')
-    assert res3.status == f'{STATUS_HANDOFF_PREFIX}{_CHAIN_KEY}', (
-        f'交接后缀 = 触发计数键(链形分支 = chain_key): {res3.status}')
-    assert n3 == 5, f'达限时计数 = 上限值 5: {n3}'
-    assert polls_after_limit == polls_before_limit, (
-        '达限透传早退,链尾不应空跑(等待 1-1 轮询时钟不应再走)')
+    assert [r.result for r in results[:-1]] == [
+        OperationRoundResultEnum.WAIT] * (CwLoop.OP_FAIL_REDISPATCH_LIMIT - 1), (
+        f'未达限直调应按普通 fail 映射交回主循环,实际 '
+        f'{[r.result for r in results]}')
+    assert results[-1].result == OperationRoundResultEnum.SUCCESS, (
+        f'直调 {CwLoop.OP_FAIL_REDISPATCH_LIMIT} 链首达限,防线交接 success '
+        f'应透传为分支出口,实际 {results[-1].result}')
+    assert (results[-1].status or '').startswith(STATUS_HANDOFF_PREFIX), (
+        f'交接出口 status 应带交接前缀(消费契约 = startswith): '
+        f'{results[-1].status}')
+    assert results[-1].status == f'{STATUS_HANDOFF_PREFIX}{_CHAIN_KEY}', (
+        f'交接后缀 = 触发计数键(链形分支 = chain_key): {results[-1].status}')
+    assert ns == list(range(1, CwLoop.OP_FAIL_REDISPATCH_LIMIT + 1)), (
+        f'普通 fail 链尾不派,每直调烧 1 次 fail: {ns}')
+    assert tail_calls == [], f'粘滞形态链尾零派发: {tail_calls}'
     assert ctrl.recorded_clicks == [], (
         f'粘滞形态零盲点,不应有对外点击: {ctrl.recorded_clicks}')
 
@@ -437,75 +447,117 @@ def test_chain_sticky_fail_delegate_mode_keeps_fail(
         tmp_path) -> None:
     """委托清理模式(``cleanup_delegate=True``,route⑤ 专用)耗尽维持
     FAIL:委托实例失败计数从零重算,若出口也翻转成交接 success,exit
-    会误判清理完成 → 残局遗留且账面成功(静默失败)。锁 fail 出口 +
-    链尾不空跑(链首双条件 FAIL 分支的真实来源)。"""
+    会误判清理完成 → 残局遗留且账面成功(静默失败)。普通 fail 链尾不派,
+    每直调烧 1 次 fail 事件(仅链首),直调 1-4 出口 WAIT、直调 5 链首达限
+    → fail 出口;全程链尾零派发。"""
     _require_screens(test_context)
     ctrl, shell = _make_shell(test_context, monkeypatch, tmp_path,
                               cleanup_delegate=True)
-    monotonic_calls: list[float] = []
-    _install_fake_monotonic(monkeypatch, monotonic_calls)
+    tail_calls: list[str] = []
+    monkeypatch.setattr(cw_loop_module, 'CwScreenWaitOneOne',
+                        _make_tail_probe(tail_calls))
     ctrl.set_phases([{'frame': _INVEST_FRAME}])
     enter_running_state(test_context)
+    res_limit: OperationRoundResult | None = None
     try:
         with fast_sleep(shell):
-            for _ in range(2):   # 直调 1-2 未达限,烧 4 次 fail 事件
-                shell._dispatch_identity_screen(
+            for _ in range(CwLoop.OP_FAIL_REDISPATCH_LIMIT):
+                res = shell._dispatch_identity_screen(
                     '货币战争-投资环境', ctrl.current_frame)
-            polls_before_limit = len(monotonic_calls)
-            res3 = shell._dispatch_identity_screen(
-                '货币战争-投资环境', ctrl.current_frame)
-            n3 = shell._op_fail_streak_n
-            polls_after_limit = len(monotonic_calls)
+                if res.result != OperationRoundResultEnum.WAIT:
+                    res_limit = res
+                    break   # 防线出口(达限,不再无限直调)
     finally:
         reset_running_state(test_context, shell)
 
-    assert res3.result == OperationRoundResultEnum.FAIL, (
-        f'委托模式直调 3 链首达限,出口应维持 FAIL,实际 {res3.result}')
-    assert '连续 fail 超上限' in (res3.status or ''), (
-        f'委托模式防线 status 应维持现状文案: {res3.status}')
-    assert n3 == 5, f'达限时计数 = 上限值 5: {n3}'
-    assert polls_after_limit == polls_before_limit, (
-        '达限透传早退,链尾不应空跑(委托模式双条件 FAIL 分支接住)')
+    assert res_limit is not None, (
+        f'粘滞形态应在 {CwLoop.OP_FAIL_REDISPATCH_LIMIT} 次直调内达限')
+    assert res_limit.result == OperationRoundResultEnum.FAIL, (
+        f'委托模式链首达限,出口应维持 FAIL,实际 {res_limit.result}')
+    assert '连续 fail 超上限' in (res_limit.status or ''), (
+        f'委托模式防线 status 应维持现状文案: {res_limit.status}')
+    assert shell._op_fail_streak_n == CwLoop.OP_FAIL_REDISPATCH_LIMIT, (
+        f'达限时计数 = 上限值: {shell._op_fail_streak_n}')
+    assert tail_calls == [], f'委托模式链尾同样零派发: {tail_calls}'
     assert ctrl.recorded_clicks == [], (
         f'粘滞形态零盲点,不应有对外点击: {ctrl.recorded_clicks}')
 
 
-def test_chain_ok_reset_breaks_streak(
+def test_env_normal_fail_skips_tail(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path) -> None:
-    """链形分支 ok 归零回归:链尾 ok(备战就绪)= 画面证实推进 → 整窗
-    归零,粘滞不跨情节带病累加。轮内次序断言:切帧直调内链首 fail 先
-    tick(n=3)、链尾 ok 后归 0;其后新情节从 1 重数,再粘滞 2 直调不达限。"""
+    """环境 op 普通失败(真契约 ``OperationResult`` 且不成功)→ 本帧不派
+    链尾。期望表现(guards.md §1):分派包装把普通 fail 映射成 ``round_
+    wait`` 交回主循环,分岔按 ``on_result`` 捕获的 ok 判;修前按返回值
+    result 枚举判恒假,普通 fail 落到链尾(T-499 形态)。连续 fail 计数
+    仍按链键累加,普通 fail 不是防线出口。"""
     _require_screens(test_context)
     ctrl, shell = _make_shell(test_context, monkeypatch, tmp_path)
-    monotonic_calls: list[float] = []
-    _install_fake_monotonic(monkeypatch, monotonic_calls)
+    tail_calls: list[str] = []
+    monkeypatch.setattr(cw_loop_module, 'CwScreenWaitOneOne',
+                        _make_tail_probe(tail_calls))
+    _ScriptedEnvOp.script = [False]
+    _ScriptedEnvOp._last = False
+    monkeypatch.setattr(_INVEST_ENV_CLS_QNAME, _ScriptedEnvOp)
     ctrl.set_phases([{'frame': _INVEST_FRAME}])
     enter_running_state(test_context)
     try:
         with fast_sleep(shell):
-            shell._dispatch_identity_screen(
-                '货币战争-投资环境', ctrl.current_frame)   # 粘滞直调 → n=2
-            n_before_switch = shell._op_fail_streak_n
-            # 切备战帧直调:链首门 miss fail(tick)→ 链尾认出备战画面 ok(归零)。
+            res = shell._dispatch_identity_screen(
+                '货币战争-投资环境', ctrl.current_frame)
+            n = shell._op_fail_streak_n
+            key = shell._op_fail_streak_key
+    finally:
+        reset_running_state(test_context, shell)
+
+    assert res.result == OperationRoundResultEnum.WAIT, (
+        f'普通 fail 由包装映射 round_wait 交回主循环,实际 {res.result}')
+    assert tail_calls == [], (
+        f'环境 op 普通 fail 本帧不派链尾(修前落到链尾): {tail_calls}')
+    assert (n, key) == (1, _CHAIN_KEY), (
+        f'普通 fail 仍按链键累加: {(n, key)}')
+    assert not (res.status or '').startswith(STATUS_HANDOFF_PREFIX), (
+        f'普通 fail 不是防线出口,实际 {res.status!r}')
+    assert ctrl.recorded_clicks == [], (
+        f'替身链零对外点击: {ctrl.recorded_clicks}')
+
+
+def test_chain_ok_runs_tail_and_resets_streak(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path) -> None:
+    """环境 op 成功 → 链尾(等待 1-1)照跑,链尾 ok(备战就绪)= 画面证实
+    推进 → 整窗归零,粘滞不跨情节带病累加。演法:链首替身按真实 op 契约
+    回 ``OperationResult``(剧本逐次弹出)——投资环境帧 fail(链键计 1,
+    链尾不派,见上一用例)、切备战帧 ok;链尾真跑,靠框架认出备战画面归
+    零;其后新情节从 1 重数,再粘滞 2 直调不达限。"""
+    _require_screens(test_context)
+    ctrl, shell = _make_shell(test_context, monkeypatch, tmp_path)
+    tail_seen: list[int] = []
+    real_tail_cls = cw_loop_module.CwScreenWaitOneOne
+
+    class _TailProbe(real_tail_cls):
+        """链尾构造探针:快照构造时点的防线计数,锁「链尾只在链首成功后
+        派发」(链首 ok 先清窗,构造时点窗口已归零)。"""
+
+        def __init__(self, ctx):
+            super().__init__(ctx)
+            tail_seen.append(int(getattr(shell, '_op_fail_streak_n', 0)))
+
+    monkeypatch.setattr(cw_loop_module, 'CwScreenWaitOneOne', _TailProbe)
+    _ScriptedEnvOp.script = [False, True, False, False]
+    _ScriptedEnvOp._last = False
+    monkeypatch.setattr(_INVEST_ENV_CLS_QNAME, _ScriptedEnvOp)
+    ctrl.set_phases([{'frame': _INVEST_FRAME}])
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(shell):
+            res1 = shell._dispatch_identity_screen(
+                '货币战争-投资环境', ctrl.current_frame)   # 链首 fail → n=1
+            n_sticky = shell._op_fail_streak_n
+            # 切备战帧、链首成功:链尾照跑,真链尾认出备战画面 ok(归零)。
             ctrl.set_phases([{'frame': _PREP_FRAME}])
-            real_tail_cls = cw_loop_module.CwScreenWaitOneOne
-            tail_seen: list[int] = []
-
-            class _TailProbe(real_tail_cls):
-                """链尾构造探针:构造时点 = 链首 fail 已 tick、链尾 ok 未归
-                零的轮内切片,快照防线计数锁「先 tick 后归零」次序。"""
-
-                def __init__(self, ctx):
-                    super().__init__(ctx)
-                    tail_seen.append(int(getattr(shell, '_op_fail_streak_n', 0)))
-
-            cw_loop_module.CwScreenWaitOneOne = _TailProbe
-            try:
-                res_switch = shell._dispatch_identity_screen(
-                    '货币战争-投资环境', ctrl.current_frame)
-            finally:
-                cw_loop_module.CwScreenWaitOneOne = real_tail_cls
+            res_ok = shell._dispatch_identity_screen(
+                '货币战争-投资环境', ctrl.current_frame)
             n_after_reset = shell._op_fail_streak_n
             key_after_reset = shell._op_fail_streak_key
             # 再粘滞 2 直调(投资环境帧):新情节从 1 重数,不达限。
@@ -518,18 +570,21 @@ def test_chain_ok_reset_breaks_streak(
     finally:
         reset_running_state(test_context, shell)
 
-    assert n_before_switch == 2, f'切帧前粘滞计数: {n_before_switch}'
-    assert res_switch.result == OperationRoundResultEnum.WAIT, (
-        f'链首 fail 被吸收映射(未达限),链尾应照跑交回,实际 {res_switch.result}')
-    assert tail_seen == [3], (
-        f'链尾构造时点应见链首 fail 已 tick 的瞬时计数 3: {tail_seen}')
+    assert res1.result == OperationRoundResultEnum.WAIT, (
+        f'链首普通 fail 映射交回主循环,实际 {res1.result}')
+    assert n_sticky == 1, f'粘滞直调计 1(链尾不派): {n_sticky}'
+    assert res_ok.result == OperationRoundResultEnum.WAIT, (
+        f'链首成功后链尾照跑,链尾默认映射交回,实际 {res_ok.result}')
+    assert tail_seen == [0], (
+        f'链尾只在链首成功的那帧派发一次,构造时点窗口已由链首 ok 归零: '
+        f'{tail_seen}')
     assert n_after_reset == 0 and key_after_reset is None, (
         f'链尾 ok 后整窗归零: n={n_after_reset} key={key_after_reset}')
     assert res_post1.result == OperationRoundResultEnum.WAIT, (
         f'新情节直调 1 未达限,实际 {res_post1.result}')
     assert res_post2.result == OperationRoundResultEnum.WAIT, (
         f'新情节直调 2 未达限,实际 {res_post2.result}')
-    assert n_final == 4, f'归零后新情节重数至 4(未达限): {n_final}'
+    assert n_final == 2, f'归零后新情节重数至 2(未达限): {n_final}'
 
 
 def test_single_dispatch_streak_key_uses_journal_name(
