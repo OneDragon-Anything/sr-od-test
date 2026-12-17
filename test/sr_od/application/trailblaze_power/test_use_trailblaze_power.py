@@ -26,16 +26,28 @@ from test.harness.fixture_controller import (
     reset_running_state,
 )
 
+from one_dragon.base.geometry.point import Point
 from sr_od.application.trailblaze_power import use_trailblaze_power as use_tp_module
-from sr_od.application.trailblaze_power.use_trailblaze_power import UseTrailblazePower
+from sr_od.application.trailblaze_power.use_trailblaze_power import (
+    OrnamentRowParams,
+    UseTrailblazePower,
+)
+from sr_od.interastral_peace_guide.cultivation_target_reader import CultivationTargetRow
 from sr_od.interastral_peace_guide.guide_def import (
+    CultivationTargetBand,
     GuideCategory,
     GuideMission,
     GuideTab,
 )
+from sr_od.interastral_peace_guide.guide_enter_cultivation_target_row import (
+    GuideEnterCultivationTargetRow,
+)
 from sr_od.operations.challenge.quick_sweep_by_ticket import QuickSweepByTicket
 
 _PANEL = ('挑战副本', '拟造花萼-金-面板行未上移')
+_BUD_RED_PANEL = ('挑战副本', '拟造花萼赤-挑战面板')
+_CAVERN_PANEL = ('挑战副本', '侵蚀隧洞-面板行上移')
+_ORNAMENT_PANEL = ('挑战副本', '位面饰品提取-无存档')
 _POPUP = ('开拓力补充弹窗', '默认')
 _BATTLE = ('战斗画面', '战斗中')
 _SUCCESS = ('战斗画面', '挑战成功')
@@ -66,6 +78,22 @@ def _make_mission(cate_cn: str = '拟造花萼（赤）') -> GuideMission:
     return GuideMission(cate, '虚无之蕾', power=10)
 
 
+def _make_entry_mission(cate_cn: str, power: int = 10,
+                        bands: tuple[CultivationTargetBand, ...] = (CultivationTargetBand.MATERIAL,)
+                        ) -> GuideMission:
+    """入口型条目对象(「按养成目标」),带三个入口字段。"""
+    cate = GuideCategory(GuideTab('生存索引'), cate_cn)
+    page = GuideCategory(GuideTab('生存索引'), '培养目标')
+    return GuideMission(cate, '按养成目标', power=power,
+                        target_page=page, target_bands=bands, target_cate=cate)
+
+
+def _make_row(enter_y: int, band: CultivationTargetBand,
+              gap: int | None, unit_power: int | None) -> CultivationTargetRow:
+    return CultivationTargetRow(enter_point=Point(1540, enter_y), band=band,
+                                gap=gap, unit_power=unit_power)
+
+
 class _WatchedUseTP(WatchdogOperationMixin, UseTrailblazePower):
     """流程测试用 op:轮次超限自动停,免游戏窗口检查。"""
 
@@ -73,11 +101,15 @@ class _WatchedUseTP(WatchdogOperationMixin, UseTrailblazePower):
 
     def __init__(self, ctx: SrTestContext, mission: GuideMission, *,
                  plan_times: int, on_battle_success=None,
-                 use_fast_ticket: bool = False, quick_restore: bool = True) -> None:
+                 use_fast_ticket: bool = False, quick_restore: bool = True,
+                 max_power: int = 0, ornament: OrnamentRowParams | None = None,
+                 skip_transport: bool = False) -> None:
         UseTrailblazePower.__init__(self, ctx, mission, team_num=1, plan_times=plan_times,
                                     on_battle_success=on_battle_success,
                                     use_fast_ticket=use_fast_ticket,
-                                    quick_restore=quick_restore)
+                                    quick_restore=quick_restore,
+                                    max_power=max_power, ornament=ornament,
+                                    skip_transport=skip_transport)
         self.need_check_game_win = False
 
 
@@ -85,6 +117,11 @@ def _stub_op_click(screen_name: str, area_name: str):
     """子 op 桩:execute 时点击指定 area 中心(驱动 fixture 帧推进)后返回成功。"""
 
     class _StubOp:
+        # GuideTransport 在入口分支会读这三个属性,桩一律带上(非传送桩恒空)
+        target_row = None
+        target_band_above = CultivationTargetBand.MATERIAL
+        target_rows: tuple = ()
+
         def __init__(self, ctx, *args, **kwargs):
             self._ctx = ctx
 
@@ -257,9 +294,10 @@ class TestSwitchNode:
 
     def test_goal_adjusts_when_turn_on(self, test_context: SrTestContext,
                                        monkeypatch: pytest.MonkeyPatch) -> None:
-        """培养目标要调成开(缺省) → 照常调单元(它的面板就是普通挑战副本面板,有这个开关)。"""
+        """入口型条目要调成开(缺省) → 照常调单元(它的面板就是普通挑战副本面板,有这个开关)。"""
         captured = _install_switch_stub(monkeypatch)
-        op = self._make_op(test_context, cate_cn='培养目标')
+        op = UseTrailblazePower(test_context, _make_entry_mission('拟造花萼（金）'), team_num=1,
+                                plan_times=1, quick_restore=True)
 
         result = op._adjust_quick_restore_switch()
 
@@ -269,9 +307,10 @@ class TestSwitchNode:
 
     def test_goal_adjusts_when_turn_off(self, test_context: SrTestContext,
                                         monkeypatch: pytest.MonkeyPatch) -> None:
-        """培养目标要调成关 → 照常调单元。"""
+        """入口型条目要调成关 → 照常调单元。"""
         captured = _install_switch_stub(monkeypatch)
-        op = self._make_op(test_context, cate_cn='培养目标', quick_restore=False)
+        op = UseTrailblazePower(test_context, _make_entry_mission('拟造花萼（金）'), team_num=1,
+                                plan_times=1, quick_restore=False)
 
         result = op._adjust_quick_restore_switch()
 
@@ -283,19 +322,20 @@ class TestSwitchNode:
 class TestSwitchFailFlow:
     """调开关不成的整轮行为(剧本)。"""
 
-    @pytest.mark.parametrize('cate_cn, quick_restore', [
-        ('拟造花萼（赤）', True),
-        ('培养目标', True),
-    ])
+    @pytest.mark.parametrize('mission,max_power', [
+        # 普通副本:传送桩直通调开关;入口型条目:传送桩带「已选择」经「认出真实副本」再调
+        (lambda: _make_mission('拟造花萼（赤）'), 0),
+        (lambda: _make_entry_mission('拟造花萼（金）'), 10),
+    ], ids=['normal', 'entry'])
     def test_switch_fail_stops_before_challenge(
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
-            cate_cn: str, quick_restore: bool) -> None:
-        """调开关不成(普通副本 / 培养目标) → 这一轮失败:不点挑战、不回大世界。"""
+            mission, max_power: int) -> None:
+        """调开关不成(普通副本 / 入口型条目) → 这一轮失败:不点挑战、不回大世界。"""
         _install_switch_stub(monkeypatch, success=False, status='不在挑战副本面板')
         _install_flow_stubs(monkeypatch)
         back_calls = _install_back_stub(monkeypatch)
-        op = _WatchedUseTP(test_context, _make_mission(cate_cn), plan_times=1,
-                           quick_restore=quick_restore)
+        op = _WatchedUseTP(test_context, mission(), plan_times=1,
+                           quick_restore=True, max_power=max_power)
 
         ctrl, result = _run_flow(test_context, monkeypatch, op, [{'frame': _PANEL}])
 
@@ -410,17 +450,17 @@ class TestDecideAndChooseTimes:
         assert result.is_success
         assert constructed == [(1, '其他')]
 
-    def test_cultivation_goal_never_sweeps(
+    def test_entry_mission_follows_fast_ticket_switch(
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-        """培养目标即使开了快速刷取也不走券。"""
+        """入口型条目跟随快速刷取开关:开关开着就走券,不再排除养成目标。"""
         _install_sweep_stub(monkeypatch, times_swept=1)
-        op = UseTrailblazePower(test_context, _make_mission('培养目标'), team_num=1,
+        op = UseTrailblazePower(test_context, _make_entry_mission('拟造花萼（赤）'), team_num=1,
                                 plan_times=1, use_fast_ticket=True)
 
         result = op._decide_use_fast_ticket()
 
         assert result.is_success
-        assert result.status == '不走券'
+        assert result.status == '走券'
 
     def test_fast_ticket_off_never_sweeps(
             self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -570,3 +610,339 @@ class TestPopupCancelFlow:
         assert _clicks_in_rect(ctrl, _CANCEL_RECT) == 3
         assert back_calls == [1]
         assert result.success
+
+
+def _install_entry_transport(monkeypatch: pytest.MonkeyPatch,
+                             target_row: CultivationTargetRow,
+                             rows: tuple[CultivationTargetRow, ...] = (),
+                             band_above: CultivationTargetBand = CultivationTargetBand.MATERIAL
+                             ) -> dict:
+    """传送桩:带选行结果,按「已选择」成功返回(入口型条目的正常传送结局)。"""
+    captured: dict = {}
+
+    class _StubTransport:
+        def __init__(self, ctx, mission, max_power: int = 0, ornament_qty: int = 0):
+            captured.update(max_power=max_power, ornament_qty=ornament_qty)
+            self.target_row = target_row
+            self.target_band_above = band_above
+            self.target_rows = tuple(rows)
+
+        def execute(self):
+            return SimpleNamespace(success=True, status='已选择', data=None)
+
+    monkeypatch.setattr(use_tp_module, 'GuideTransport', _StubTransport)
+    return captured
+
+
+def _install_row_enter(monkeypatch: pytest.MonkeyPatch,
+                       script: list[dict]) -> list[dict]:
+    """选行桩(GuideEnterCultivationTargetRow):按脚本逐次返回;记录每次构造参数。
+
+    script 每项 {'result': 轮次结果, 'selected_row': 行或 None}。"""
+    calls: list[dict] = []
+    idx = {'i': 0}
+
+    class _StubRowEnter:
+        # 生产代码按这两个状态字分支,桩类带同名常量
+        STATUS_IDLE = GuideEnterCultivationTargetRow.STATUS_IDLE
+        STATUS_ENTERED = GuideEnterCultivationTargetRow.STATUS_ENTERED
+
+        def __init__(self, ctx, mission, max_power: int = 0, ornament_qty: int = 0,
+                     after_y: int = -1, band_above=CultivationTargetBand.MATERIAL):
+            calls.append({'after_y': after_y, 'band_above': band_above,
+                          'max_power': max_power, 'ornament_qty': ornament_qty})
+            self.selected_row = None
+
+        def execute(self):
+            item = script[min(idx['i'], len(script) - 1)]
+            self.selected_row = item.get('selected_row')
+            idx['i'] += 1
+            return item['result']
+
+    monkeypatch.setattr(use_tp_module, 'GuideEnterCultivationTargetRow', _StubRowEnter)
+    return calls
+
+
+def _install_oe_stub(monkeypatch: pytest.MonkeyPatch,
+                     reward_calls: list[int] | None = None) -> dict:
+    """位面饰品提取执行链桩:记录构造参数与构造次数;execute 按给定次数调取奖励回调后成功。"""
+    captured: dict = {'constructed': 0}
+
+    class _StubOe:
+        def __init__(self, ctx, mission, run_times: int, diff: int, file_num: int,
+                     team_name: str, support_character,
+                     get_reward_callback=None, quick_restore: bool = True,
+                     skip_transport: bool = False):
+            captured['constructed'] += 1
+            captured.update(mission=mission, run_times=run_times, diff=diff,
+                            file_num=file_num, team_name=team_name,
+                            support_character=support_character,
+                            quick_restore=quick_restore, skip_transport=skip_transport,
+                            callback=get_reward_callback)
+
+        def execute(self):
+            if captured['callback'] is not None and reward_calls:
+                for qty in reward_calls:
+                    captured['callback'](qty)
+            return SimpleNamespace(success=True, status='刷完', data=None)
+
+    monkeypatch.setattr(use_tp_module, 'ChallengeOrnamentExtraction', _StubOe)
+    return captured
+
+
+def _stub_panel_title(op: UseTrailblazePower, monkeypatch: pytest.MonkeyPatch,
+                      titles: list[str]) -> None:
+    """标题读数桩:按调用次序逐个返回(最后一个重复返回)。"""
+    idx = {'i': 0}
+
+    def _fake_title() -> str:
+        title = titles[min(idx['i'], len(titles) - 1)]
+        idx['i'] += 1
+        return title
+
+    monkeypatch.setattr(op, '_read_panel_title', _fake_title)
+
+
+def _stub_find_areas(op: UseTrailblazePower, monkeypatch: pytest.MonkeyPatch,
+                     scene: set[tuple[str, str]]) -> None:
+    """区域查找桩:命中表里的 (画面, 区域),其余不命中(有存档面板的判定用)。"""
+
+    def _fake_find(screen, screen_name, area_name, **kwargs):
+        return SimpleNamespace(is_success=(screen_name, area_name) in scene)
+
+    monkeypatch.setattr(op, 'round_by_find_area', _fake_find)
+
+
+class TestEntryMissionFlow:
+    """入口型条目(「按养成目标」)的完整流程(剧本)。"""
+
+    def test_material_row_counts_power_and_gap(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """材料行:次数 = min(计划 5, 可用开拓力 53 ÷ 单次 10) = 5,缺口 128 不构成上限;
+        券刷 5 次记账 (5, 50)。"""
+        _require_frames(test_context, [_BUD_RED_PANEL])
+        row = _make_row(438, CultivationTargetBand.MATERIAL, 128, 10)
+        _install_row_enter(monkeypatch, [])
+        _install_flow_stubs(monkeypatch)
+        _install_entry_transport(monkeypatch, row, rows=(row,))
+        _install_switch_stub(monkeypatch)
+        sweep_captured = _install_sweep_stub(monkeypatch, times_swept=5)
+        back_calls = _install_back_stub(monkeypatch)
+        calls: list[tuple[int, int]] = []
+        op = _WatchedUseTP(test_context, _make_entry_mission('拟造花萼（赤）'), plan_times=5,
+                           on_battle_success=lambda t, p: calls.append((t, p)),
+                           use_fast_ticket=True, max_power=53)
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op,
+                                 [{'frame': _BUD_RED_PANEL}])
+
+        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
+        assert op.plan_times == 5
+        assert op.resolved.mission.cate.cn == '拟造花萼（赤）'
+        assert op.resolved.unit_power == 10
+        assert sweep_captured['unit_power'] == 10
+        assert sweep_captured['max_times'] == 5
+        assert calls == [(5, 50)]
+        assert back_calls == [1]
+
+    def test_recommend_row_no_gap_limit(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """隧洞遗器推荐行(gap=None):次数就是计划次数 6,不设缺口上限;记账 (6, 240)。"""
+        _require_frames(test_context, [_CAVERN_PANEL])
+        row = _make_row(700, CultivationTargetBand.CAVERN, None, 40)
+        _install_row_enter(monkeypatch, [])
+        _install_flow_stubs(monkeypatch)
+        _install_entry_transport(monkeypatch, row, rows=(row, row), band_above=CultivationTargetBand.CAVERN)
+        _install_switch_stub(monkeypatch)
+        sweep_captured = _install_sweep_stub(monkeypatch, times_swept=6)
+        back_calls = _install_back_stub(monkeypatch)
+        calls: list[tuple[int, int]] = []
+        mission = _make_entry_mission('侵蚀隧洞', power=40,
+                                      bands=(CultivationTargetBand.CAVERN,))
+        op = _WatchedUseTP(test_context, mission, plan_times=6,
+                           on_battle_success=lambda t, p: calls.append((t, p)),
+                           use_fast_ticket=True, max_power=240)
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op,
+                                 [{'frame': _CAVERN_PANEL}])
+
+        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
+        assert op.plan_times == 6
+        assert op.resolved.mission.cate.cn == '侵蚀隧洞'
+        assert sweep_captured['unit_power'] == 40
+        assert calls == [(6, 240)]
+        assert back_calls == [1]
+
+    def test_stop_early_on_small_gap(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """提前停:缺口 2 比剩余计划次数小,这一次只打 2 次。"""
+        _require_frames(test_context, [_BUD_RED_PANEL])
+        row = _make_row(438, CultivationTargetBand.MATERIAL, 2, 10)
+        _install_row_enter(monkeypatch, [])
+        _install_flow_stubs(monkeypatch)
+        _install_entry_transport(monkeypatch, row, rows=(row,))
+        _install_switch_stub(monkeypatch)
+        _install_sweep_stub(monkeypatch, times_swept=2)
+        _install_back_stub(monkeypatch)
+        calls: list[tuple[int, int]] = []
+        op = _WatchedUseTP(test_context, _make_entry_mission('拟造花萼（赤）'), plan_times=6,
+                           on_battle_success=lambda t, p: calls.append((t, p)),
+                           use_fast_ticket=True, max_power=300)
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op,
+                                 [{'frame': _BUD_RED_PANEL}])
+
+        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
+        assert op.plan_times == 2
+        assert calls == [(2, 20)]
+
+    def test_unknown_title_switches_row_then_skips(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """面板标题认不出:点关闭退面板、带着 after_y 和 band_above 跑换行再进;
+        换行以后没有可刷的行时回大世界、以「培养目标本次不刷」成功结束,记账回调没被调用。"""
+        _require_frames(test_context, [_PANEL])
+        row = _make_row(438, CultivationTargetBand.MATERIAL, 128, 10)
+        idle_result = SimpleNamespace(success=True,
+                                      status=GuideEnterCultivationTargetRow.STATUS_IDLE,
+                                      data='培养目标页的材料行里没有进到本类型副本的行')
+        enter_calls = _install_row_enter(monkeypatch, [{'result': idle_result}])
+        _install_flow_stubs(monkeypatch)
+        _install_entry_transport(monkeypatch, row, rows=(row, row, row),
+                                 band_above=CultivationTargetBand.CAVERN)
+        _install_switch_stub(monkeypatch)
+        _install_sweep_stub(monkeypatch)
+        back_calls = _install_back_stub(monkeypatch)
+        calls: list[tuple[int, int]] = []
+        op = _WatchedUseTP(test_context, _make_entry_mission('拟造花萼（赤）'), plan_times=6,
+                           on_battle_success=lambda t, p: calls.append((t, p)),
+                           max_power=240)
+        _stub_panel_title(op, monkeypatch, ['页面上没有这个副本'])
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op, [{'frame': _PANEL}])
+
+        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
+        assert result.status == UseTrailblazePower.STATUS_TARGET_SKIPPED
+        assert '换行以后没有可刷的行' in (result.data or '')
+        assert enter_calls[0]['after_y'] == 438
+        assert enter_calls[0]['band_above'] == CultivationTargetBand.CAVERN
+        assert calls == []
+        assert back_calls == [1]
+        assert ctrl.click_hit_area('挑战副本', '按钮-关闭副本')
+
+    def test_wrong_type_switches_row_then_runs(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """面板标题认出别的类型:走「不是本类型,换行」,带着 after_y 换行再进;
+        换成认出本类型时照常往下刷。"""
+        _require_frames(test_context, [_PANEL])
+        first_row = _make_row(438, CultivationTargetBand.MATERIAL, 20, 10)
+        second_row = _make_row(573, CultivationTargetBand.MATERIAL, 50, 10)
+        entered_result = SimpleNamespace(success=True,
+                                         status=GuideEnterCultivationTargetRow.STATUS_ENTERED)
+        enter_calls = _install_row_enter(monkeypatch, [
+            {'result': entered_result, 'selected_row': second_row},
+        ])
+        _install_flow_stubs(monkeypatch)
+        _install_entry_transport(monkeypatch, first_row, rows=(first_row, second_row))
+        _install_switch_stub(monkeypatch)
+        _install_sweep_stub(monkeypatch, times_swept=2)
+        _install_back_stub(monkeypatch)
+        calls: list[tuple[int, int]] = []
+        op = _WatchedUseTP(test_context, _make_entry_mission('拟造花萼（金）'), plan_times=2,
+                           on_battle_success=lambda t, p: calls.append((t, p)),
+                           use_fast_ticket=True, max_power=20)
+        _stub_panel_title(op, monkeypatch, ['丰饶之蕾・拟造花萼（赤）', '回忆之蕾・拟造花萼（金）'])
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op, [{'frame': _PANEL}])
+
+        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
+        assert enter_calls[0]['after_y'] == 438
+        assert op.plan_times == 2
+        assert op.resolved.mission.cate.cn == '拟造花萼（金）'
+        assert calls == [(2, 20)]
+
+    def test_ornament_row_without_file_switches_row(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """位面饰品面板没有存档:点关闭退面板,换行再进收到的 after_y 是刚试过的那一行。"""
+        _require_frames(test_context, [_ORNAMENT_PANEL])
+        row = _make_row(680, CultivationTargetBand.ORNAMENT, None, 40)
+        idle_result = SimpleNamespace(success=True,
+                                      status=GuideEnterCultivationTargetRow.STATUS_IDLE,
+                                      data='培养目标页没有位面饰品推荐行')
+        enter_calls = _install_row_enter(monkeypatch, [{'result': idle_result}])
+        _install_flow_stubs(monkeypatch)
+        _install_entry_transport(monkeypatch, row, rows=(row, row))
+        _install_switch_stub(monkeypatch)
+        back_calls = _install_back_stub(monkeypatch)
+        mission = _make_entry_mission('饰品提取', power=40,
+                                      bands=(CultivationTargetBand.ORNAMENT,))
+        op = _WatchedUseTP(test_context, mission, plan_times=2, max_power=20,
+                           ornament=OrnamentRowParams(qty=1))
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op,
+                                 [{'frame': _ORNAMENT_PANEL}])
+
+        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
+        assert result.status == UseTrailblazePower.STATUS_TARGET_SKIPPED
+        # 收尾原因以最后一步(换行以后没有可刷的行)为准,存档缺失只体现在中途换行
+        assert '换行以后没有可刷的行' in (result.data or '')
+        assert enter_calls[0]['after_y'] == 680
+        assert back_calls == [1]
+        assert ctrl.click_hit_area('挑战副本', '按钮-关闭副本')
+
+    def test_ornament_row_with_file_runs_extraction(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """位面饰品面板有存档:交给执行链,次数 = min(计划 4, 开拓力 45 ÷ 40 + 沉浸器 2) = 3,
+        skip_transport 与存档、预设编队照传;执行链报 2 场时记账回调收到 2。"""
+        _require_frames(test_context, [_ORNAMENT_PANEL])
+        row = _make_row(680, CultivationTargetBand.ORNAMENT, None, 40)
+        _install_entry_transport(monkeypatch, row, rows=(row,))
+        _install_row_enter(monkeypatch, [])
+        _install_switch_stub(monkeypatch)
+        rewards: list[int] = []
+        oe_captured = _install_oe_stub(monkeypatch, reward_calls=[2])
+        mission = _make_entry_mission('饰品提取', power=40,
+                                      bands=(CultivationTargetBand.ORNAMENT,))
+        op = _WatchedUseTP(test_context, mission, plan_times=4, max_power=45,
+                           ornament=OrnamentRowParams(qty=2, file_num=2, team_name='配队1',
+                                                      on_reward=rewards.append))
+        _stub_find_areas(op, monkeypatch, {('饰品提取', '按钮-切换存档入口')})
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op,
+                                 [{'frame': _ORNAMENT_PANEL}])
+
+        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
+        assert op.resolved.mission.mission_name == '坚城不倒'
+        assert op.resolved.unit_power == 40
+        assert op.ornament_diff == 'V'
+        assert oe_captured['run_times'] == 3
+        assert oe_captured['skip_transport'] is True
+        assert oe_captured['file_num'] == 2
+        assert oe_captured['team_name'] == '配队1'
+        assert rewards == [2]
+
+    def test_ornament_row_unaffordable_skips(
+            self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+        """位面饰品面板刷不起(没开拓力也没沉浸器):以「培养目标本次不刷」成功结束,
+        不交给执行链、不花任何东西。"""
+        _require_frames(test_context, [_ORNAMENT_PANEL])
+        row = _make_row(680, CultivationTargetBand.ORNAMENT, None, 40)
+        _install_entry_transport(monkeypatch, row, rows=(row,))
+        _install_row_enter(monkeypatch, [])
+        _install_switch_stub(monkeypatch)
+        oe_captured = _install_oe_stub(monkeypatch)
+        back_calls = _install_back_stub(monkeypatch)
+        mission = _make_entry_mission('饰品提取', power=40,
+                                      bands=(CultivationTargetBand.ORNAMENT,))
+        op = _WatchedUseTP(test_context, mission, plan_times=4, max_power=0,
+                           ornament=OrnamentRowParams(qty=0))
+        _stub_find_areas(op, monkeypatch, {('饰品提取', '按钮-切换存档入口')})
+
+        ctrl, result = _run_flow(test_context, monkeypatch, op,
+                                 [{'frame': _ORNAMENT_PANEL}])
+
+        assert result.success, f'status={result.status};phase={ctrl.phase_idx}'
+        assert result.status == UseTrailblazePower.STATUS_TARGET_SKIPPED
+        assert '开拓力和沉浸器不够刷位面饰品推荐行' in (result.data or '')
+        assert oe_captured['constructed'] == 0
+        assert back_calls == [1]
+        assert ctrl.click_hit_area('挑战副本', '按钮-关闭副本')

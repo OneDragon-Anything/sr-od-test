@@ -154,6 +154,31 @@ def _make_mission() -> MagicMock:
     return mission
 
 
+def test_skip_transport_starts_at_panel(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """skip_transport=True 时不跑 GuideTransport,「传送」节点直接成功,
+    接着走到「调快捷补充开关」(起点已在位面饰品提取面板的路径)。"""
+    _require_frames(test_context, [_PANEL_FRAME])
+    fixture_controller.set_phases([{'frame': _PANEL_FRAME}])
+    _stub_screen_utils(monkeypatch, fixture_controller, {})
+    _stub_sub_ops(monkeypatch)
+    switch_cls = MagicMock(return_value=_stub_op(OperationResult(success=False, status='不在面板')))
+    monkeypatch.setattr(oe_module, 'SetQuickRestoreSwitch', switch_cls)
+
+    op = _WatchedOe(test_context, mission=_make_mission(), run_times=1,
+                    skip_transport=True)
+    result = _run(test_context, op)
+
+    assert oe_module.GuideTransport.call_count == 0
+    # 直接走到调开关:开关单元被调用(这里桩成失败,flow 在此处止步即可证明走到了)
+    assert switch_cls.call_count == 1
+    assert not result.success
+    assert result.status == '游戏开关调不成：不在面板'
+
+
 def test_choose_times_called_for_single_run_and_default_quick_restore(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
