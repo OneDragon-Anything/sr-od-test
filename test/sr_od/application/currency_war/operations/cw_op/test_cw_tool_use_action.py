@@ -16,9 +16,9 @@
 - 拖到角色上时目标格是未知件(有东西但认不出)→ 构造 op 时抛 ValueError、零拖拽;带
   ``force_unknown=True`` 构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」);
 - equip 模式落点禁入装备栏左列(tgt_cx < 1800):构造 op 抛 ValueError 带纠正文案
-  (游戏拖放落点命中判定不认左列,放左列格会登记到同行右列装备;出处 = 探索报告
-  2026-12-06「货币战争-备战-装备栏拖拽落点」§修法 A①);左列件当拖拽源不受限,
-  char 模式与材料带源坐标不受守卫波及;sim 形态(机械 IO 不可达)占位坐标不判列。
+  (游戏里拖到哪一格都行,是机器拖拽放到左列格会被游戏认成同一行右列的装备,原因在查);
+  左列件当拖拽源不受限,char 模式与材料带源坐标不受守卫波及;sim 形态(机械 IO 不可达)
+  占位坐标不判列。
 
 回执形态与没有对局上下文时的入口失败由注册表参数化测试统一锁
 (operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
@@ -149,9 +149,8 @@ def test_guard_assertions(tool_ctx, monkeypatch) -> None:
 def test_equip_tgt_left_column_rejected_at_construction(
         tool_ctx, monkeypatch) -> None:
     """equip 模式落点在装备栏左列(tgt_cx=1768,槽 10..15 格心 x≈1768):
-    构造 op 抛 ValueError 带纠正文案(引导改传同行右列槽),零拖拽。
-    出处 = 探索报告 2026-12-06「货币战争-备战-装备栏拖拽落点」§修法 A①
-    (游戏拖放落点命中判定不认左列,放左列格会登记到同行右列装备)。"""
+    构造 op 抛 ValueError 带纠正文案(引导改传同行右列槽),零拖拽
+    (机器拖拽放到左列格会被游戏认成同行右列的装备,原因在查)。"""
     _attach_match(tool_ctx, monkeypatch)
     controller = tool_ctx.controller
     param = CwActionFurnaceUseParam(
