@@ -1,7 +1,8 @@
-"""TrailblazePowerConfig 缺省值、落盘、循环清零与预算纯函数测试。
+"""TrailblazePowerConfig 缺省值、落盘、循环清零、预算纯函数与「本次跳过」测试。
 
 锁的期望表现(出处:src/sr_od/application/trailblaze_power/trailblaze_power_config.py
-的 quick_restore / use_fast_ticket / plan_reset_dt / check_plan_run_times / compute_power_budget):
+的 quick_restore / use_fast_ticket / plan_reset_dt / check_plan_run_times / compute_power_budget
+/ get_next_plan / add_plan):
 - 旧配置文件没有新键时,「快捷补充开拓力」缺省 = 开、「快速刷取」缺省 =「不使用」、
   刷新日为空串(空串当成「和今天不同的日子」,升级后第一次全跑满照常清零)。
 - save() 落盘数据多写 quick_restore / use_fast_ticket / plan_reset_dt 三项,计划列表不丢;
@@ -9,6 +10,10 @@
 - check_plan_run_times 四条规则:没有计划不动;没全跑满不动(保留进度);全部跑满时
   「循环执行」开着、或者到了新的游戏刷新日才清零并记下日子;开关关着且这一天已经清过不动。
 - compute_power_budget:开关关 = 只算当前开拓力;开 = 开拓力 + 后备 + 燃料按 FUEL_POWER 整份折算。
+- 「本次跳过」(出处:src/sr_od/application/trailblaze_power/trailblaze_power_config.py
+  的 get_next_plan / check_plan_run_times / add_plan):已跳过的项不被
+  get_next_plan 取到;清零时已跳过的项算跑满、已运行次数置 0(不照旧减成负数);
+  add_plan 的默认取第一个具体副本,不取排第一的「按养成目标」。
 
 配置落盘一律经工作目录重定向进 pytest 的 tmp_path,不碰真实配置。
 """
@@ -24,16 +29,22 @@ from sr_od.application.trailblaze_power.trailblaze_power_config import (
     FUEL_POWER,
     FastTicketEnum,
     TrailblazePowerConfig,
+    TrailblazePowerPlanItem,
     compute_power_budget,
 )
 from sr_od.interastral_peace_guide.guide_data import SrGuideData
+from sr_od.interastral_peace_guide.guide_def import GuideCategory, GuideMission
 
 CURRENT_DT = '2026-12-15'
 
 
 @pytest.fixture(scope='session')
 def plan_mission_id() -> str:
-    """从提交进仓的指南资产里选一个体力计划关卡 id,保证计划项过得了 init_plan_list 的旧数据过滤。"""
+    """从提交进仓的指南资产里选一个体力计划关卡 id,保证计划项过得了 init_plan_list 的旧数据过滤。
+
+    取数排第一的是该分类的入口型条目「按养成目标」——它同样是可解析的合法关卡 id;
+    需要具体副本的用例用 ``_concrete_mission`` 显式取,不要用本夹具。
+    """
     data = SrGuideData()
     category = data.get_category_list_in_power_plan()[0].value
     mission = data.get_mission_list_in_power_plan(category)[0].value
@@ -79,6 +90,30 @@ def _write_config_file(tmp_path: Path, plan_entries: list[dict], loop: bool,
     config_dir.mkdir(parents=True, exist_ok=True)
     (config_dir / 'trailblaze_power.yml').write_text(
         yaml.dump(data, allow_unicode=True, sort_keys=False), encoding='utf-8')
+
+
+def _power_category(data: SrGuideData, cn: str) -> GuideCategory:
+    """按中文名取体力计划分类。"""
+    return next(i.value for i in data.get_category_list_in_power_plan() if i.value.cn == cn)
+
+
+def _entry_mission(data: SrGuideData, cate_cn: str) -> GuideMission:
+    """分类的「按养成目标」条目(真实数据取数排第一,由 test_guide_data 锁)。"""
+    return data.get_mission_list_in_power_plan(_power_category(data, cate_cn))[0].value
+
+
+def _concrete_mission(data: SrGuideData, cate_cn: str) -> GuideMission:
+    """分类的第一个具体副本(排第一的是「按养成目标」,其后是具体副本)。"""
+    return data.get_mission_list_in_power_plan(_power_category(data, cate_cn))[1].value
+
+
+def _plan_item(mission: GuideMission, plan_times: int, run_times: int = 0,
+               skipped: bool = False) -> TrailblazePowerPlanItem:
+    """一条计划项,可带「本次跳过」标记(标记只在内存里,落盘结构没有它)。"""
+    item = TrailblazePowerPlanItem(mission.unique_id, team_num=0, support='none',
+                                   plan_times=plan_times, run_times=run_times)
+    item.skipped = skipped
+    return item
 
 
 class TestTrailblazePowerConfig:
@@ -236,3 +271,47 @@ class TestTrailblazePowerConfig:
         reloaded = make_config()
         assert [i.run_times for i in reloaded.plan_list] == [0]
         assert reloaded.plan_reset_dt == CURRENT_DT
+
+    def test_get_next_plan_skips_skipped(
+        self, make_config: Callable[[], TrailblazePowerConfig],
+    ) -> None:
+        """已跳过的项不被取到:列表头的入口型已跳过,不传上次计划取到的是后面的具体副本。"""
+        config = make_config()
+        data = config.guide_data
+        config.plan_list = [
+            _plan_item(_entry_mission(data, '侵蚀隧洞'), 6, run_times=2, skipped=True),
+            _plan_item(_concrete_mission(data, '侵蚀隧洞'), 2, run_times=0),
+        ]
+
+        plan = config.get_next_plan()
+
+        assert plan is config.plan_list[1]
+
+    def test_check_skipped_item_counts_full_and_zeroed(
+        self, make_config: Callable[[], TrailblazePowerConfig],
+    ) -> None:
+        """已跳过的项算跑满、不拖住清零;清零时它置 0、不照旧减成负数,落盘重载无负数。"""
+        config = make_config()
+        data = config.guide_data
+        config.plan_list = [
+            _plan_item(_entry_mission(data, '侵蚀隧洞'), 6, run_times=2, skipped=True),
+            _plan_item(_concrete_mission(data, '侵蚀隧洞'), 2, run_times=2),
+        ]
+
+        config.check_plan_run_times(CURRENT_DT)
+
+        assert [i.run_times for i in config.plan_list] == [0, 0]
+        reloaded = make_config()
+        assert [i.run_times for i in reloaded.plan_list] == [0, 0]
+
+    def test_add_plan_defaults_to_concrete_mission(
+        self, make_config: Callable[[], TrailblazePowerConfig],
+    ) -> None:
+        """「新增」的默认取第一个具体副本,不取排第一的「按养成目标」。"""
+        config = make_config()
+
+        config.add_plan()
+
+        added = config.plan_list[-1]
+        assert added.mission is not None
+        assert not added.mission.target_entry
