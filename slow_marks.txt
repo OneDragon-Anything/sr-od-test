@@ -30,3 +30,4 @@ test/sr_od/application/treasures_lightward/operations/anomaly_arbitration/test_t
 test/sr_od/application/treasures_lightward/operations/test_row_slot_fill.py::test_arc_return_to_top_fixed_drags
 test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_owned_band_tools_reach_extras
 test/sr_od/application/currency_war/obs/cw_observation/test_read_shop_cards.py::test_dimmed_cards_read_with_affordable[\u4e70\u4e0d\u8d77\u538b\u6697-\u91d1\u5e010-\u4e24\u5f20\u8ba4\u4e0d\u51fa-\u7b2c5\u69fd\u7a7a.webp-gold_expected0]
+test/sr_od/interastral_peace_guide/test_cultivation_target_reader.py::test_no_target
