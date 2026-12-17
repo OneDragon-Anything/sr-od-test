@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -274,3 +276,27 @@ def test_bumped_version_purges_cached_archive_unread(
     assert len(ledger) == 1
     assert ledger[0]['reason'] == 'stale_schema'
     assert ledger[0]['schema_version'] == 12
+
+
+@pytest.mark.parametrize('tmp_name', [
+    'match_g_x.json.ab12cd34.tmp',
+    'index.jsonl.ab12cd34.tmp',
+    '.summary_cache.json.ab12cd34.tmp'],
+    ids=['档案tmp', '索引tmp', '缓存tmp'])
+def test_tmp_leftovers_cleaned_after_one_hour(tmp_path: Path, fresh_cache: None,
+                                              tmp_name: str) -> None:
+    """三种原子写中间产物(档案/索引/摘要缓存)的残留 tmp 超 1 小时在扫描时清掉,
+    不进台账;新鲜的留下。缺一种模式的清理,对应参数红(正本 §1)。"""
+    rd = tmp_path / 'telemetry'
+    _write_archive_file(rd, 'g1', 12)
+    md = mod.matches_dir(rd)
+    aged = md / tmp_name
+    fresh = md / tmp_name.replace('.ab12cd34.', '.ef56gh78.')
+    for p in (aged, fresh):
+        p.write_text('{}', encoding='utf-8')
+    old = time.time() - 2 * 3600.0
+    os.utime(aged, (old, old))
+    mod._scan_archive_summaries(rd)
+    assert not aged.exists()
+    assert fresh.exists()
+    assert _ledger(md) == []
