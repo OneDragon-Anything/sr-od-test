@@ -117,6 +117,21 @@ def test_boss_miss_with_length_mismatch_skips_frame(manual_env) -> None:
     assert game_state_of(session).node_books.plane_node_table is None
 
 
+def test_boss_hit_with_length_mismatch_skips_frame(manual_env) -> None:
+    """尾格认出了头像、但格数比模型表长度少一格(怕是漏检了中间的圆)→ 这一帧不写:
+    头像命中不豁免格数互恰,漏检一个圆照样会写出左移一位的表。"""
+    session = manual_env.match.session
+    _set_node(session, plane=1, round_num=1)
+    slots = _slots([('current', 'reward'), ('upcoming', 'battle'), ('upcoming', 'battle'),
+                    ('upcoming', 'battle'), ('upcoming', 'supply'), ('upcoming', 'battle'),
+                    ('upcoming', 'encounter'), ('upcoming', None)],
+                   last_boss='金血记忆体联盟')
+
+    pmod._write_prep_node_chain(session, slots, _SIG)
+
+    assert game_state_of(session).node_books.plane_node_table is None
+
+
 def test_misaligned_frames_skip_table(manual_env) -> None:
     """不对齐帧不写:当前格下标 0 但轮数 2(槽枚举左移)、当前格下标 1 轮数 3,两种形态都不写。"""
     session = manual_env.match.session
