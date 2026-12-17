@@ -3,13 +3,15 @@
 锁设计约定(出处:src/sr_od/interastral_peace_guide/guide_enter_cultivation_target_row.py
 的节点图与 docstring;帧素材 = 测试仓 screens/指南-生存索引/ 的实机归档帧):
 
+- 从头读时「回到页顶」先点「条目-培养目标」、再把列表拖回顶部,拖拽次数等于常量、
+  方向是手指从上往下;
 - 有行时点选中行的「进入」正好一次(点击后只验证不再点);
 - 没有可刷的行(STATUS_IDLE)时一次都不点「进入」;
 - 第一屏没有可刷的行、自己看的段没读完:拖动一次列表再读,第二次读传的
   band_above 是上一屏的 band_at_bottom;
-- 读到了排在后面段的小标题(自己看的段读完):不拖,以 STATUS_IDLE 结束;
+- 读到了排在后面段的小标题(自己看的段读完):不再续读拖拽,以 STATUS_IDLE 结束;
 - 拖动以后读到的文字和拖以前一样(拖不动=到底):不再拖,以 STATUS_IDLE 结束;
-- 传了 after_y(换行再进):不点「条目-培养目标」也不拖。
+- 传了 after_y(换行再进):不点「条目-培养目标」、不拖。
 
 「等待加载-」区域的验证在无等待加载归档帧的环境下按区域名桩成命中:
 锁的是「有加载证据就结束」的路由,识别归实机验证。
@@ -27,6 +29,7 @@ from sr_od.interastral_peace_guide.guide_def import (
     GuideTab,
 )
 from sr_od.interastral_peace_guide.guide_enter_cultivation_target_row import (
+    BACK_TO_TOP_DRAG_TIMES,
     GuideEnterCultivationTargetRow,
 )
 from test.conftest import SrTestContext
@@ -50,6 +53,8 @@ FRAME_SCROLLED = (SCREEN, '培养目标-下滚到底')
 RECT_CAVERN_1 = [1452, 693, 1635, 743]
 RECT_CAVERN_2 = [1452, 828, 1635, 878]
 RECT_ORNAMENT_1 = [1512, 658, 1635, 708]
+# 画面档「条目-培养目标」的位置框,after_y 路不点它的断言用
+RECT_ENTRY = [275, 290, 670, 400]
 
 _TAB = GuideTab('生存索引')
 
@@ -165,6 +170,12 @@ def _in_rect(pos, rect: list[int]) -> bool:
     return rect[0] <= pos.x <= rect[2] and rect[1] <= pos.y <= rect[3]
 
 
+def _is_back_to_top_drag(call) -> bool:
+    """回顶拖拽的方向:手指从上往下(start 在上、end 在下),内容回到开头。"""
+    end, start = call
+    return end.y > start.y
+
+
 def test_click_enter_once(
     test_context: SrTestContext,
     fixture_controller: FixtureController,
@@ -185,7 +196,8 @@ def test_click_enter_once(
         f'应点进入并结束于已进入行:status={result.status!r} data={result.data!r}')
     enter_clicks = [p for p in fixture_controller.recorded_clicks if _in_rect(p, RECT_CAVERN_1)]
     assert len(enter_clicks) == 1, f'点「进入」应正好一次:{fixture_controller.recorded_clicks}'
-    assert drag_calls == []
+    assert len(drag_calls) == BACK_TO_TOP_DRAG_TIMES, f'从头读应先拖回顶部:{drag_calls}'
+    assert all(_is_back_to_top_drag(call) for call in drag_calls), f'回顶拖拽应是手指从上往下:{drag_calls}'
 
 
 def test_idle_clicks_nothing(
@@ -206,7 +218,8 @@ def test_idle_clicks_nothing(
     assert result.data == '培养目标页的材料行里进到本类型副本的行刷不起', f'data={result.data!r}'
     assert len(fixture_controller.recorded_clicks) == 1, f'只应有点「条目-培养目标」一次:{fixture_controller.recorded_clicks}'
     assert fixture_controller.recorded_clicks[0].y < 500, f'不应点右栏的「进入」:{fixture_controller.recorded_clicks}'
-    assert drag_calls == []
+    assert len(drag_calls) == BACK_TO_TOP_DRAG_TIMES, f'从头读应先拖回顶部:{drag_calls}'
+    assert all(_is_back_to_top_drag(call) for call in drag_calls), f'回顶拖拽应是手指从上往下:{drag_calls}'
 
 
 def test_scroll_then_read_with_band_above(
@@ -228,7 +241,10 @@ def test_scroll_then_read_with_band_above(
     result = _run_execute(test_context, op)
 
     assert result.success and result.status == STATUS_ENTERED, f'status={result.status!r} data={result.data!r}'
-    assert len(drag_calls) == 1, f'应只拖一次:{drag_calls}'
+    assert len(drag_calls) == BACK_TO_TOP_DRAG_TIMES + 1, f'应拖回顶部 4 次 + 续读 1 次:{drag_calls}'
+    assert all(_is_back_to_top_drag(call) for call in drag_calls[:BACK_TO_TOP_DRAG_TIMES]), \
+        f'前几次应都是回顶拖拽:{drag_calls}'
+    assert not _is_back_to_top_drag(drag_calls[-1]), f'最后一次应是向下续读拖拽:{drag_calls[-1]}'
     assert band_above_calls == [CultivationTargetBand.CAVERN], (
         f'第二次读应传上一屏的 band_at_bottom(隧洞遗器推荐):{band_above_calls}')
     ornament_clicks = [p for p in fixture_controller.recorded_clicks if _in_rect(p, RECT_ORNAMENT_1)]
@@ -252,7 +268,8 @@ def test_band_ended_no_scroll(
 
     assert result.success and result.status == STATUS_IDLE, f'status={result.status!r} data={result.data!r}'
     assert result.data == '开拓力不够刷隧洞遗器推荐行的任何一行', f'data={result.data!r}'
-    assert drag_calls == [], f'段读完不应拖:{drag_calls}'
+    assert len(drag_calls) == BACK_TO_TOP_DRAG_TIMES, f'只有回顶拖拽,段读完不应续读:{drag_calls}'
+    assert all(_is_back_to_top_drag(call) for call in drag_calls), f'回顶拖拽应是手指从上往下:{drag_calls}'
 
 
 def test_same_words_stop_scrolling(
@@ -272,7 +289,8 @@ def test_same_words_stop_scrolling(
 
     assert result.success and result.status == STATUS_IDLE, f'status={result.status!r} data={result.data!r}'
     assert result.data == '开拓力和沉浸器不够刷位面饰品推荐行', f'data={result.data!r}'
-    assert len(drag_calls) == 1, f'拖动前后文字一样,不应再拖第二次:{drag_calls}'
+    assert len(drag_calls) == BACK_TO_TOP_DRAG_TIMES + 1, \
+        f'回顶 4 次 + 续读 1 次,拖动前后文字一样后不再拖第二次:{drag_calls}'
 
 
 def test_after_y_no_back_to_top_no_scroll(
@@ -296,3 +314,36 @@ def test_after_y_no_back_to_top_no_scroll(
     assert len(fixture_controller.recorded_clicks) == 1, f'只应点「进入」一次:{fixture_controller.recorded_clicks}'
     assert _in_rect(fixture_controller.recorded_clicks[0], RECT_CAVERN_2), \
         f'应选 after_y 下面的第一行:{fixture_controller.recorded_clicks}'
+
+
+def test_back_to_top_drag_count_and_direction(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+    drag_calls: list,
+) -> None:
+    """从头读:回顶拖拽次数等于常量、方向手指从上往下;传 after_y:点条目 0 次、回顶拖拽 0 次。"""
+    _require_screens(test_context, [FRAME_WITH_TARGET])
+    _stub_wait_loading(monkeypatch)
+    fixture_controller.set_phases([
+        {'frame': FRAME_WITH_TARGET, 'exit': ('on_click_in', RECT_CAVERN_1)},
+    ])
+    mission = _make_mission('侵蚀隧洞', (CultivationTargetBand.CAVERN,), 40)
+    op = _WatchedEnter(test_context, mission, max_power=40)
+    result = _run_execute(test_context, op)
+
+    assert result.success and result.status == STATUS_ENTERED, f'status={result.status!r} data={result.data!r}'
+    assert len(drag_calls) == BACK_TO_TOP_DRAG_TIMES, f'回顶拖拽次数应等于常量:{drag_calls}'
+    assert all(_is_back_to_top_drag(call) for call in drag_calls), f'回顶拖拽应是手指从上往下:{drag_calls}'
+
+    drag_calls.clear()
+    fixture_controller.set_phases([
+        {'frame': FRAME_WITH_TARGET, 'exit': ('on_click_in', RECT_CAVERN_2)},
+    ])
+    op_after_y = _WatchedEnter(test_context, mission, max_power=40, after_y=718)
+    result = _run_execute(test_context, op_after_y)
+
+    assert result.success and result.status == STATUS_ENTERED, f'status={result.status!r} data={result.data!r}'
+    assert drag_calls == [], f'传 after_y 不应有回顶拖拽:{drag_calls}'
+    entry_clicks = [p for p in fixture_controller.recorded_clicks if _in_rect(p, RECT_ENTRY)]
+    assert entry_clicks == [], f'传 after_y 不应点「条目-培养目标」:{fixture_controller.recorded_clicks}'

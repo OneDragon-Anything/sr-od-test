@@ -9,6 +9,9 @@
   加两行隧洞遗器推荐(单次开拓力 40),段小标题按页面顺序;养满页没有材料行、
   只有隧洞遗器推荐一行;下滚到底页(传 band_above=隧洞遗器推荐)读到两行隧洞、
   两行位面饰品推荐。「进入」的落点按取证帧记录的位置框断言。
+- 两张实机第一单的帧:藿藿页三图标(材料行缺口 127——第三个图标的「6」只有
+  数字条单独识别读得出,单次开拓力 10);知更鸟页两行材料(缺口 65/29、单次开拓力
+  30/10,第二行的「29」也只有数字条补读得到,「进入」纵坐标 461/595 各 ±5 内)。
 - 两个按钮区域都不命中 = UNREADABLE(页面没读出来)。
 - select_cultivation_target_row:只在条目要看的段里、找会进到本类型副本的行,
   从上往下选第一个刷得起的;材料行缺口读不出时这一项不刷(原因句);
@@ -83,6 +86,16 @@ def read_scrolled_bottom(test_context: SrTestContext) -> CultivationTargetRowsRe
         band_above=CultivationTargetBand.CAVERN)
 
 
+@pytest.fixture(scope='module')
+def rows_read_huohuo_three_icons(test_context: SrTestContext) -> CultivationTargetRowsRead:
+    return read_cultivation_target_rows(test_context, test_context.load_screen(SCREEN_NAME, '培养目标-藿藿-三图标'))
+
+
+@pytest.fixture(scope='module')
+def rows_read_robin_two_material(test_context: SrTestContext) -> CultivationTargetRowsRead:
+    return read_cultivation_target_rows(test_context, test_context.load_screen(SCREEN_NAME, '培养目标-知更鸟晴歌-两行材料'))
+
+
 def test_no_target(page_no_target: CultivationTargetPage) -> None:
     """没设目标:状态 NO_TARGET,没有行。"""
     assert page_no_target.state == CultivationTargetState.NO_TARGET
@@ -147,6 +160,26 @@ def test_scrolled_bottom_rows(read_scrolled_bottom) -> None:
     assert read.bands_seen == [CultivationTargetBand.ORNAMENT]
     assert read.band_at_bottom == CultivationTargetBand.ORNAMENT
     assert read.band_ended(CultivationTargetBand.CAVERN) is True
+
+
+def test_huohuo_three_icons(rows_read_huohuo_three_icons) -> None:
+    """藿藿页三图标(页面顶部):材料行缺口 127 是数字条补读后并集的最大值,单次开拓力 10。"""
+    material_rows = [row for row in rows_read_huohuo_three_icons.rows
+                     if row.band == CultivationTargetBand.MATERIAL]
+    assert len(material_rows) == 1
+    assert material_rows[0].gap == 127
+    assert material_rows[0].unit_power == 10
+
+
+def test_robin_two_material_rows(rows_read_robin_two_material) -> None:
+    """知更鸟页两行材料(页面顶部):缺口 65/29、开拓力 30/10,「进入」纵坐标各在 ±5 内。"""
+    material_rows = [row for row in rows_read_robin_two_material.rows
+                     if row.band == CultivationTargetBand.MATERIAL]
+    assert len(material_rows) == 2
+    assert [row.gap for row in material_rows] == [65, 29]
+    assert [row.unit_power for row in material_rows] == [30, 10]
+    assert abs(material_rows[0].enter_point.y - 461) <= 5
+    assert abs(material_rows[1].enter_point.y - 595) <= 5
 
 
 def test_unreadable_when_buttons_missing(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
