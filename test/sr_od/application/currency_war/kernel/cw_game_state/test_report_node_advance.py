@@ -5,8 +5,9 @@
 - 各档后继窗的推算值按节点类型表(默认序列)给出:菱形窗(序列表记 battle)
   回开商店是已知边界——推算里没有「进窗先弹投资策略」,补菱形那条线落地以后改这里;
 - 结算确认路径(report_node_advance 经 window_stable_screen_now)与免战跳过路径
-  (report_action_start_battle_param skip_substate=True 经 _skip_next_screen)是
-  同一套分支抄两份:对同一批后继序位两条路必须同值,以后改推算只改一处这条会红;
+  (report_action_start_battle_param skip_substate=True 经
+  cw_game_state.successor_window_stable_screen)共用同一推算:对同一批后继序位
+  两条路必须同值,以后改推算只改一处这条会红;
 - 补给节点点出战(gs.node.kind='supply' 分支转 report_node_advance,supply_finish)
   与结算确认路径同值。
 全部跑真实上报函数与真实推算,不打桩;生效序位用观察来源写入(动作推进的
@@ -17,27 +18,40 @@ from types import SimpleNamespace
 
 import pytest
 
+from sr_od.application.currency_war.kernel import cw_game_state
+from sr_od.application.currency_war.kernel.cw_action_report.pick_supply import (
+    report_action_pick_supply_param,
+)
 from sr_od.application.currency_war.kernel.cw_action_report.start_battle import (
     report_action_start_battle_param,
 )
+from sr_od.application.currency_war.kernel.cw_events import SupplyOption
 from sr_od.application.currency_war.kernel.cw_game_state import (
+    BenchView,
     ChannelSig,
     NodeKey,
+    SupplyPayload,
     advance_node_effective,
+    effective_node_pos,
     game_state_of,
     report_node_advance,
 )
-from sr_od.application.currency_war.kernel.cw_vocab import CwActionStartBattleParam
+from sr_od.application.currency_war.kernel.cw_vocab import (
+    CwActionPickSupplyParam,
+    CwActionStartBattleParam,
+)
 
 _OBS = ChannelSig(family='obs', actor='test')
 _LOGIC = ChannelSig(family='logic_action', actor='test')
 _SHOP = '货币战争-备战-开商店'
 
 
-def _gs_at(prev: tuple[int, int]):
-    """对局状态:生效序位 = prev,来源 = 观察(观察态门要求)。"""
+def _gs_at(prev: tuple[int, int], *, source: str = 'observation'):
+    """对局状态:生效序位 = prev,来源由 ``source`` 定(观察态门要求观察来源;
+    写入签名按写入通道配族)。"""
     gs = game_state_of(SimpleNamespace())
-    advance_node_effective(gs, prev, actor='test', sig=_OBS, source='observation')
+    sig = _LOGIC if source == 'logic' else _OBS
+    advance_node_effective(gs, prev, actor='test', sig=sig, source=source)
     return gs
 
 
@@ -84,3 +98,75 @@ def test_supply_finish_matches_settle_path() -> None:
     assert d_supply is not None and d_supply.trigger == 'node_advance'
     assert d_supply.next_screen == _SHOP
     assert d_settle is not None and d_settle.next_screen == d_supply.next_screen
+
+
+def test_pick_supply_trigger_advances_pointer() -> None:
+    """pick_supply 在推进触发器封闭集内:观察态指针 → 推进一格,声明
+    trigger = node_advance、下一画面按推导(后继战斗节点 = 开商店)。"""
+    gs = _gs_at((1, 5))
+    gs.observe(gs.node, NodeKey(plane=1, round_num=5, kind='supply'), sig=_OBS)
+
+    out = report_node_advance(gs, trigger='pick_supply')
+
+    assert out.applied and out.reason.startswith('node_pos→')
+    assert effective_node_pos(gs) == (1, 6)
+    d = out.world_decl
+    assert d is not None and d.trigger == 'node_advance'
+    assert d.next_screen == _SHOP
+
+
+def test_pick_supply_report_blocked_keeps_content_booking(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """指针是逻辑态时:选卡内容照常入账,推进被观察态门挡,留证据行。"""
+    journal: list[dict] = []
+    monkeypatch.setattr(cw_game_state, '_STATE_JOURNAL_SINK', journal.append)
+    monkeypatch.setattr(cw_game_state, '_RUN_ID_PROVIDER',
+                        lambda: 'run_pick_supply_gate')
+    gs = _gs_at((1, 5), source='logic')
+    gs.observe(gs.node, NodeKey(plane=1, round_num=5, kind='supply'), sig=_OBS)
+    gs.observe(gs.bench, BenchView(slots=[None] * 9, capacity=9), sig=_OBS)
+    gs.observe(gs.equips, [], sig=_OBS)
+    gs.observe(gs.supply, SupplyPayload(options=(
+        SupplyOption(slot=1, char='青雀', equip='蓄能帆'),)), sig=_OBS)
+
+    outcome = report_action_pick_supply_param(
+        gs, CwActionPickSupplyParam(slot=1), _LOGIC)
+
+    assert outcome.applied, '门挡只挡推进,动作本身照常受理'
+    assert gs.equips.value == ['蓄能帆'], '内容照常入账'
+    assert effective_node_pos(gs) == (1, 5), '门挡零推进'
+    gate_rows = [r for r in journal if r.get('row') == 'obs_event'
+                 and r.get('field') == 'node_pos'
+                 and (r.get('observed') or {}).get('trigger') == 'pick_supply']
+    assert gate_rows, '门挡留证据行'
+
+
+def test_supply_finish_then_pick_supply_advances_once(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """supply_finish 先发生后:补给选卡确认的内容照常入账,推进被挡只留证据行,
+    指针不第二次推进。"""
+    journal: list[dict] = []
+    monkeypatch.setattr(cw_game_state, '_STATE_JOURNAL_SINK', journal.append)
+    monkeypatch.setattr(cw_game_state, '_RUN_ID_PROVIDER',
+                        lambda: 'run_pick_supply_dedup')
+    gs = _gs_at((1, 5))
+    gs.observe(gs.node, NodeKey(plane=1, round_num=5, kind='supply'), sig=_OBS)
+    out_battle = report_action_start_battle_param(
+        gs, CwActionStartBattleParam(), _LOGIC)
+    assert out_battle.applied and effective_node_pos(gs) == (1, 6)
+    gs.observe(gs.bench, BenchView(slots=[None] * 9, capacity=9), sig=_OBS)
+    gs.observe(gs.equips, [], sig=_OBS)
+    gs.observe(gs.supply, SupplyPayload(options=(
+        SupplyOption(slot=1, char='青雀', equip='蓄能帆'),)), sig=_OBS)
+    journal.clear()
+
+    outcome = report_action_pick_supply_param(
+        gs, CwActionPickSupplyParam(slot=1), _LOGIC)
+
+    assert outcome.applied
+    assert gs.equips.value == ['蓄能帆'], '内容照常入账'
+    assert effective_node_pos(gs) == (1, 6), '不推进两次'
+    gate_rows = [r for r in journal if r.get('row') == 'obs_event'
+                 and r.get('field') == 'node_pos'
+                 and (r.get('observed') or {}).get('trigger') == 'pick_supply']
+    assert gate_rows, '被挡留证据行'
