@@ -1,13 +1,13 @@
-"""``read_shop_cards`` 金币充足槽留证日志 + 买不起压暗牌读数测试(文件镜像 src cw_observation.py)。
+"""``read_shop_cards`` unknown 槽留证日志 + 买不起压暗牌读数测试(文件镜像 src cw_observation.py)。
 
-锁的设计约定(契约正文 = ``read_shop_cards`` docstring 与各 unknown/empty 分支的留证日志;
+锁的设计约定(契约正文 = ``read_shop_cards`` docstring 与 unknown 槽的合并留证日志;
 压暗牌读数设计出处 = 2026-12-11-cw-shop-card-none 迭代 design §2.2/§2.4/§2.5):
 
-- ``gold`` > 0(金币充足):unknown 槽(偶发识别失败 = 取证目标)逐槽记一条
-  info 留证日志,empty 槽(后槽未解锁等常态占位带)降 debug 防噪音;内容带
-  槽号、判定值、亮度与 gold;判定结果本身不变;
-- gold = 0 / None(金币不足或未读):两档都不留证(买不起的牌卡面压暗属游戏
-  常态渲染,修后照常读出;留证只针对偶发识别失败,不再是金币 0 帧的常态);
+- 本帧有 unknown 槽(偶发识别失败 = 取证目标):同帧合并记一条 info 留证日志
+  (每槽一段,防金币 0 全 unknown 一次多行),内容带槽号、判定值、亮度与 gold;
+  金币 0 / None 的帧同样留(买不起压暗帧上也可能有认不出的槽);判定结果不变;
+- empty 槽(后槽未解锁等常态占位带)照旧降 debug 防噪音,且仅金币充足(gold>0)
+  时记;
 - 买不起压暗的牌:名字条白字放行头像识别,名字、费用照常读出;每张内容牌
   另标买不买得起(粉红 = False,白 = 金币 ≥ 徽章读数,失读 = None);
   空槽照旧 empty,头像认成两个候选分不开的槽照旧 unknown(不猜)。
@@ -113,41 +113,44 @@ def _evidence_records(caplog) -> list:   # noqa: ANN001
     return [r for r in caplog.records if _LOG_MARK in r.getMessage()]
 
 
-def test_gold_sufficient_logs_evidence_for_none_slots(
+def test_unknown_slots_merged_evidence_and_empty_debug(
         shop_env, test_context, caplog) -> None:
-    """金币充足:unknown 槽留证走 info、empty 槽(常态空槽)降 debug;
-    内容带槽号+判定值+亮度+gold;判定结果不变。"""
+    """有 unknown 槽:同帧合并一条 info 留证(牌2 灰带 + 牌3 SIFT-miss 各一段);
+    empty 槽(常态空槽)照旧逐槽 debug;判定结果不变。"""
     canvas = _shop_canvas(test_context)
     with caplog.at_level(logging.DEBUG), offline_frame():
         slots = obs.read_shop_cards(test_context, canvas, gold=7)
     assert [s.kind for s in slots] == ['empty', 'unknown', 'unknown', 'empty', 'empty'], \
         '留证日志不改变判定'
     records = _evidence_records(caplog)
-    assert len(records) == 5, f'五个非内容槽各留一条,实际 {len(records)}'
-    assert all(r.levelno == logging.INFO for r in records[1:3]), \
-        'unknown 槽(取证目标)走 info'
-    assert all(r.levelno == logging.DEBUG for r in records if r.levelno != logging.INFO), \
-        'empty 槽(常态空槽)降 debug'
-    m2, m3 = records[1].getMessage(), records[2].getMessage()
-    assert '商店牌2 留证:判unknown-灰带无试用标' in m2 and '亮度55.0' in m2
-    assert '商店牌3 留证:判unknown-SIFT未命中' in m3 and '试用=False' in m3
+    infos = [r for r in records if r.levelno == logging.INFO]
+    assert len(infos) == 1, f'同帧 unknown 合并一行,实际 {len(infos)} 条 info'
+    merged = infos[0].getMessage()
+    assert '同帧2槽unknown' in merged and 'gold=7' in merged, merged
+    assert '商店牌2 判unknown-灰带无试用标' in merged and '亮度55.0' in merged, merged
+    assert '商店牌3 判unknown-SIFT未命中' in merged and '试用=False' in merged, merged
     debug_msgs = [r.getMessage() for r in records if r.levelno == logging.DEBUG]
     assert len(debug_msgs) == 3 and all(
         '留证:判empty' in m and 'gold=7' in m for m in debug_msgs), \
         f'牌1/4/5 空槽带留 debug(判定值+gold 齐全),实际 {debug_msgs}'
 
 
-def test_gold_insufficient_or_unread_stays_silent(
+def test_gold_zero_or_unread_still_evidences_unknown(
         shop_env, test_context, caplog) -> None:
-    """金币不足(0)或没读到(None):分支照旧、两档都零留证(灰带形态已销案,不刷日志)。"""
+    """金币 0 / 没读到(None):unknown 槽照旧留证(金币 0 帧上也可能有认不出的槽);
+    empty 槽 debug 行仅金币充足时记,两档 gold 下都不出。分支与判定不变。"""
     canvas = _shop_canvas(test_context)
     for gold in (0, None):
         caplog.clear()
         with caplog.at_level(logging.DEBUG), offline_frame():
             slots = obs.read_shop_cards(test_context, canvas, gold=gold)
         assert [s.kind for s in slots] == ['empty', 'unknown', 'unknown', 'empty', 'empty'], \
-            '不留证也不改变判定'
-        assert _evidence_records(caplog) == [], f'gold={gold} 不应留证'
+            '留证不改变判定'
+        records = _evidence_records(caplog)
+        assert len(records) == 1 and records[0].levelno == logging.INFO, \
+            f'gold={gold} 只留 unknown 合并行,空槽 debug 不记'
+        merged = records[0].getMessage()
+        assert '同帧2槽unknown' in merged and f'gold={gold}' in merged, merged
 
 
 # ===== 买不起压暗牌:名字条白字放行、费用粉红照读、买不买得起另标(design §2.2/§2.4)=====
