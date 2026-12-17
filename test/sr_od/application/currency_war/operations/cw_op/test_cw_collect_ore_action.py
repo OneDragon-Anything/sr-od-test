@@ -7,7 +7,8 @@
 - 每个点必须落在备战画面档「区域-奖励」矩形内,有一个不在就报错、一个都不点;
 - 没有对局上下文先失败、零点击;
 - 收尾重读(零读屏的唯一登记例外):上报落了 bench/gold 随机态 → op 出口前强制
-  重读备战帧转正;过渡帧/晶矿未消不读;读不出 = 保随机态 + 回执注记,不拒出口。
+  重读备战帧转正;帧稳判据 = 点击点上的矿集与上次检查相比稳定、或首查即无矿,
+  矿集有变(含消失)保守再等,预算尽放行读;读不出 = 保随机态 + 回执注记,不拒出口。
 """
 
 from __future__ import annotations
@@ -229,7 +230,7 @@ def test_bench_full_partial_skips_noted_in_detail(
     assert gs.spheres.value.points == (('gold', 1450, 430, 18),)
 
 
-# ===== 收尾重读(修法 A:上报落 bench/gold 随机态 → 出口前重读备战帧转正)=====
+# ===== 收尾重读门(读屏稳定性判据:点击点矿集稳定或首查无矿才读,预算尽放行)=====
 
 #: 归档备战帧(单帧剧本:截图恒回这一张)。
 _PREP_FRAME: tuple[str, str] = ('货币战争-备战', 'deployed_p1r9')
@@ -278,7 +279,8 @@ def _make_reread_env(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatc
         return GameStateReadReceipt(gold=34, gold_readable=True, deploy_count=0)
 
     monkeypatch.setattr(full_mod, 'read_game_state', fake_read_game_state)
-    # 稳定性预检的晶矿读数:缺省 = 点击晶矿已消失(动画完毕,帧稳定可读)
+    # 门读屏的晶矿读数:缺省 = 点击点无矿(门首查即放行读);门形态用例用
+    # ``_script_ore_sights`` 覆写成带剧本的桩
     monkeypatch.setattr(op_mod, 'read_ore_sights', lambda *_a, **_k: [])
     return ctrl, gs
 
@@ -330,13 +332,30 @@ def _count_observe_calls(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     return seen
 
 
+def _script_ore_sights(monkeypatch: pytest.MonkeyPatch,
+                       returns: list[list[tuple[str, Point, int]]]) -> list[int]:
+    """给 op 模块的 ``read_ore_sights`` 换成按调用次序出剧本的桩(剧本用尽后
+    重复最后一个);返回调用计数列表,长度 = 门读屏次数,据此断言第几次转正。"""
+    calls: list[int] = []
+
+    def scripted(*_a, **_k) -> list[tuple[str, Point, int]]:
+        idx = min(len(calls), len(returns) - 1)
+        calls.append(1)
+        return list(returns[idx])
+
+    monkeypatch.setattr(op_mod, 'read_ore_sights', scripted)
+    return calls
+
+
 def test_rand_write_rereads_prep_frame_and_converts_before_exit(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path) -> None:
-    """修法 A 判别(修后口径):上报把猜测的砂金写进主域备战席、金标 32 随机态 →
-    op 出口前强制重读备战帧,主域翻观察——砂金不裸露(实读爻光@1 + 空格),金被
-    实读 34 覆盖;回执 detail 带「已转正」注记。"""
+    """全开批第 1 次转正(点击点无矿,门首查即放行):上报把猜测的砂金写进主域
+    备战席、金标 32 随机态 → op 出口前强制重读备战帧,主域翻观察——砂金不裸露
+    (实读爻光@1 + 空格),金被实读 34 覆盖;回执 detail 带「已转正」注记。"""
     ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
+    seen = _count_observe_calls(monkeypatch)
+    ore_calls = _script_ore_sights(monkeypatch, [[]])
     param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
     op = CwActionCollectOreOp(test_context, param)
     _seed_incident_scene(gs)
@@ -346,6 +365,8 @@ def test_rand_write_rereads_prep_frame_and_converts_before_exit(
 
     assert result.is_success
     assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [(1300, 400)]
+    assert len(ore_calls) == 1, '点击点无矿:门首查即放行,只读一次屏'
+    assert seen == [1]
     assert 'bench' not in gs.logic_rand_fields()
     assert 'gold' not in gs.logic_rand_fields()
     assert gs.bench.source == 'observation'
@@ -431,43 +452,20 @@ def test_blocked_frame_keeps_bench_rand_but_converts_gold(
     assert '未转正' in row['detail']
 
 
-def test_ore_still_on_frame_skips_reread_no_regeneration(
+def test_stable_leftover_ore_set_converts_on_second_attempt(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path) -> None:
-    """飞行动画未完(预计开成点晶矿还在奖励区)→ 不读:观察链零调用,猜测附着
-    不会被重挂/重掷(防重复生成),随机态保留 + 回执「未转正」。
-    场景 = 席满跳点混合批(全集 2 点 ≠ 预计开成 1 点,跳点矿合法长存于画面):
-    门只对预计开成点判——挡的判据是开成点矿仍在,跳点矿在场不构成拦的理由。"""
+    """席满批两读稳定 → 第 2 次转正(判别用例,第 10 局 1-9 形态):点击点上的
+    长存矿(席满跳点矿合法留场)第 1 次读建基线不读,第 2 次矿集稳定即读,
+    观察链恰跑一次,bench/gold 翻 observation、回执「已转正」。门判据只用
+    点击点集 + 矿集稳定性,不用内核预计开成点集(修前按它判:本场景第 1 次
+    即读,读屏次数断言红)。"""
     ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
     seen = _count_observe_calls(monkeypatch)
-    monkeypatch.setattr(op_mod, 'read_ore_sights',
-                        lambda *_a, **_k: [('gray', Point(1305, 402), 18),
-                                           ('gray', Point(1455, 435), 18)])
-    param = CwActionCollectOreParam.from_dict(
-        {'points': [[1300, 400], [1450, 430]]})
-    op = CwActionCollectOreOp(test_context, param)
-    _seed_partial_scene(gs)
-
-    with fast_sleep(op):
-        result = op.run()
-
-    assert result.is_success
-    assert seen == [], '预计开成点晶矿未消:重读不跑(防重挂)'
-    assert gs.bench.source == 'logic_rand'
-    row = list(gs.receipts.value or [])[0]
-    assert '未转正' in row['detail']
-
-
-def test_partial_skipped_ore_left_on_frame_still_converts(
-        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
-        tmp_path: Path) -> None:
-    """席满跳点批重读不再被挡(收窄判别):跳点矿合法长存于画面(实读第 1 次即见)
-    而预计开成点矿已消 → 门不拦、重读第 1 次转正、回执「已转正」;bench/gold 翻
-    observation(修前门按点击全集判,跳点矿在场 3 次全挡、观察链零调用)。"""
-    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
-    seen = _count_observe_calls(monkeypatch)
-    monkeypatch.setattr(op_mod, 'read_ore_sights',
-                        lambda *_a, **_k: [('gray', Point(1455, 435), 18)])
+    ore_calls = _script_ore_sights(monkeypatch, [
+        [('gray', Point(1455, 435), 18)],
+        [('gray', Point(1455, 435), 18)],
+    ])
     param = CwActionCollectOreParam.from_dict(
         {'points': [[1300, 400], [1450, 430]]})
     op = CwActionCollectOreOp(test_context, param)
@@ -479,11 +477,70 @@ def test_partial_skipped_ore_left_on_frame_still_converts(
     assert result.is_success
     assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [
         (1300, 400), (1450, 430)]
-    assert seen == [1], '跳点矿长存不拦,重读第 1 次即跑观察链'
+    assert len(ore_calls) == 2, '两读:第 1 次建基线,第 2 次矿集稳定才读'
+    assert seen == [1], '矿集稳定后观察链恰跑一次'
     assert gs.bench.source == 'observation'
     assert gs.gold.source == 'observation' and gs.gold.value == 34
     row = list(gs.receipts.value or [])[0]
     assert row['reason'] == ''
+    assert '随机态已转正' in row['detail']
+
+
+def test_animation_vanish_waits_then_reads_on_third_attempt(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path) -> None:
+    """动画形态(第 2 次矿消失)→ 第 3 次读:第 1 次点击点有矿建基线不读,
+    第 2 次矿集有变(消失)保守再等一拍,第 3 次空集稳定即读转正
+    (消失后紧跟的一帧可能是动画尾,不落读)。"""
+    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
+    seen = _count_observe_calls(monkeypatch)
+    ore_calls = _script_ore_sights(monkeypatch, [
+        [('gray', Point(1302, 401), 18)],
+        [],
+    ])
+    param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
+    op = CwActionCollectOreOp(test_context, param)
+    _seed_incident_scene(gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert len(ore_calls) == 3, '第 1 次建基线、第 2 次矿消失再等、第 3 次空集稳定读'
+    assert seen == [1]
+    assert gs.bench.source == 'observation'
+    assert gs.gold.source == 'observation' and gs.gold.value == 34
+    row = list(gs.receipts.value or [])[0]
+    assert '随机态已转正' in row['detail']
+
+
+def test_jittery_ore_set_exhausts_budget_then_forces_read(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path) -> None:
+    """抖动形态 → 预算尽放行读:点击点矿集每次检查都有超稳定性容差的小变动 →
+    逐次保守等,重试预算耗尽后无条件放行读一次,观察链恰跑一次、照常转正
+    (兜底保证抖动循环下最坏 = 多等几秒,不差于放弃)。"""
+    ctrl, gs = _make_reread_env(test_context, monkeypatch, tmp_path)
+    seen = _count_observe_calls(monkeypatch)
+    ore_calls = _script_ore_sights(monkeypatch, [
+        [('gray', Point(1300, 400), 18)],
+        [('gray', Point(1309, 405), 18)],
+        [('gray', Point(1294, 396), 18)],
+        [],
+    ])
+    param = CwActionCollectOreParam.from_dict({'points': [[1300, 400]]})
+    op = CwActionCollectOreOp(test_context, param)
+    _seed_incident_scene(gs)
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success
+    assert len(ore_calls) == 4, '3 次预算全耗在等稳,第 4 次放行读'
+    assert seen == [1], '预算尽放行读一次'
+    assert gs.bench.source == 'observation'
+    assert gs.gold.source == 'observation' and gs.gold.value == 34
+    row = list(gs.receipts.value or [])[0]
     assert '随机态已转正' in row['detail']
 
 
