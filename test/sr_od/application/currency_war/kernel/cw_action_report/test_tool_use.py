@@ -657,7 +657,7 @@ def test_unknown_src_cell_guard_and_force() -> None:
     """源格是未知格(有东西但认不出):没带 ``force_unknown`` → 拒单
     ``target_unknown:equip<源槽>`` 零写;带了 → 消耗笔算不出(工具名未知,
     严格摘除没法做),整笔不记 ``applied=True``、原因 forced_unknown:consume_skipped。
-    (冶金炉 equip 分支与拆装扳手各验一次。)"""
+    (冶金炉 equip 分支与拆装扳手各验一次,拒单与带 force 两分支同覆盖。)"""
     # 冶金炉 equip:没带 force → 拒单
     gs = _seed_gs(owned=['冶金炉', '量产型装甲'],
                   front_units=[Unit(char_id='罗刹', star=2, equips=[])],
@@ -690,3 +690,16 @@ def test_unknown_src_cell_guard_and_force() -> None:
     assert outcome3.applied is True
     assert outcome3.reason == 'forced_unknown:consume_skipped'
     assert gs3.equips.value == ['冶金炉', '量产型装甲'], '整笔不记,工具也不消耗'
+
+    # 拆装扳手:带了 force → 整笔不记(消耗笔与行域清空两笔都不写)
+    gs4 = _seed_gs(owned=['拆装扳手'],
+                   front_units=[Unit(char_id='罗刹', star=2, equips=['和平手枪'])],
+                   cells=[_src_cell('')])
+    param4 = CwActionWrenchUseParam(src_slot=_SRC_SLOT,
+                                    row='front', slot=1, force_unknown=True)
+    outcome4 = report_action_wrench_use_param(gs4, param4, _SIG)
+    assert outcome4.applied is True
+    assert outcome4.reason == 'forced_unknown:consume_skipped'
+    assert gs4.equips.value == ['拆装扳手'], '整笔不记,工具也不消耗'
+    assert gs4.deployed.value.front_slots[0].equips == ['和平手枪'], \
+        '行域穿戴清空也不写'
