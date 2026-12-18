@@ -17,9 +17,11 @@ from test.conftest import SrTestContext
 from test.harness.cw_fixture_controller import CwFixtureController
 from test.harness.fixture_controller import fast_sleep
 
+import sr_od.application.currency_war.kernel.cw_game_state as cw_game_state
 from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchSlot,
     BenchView,
+    CANDIDATE_UNKNOWN,
     ChannelSig,
     game_state_of,
 )
@@ -100,3 +102,83 @@ def test_coord_domain_absent_live_fails_before_click(
     assert ctrl.recorded_clicks == [] and ctrl.recorded_mouse_moves == []
     assert list(gs.receipts.value or []) == []
     assert gs.bench.value.slots[0].kind == 'supply_box'
+
+
+def test_manual_match_rejects_unknown_slot_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局里目标格认不出:构造 op 时拒绝(零点击零回执),报错写明哪一格、
+    让换卡重读或带 force_unknown=True 重调。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    gs.observe(gs.box_card_names, ['蓄能帆', CANDIDATE_UNKNOWN], sig=_OBS)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+
+    with pytest.raises(ValueError) as exc_info:
+        mod.CwActionPickBoxCardOp(test_context, CwActionPickBoxCardParam(slot=2))
+
+    assert '第 2 张卡认不出' in str(exc_info.value)
+    assert 'force_unknown=True' in str(exc_info.value)
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+
+
+def test_manual_match_force_unknown_picks_and_marks_status(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局带 force_unknown=True:构造放行、照常点卡(落点 = 状态坐标域)、上报照常
+    (选了什么本来就不记账,没有没记的账可列);状态文案写明强制执行;回执 ``detail``
+    名字位置写 ``unknown``。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    gs.observe(gs.box_card_names, ['蓄能帆', CANDIDATE_UNKNOWN], sig=_OBS)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+    op = mod.CwActionPickBoxCardOp(
+        test_context, CwActionPickBoxCardParam(slot=2, force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert [(p.x, p.y) for p in ctrl.recorded_clicks] == [_XY[1]]
+    assert result.status == '强制执行(目标是未知格);武装箱选卡点击已发', result.status
+    assert gs.bench.value.slots[0].kind == 'empty', '武装箱照常离席(上报照常)'
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and receipts[0]['detail'] == 'slot=2 name=unknown'
+
+
+def test_auto_match_unknown_slot_passes_gate_and_reports(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """自动局(不装手动局读取函数):构造期的闸不生效,照常点卡、照常上报——
+    一条龙的局里动作 op 的行为和现在完全一样。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    gs.observe(gs.box_card_names, ['蓄能帆', CANDIDATE_UNKNOWN], sig=_OBS)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
+    op = mod.CwActionPickBoxCardOp(test_context, CwActionPickBoxCardParam(slot=2))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert result.status == '武装箱选卡点击已发', '没带强制参数,状态文案不带强制标记'
+    assert [(p.x, p.y) for p in ctrl.recorded_clicks] == [_XY[1]]
+    assert gs.bench.value.slots[0].kind == 'empty'
+
+
+def test_all_unknown_without_points_fails_before_click_even_forced(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """名单全部认不出(观察器此时坐标域写空):手动局构造闸先拦;自动局里 run 入口按
+    「坐标未就绪」失败、零点击——强制参数只放开「目标是认不出的卡」,不放开坐标。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=False)
+    gs.observe(gs.box_card_names, [CANDIDATE_UNKNOWN] * 2, sig=_OBS)
+
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+    with pytest.raises(ValueError):
+        mod.CwActionPickBoxCardOp(test_context, CwActionPickBoxCardParam(slot=1))
+
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
+    op = mod.CwActionPickBoxCardOp(
+        test_context, CwActionPickBoxCardParam(slot=1, force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success, result.status
+    assert '坐标未就绪' in result.status
+    assert ctrl.recorded_clicks == [] and ctrl.recorded_mouse_moves == []
