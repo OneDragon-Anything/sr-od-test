@@ -142,10 +142,8 @@ def _stub_fight_op(monkeypatch: pytest.MonkeyPatch, record: list[dict],
     """战斗子 op 打桩:记录构造参数,execute 推进剧本画面并返回固定结果。"""
 
     class _StubFight:
-        def __init__(self, ctx, technique_first=False, bless_slot=1,
-                     curio_slot=1, equation_slot=1) -> None:
+        def __init__(self, ctx, technique_first=False, equation_slot=1) -> None:
             record.append({'technique_first': technique_first,
-                           'bless_slot': bless_slot, 'curio_slot': curio_slot,
                            'equation_slot': equation_slot})
 
         def execute(self) -> OperationResult:
