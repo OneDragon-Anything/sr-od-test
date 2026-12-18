@@ -8,7 +8,9 @@
   看到还在光环画面就重调,账随重调纠正);
 - 剧本 3 = 目标角色带光环:确认后弹替换确认弹窗 → 本 op 以成功交回主循环,不点弹窗
   (弹窗归 CwScreenAuraReplaceConfirm,由主循环按画面身份派发);
-- 动作 op 交回失败 → 本次访问以失败结束,文案带动作 op 的状态。
+- 动作 op 交回失败 → 本次访问以失败结束,文案带动作 op 的状态;
+- 名单里有认不出的格 = 观察照写状态(名单带标记),本次访问以失败交回重读
+  (闸挡的是策略器,agent 看回执的 options)。
 
 帧资产 = 光环屏三态归档帧(双缺态 both_unselected / 选卡态 / 拖入态)+ 备战帧 + 替换确认弹窗帧。
 """
@@ -32,7 +34,10 @@ from one_dragon.base.operation.operation_round_result import (
 from sr_od.application.currency_war.kernel.cw_action_report.pick_aura import (
     AURA_REPLACE_CONFIRM_SCREEN,
 )
-from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    CANDIDATE_UNKNOWN,
+    game_state_of,
+)
 from sr_od.application.currency_war.kernel.cw_vocab import CwActionPickAuraParam
 from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     read_preview_slot_points,
@@ -192,4 +197,42 @@ def test_action_op_failure_ends_visit(
 
     assert not result.success
     assert result.status == 'CwActionPickAura 未成功:光环名单没读到:测试'
+    assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
+
+
+def test_unknown_names_fail_visit_but_write_marker_list(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """名单里有认不出的格(两卡都没读到字):观察照常写状态(名单两格都是标记,
+    连带的选中卡位、主角槽角色照写),本次访问以失败交回、文案写「名单里有认不出的格」;
+    零点击零拖拽(动作节点没跑,本闸挡的是策略器)。"""
+    _require_frames(test_context, _F_AURA)
+    match = _attach_gs(test_context, monkeypatch)
+
+    from sr_od.application.currency_war.kernel.cw_obs_core import (
+        SLOT_UNKNOWN,
+        SlotResolve,
+    )
+    from sr_od.application.currency_war.operations.cw_screen import (
+        cw_screen_aura_select_observer as obsmod,
+    )
+
+    real_read = obsmod.read_aura_select_frame
+
+    def _marker_reading(ctx, screen):
+        reading = real_read(ctx, screen)
+        reading.raw_left = reading.raw_right = ''
+        reading.resolved = [SlotResolve(canon=CANDIDATE_UNKNOWN, tier=SLOT_UNKNOWN)] * 2
+        return reading
+
+    monkeypatch.setattr(obsmod, 'read_aura_select_frame', _marker_reading)
+    ctrl = CwFixtureController(test_context)
+    monkeypatch.setattr(test_context, 'controller', ctrl)
+    ctrl.set_phases([{'frame': _F_AURA}])
+    op = CwScreenAuraSelect(test_context)
+    result = _run_op(test_context, op)
+
+    assert not result.success
+    assert result.status == '主角光环名单里有认不出的格，交回重读'
+    gs = game_state_of(match.session)
+    assert list(gs.aura_select_opts.value or []) == [CANDIDATE_UNKNOWN] * 2
     assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []

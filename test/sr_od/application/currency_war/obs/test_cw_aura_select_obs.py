@@ -2,19 +2,20 @@
 
 锁的设计约定:
 
-- 左右两卡名从「卡-左光环」「卡-右光环」读,各自归一成名单(SPOT_LIGHTS)里的规范名;
+- 左右两卡名从「卡-左光环」「卡-右光环」读,各自逐格归一成名单(SPOT_LIGHTS)里的规范名;
   归档帧上两卡读得一字不差,归一走①段精确命中(归一结果和读数一致);
-- 卡名 = 卡内文本条按 y 中心排序逐个过归一门(``standardize_aura_name``)取的首个成功者:
-  徽章被整张识别误检出的「口」「01」这类文本结构上过不了门,不顶掉真卡名;
-  全部过不了门时回退取最靠上的原文(供失败诊断,归一门照样拒、整帧 fail-clean 不变);
-- 名字对不上名单、读空 = 该槽归一失败(''),调用方据此判整帧观察失败;
+- 卡名 = 卡内文本条按 y 中心排序交 ``resolve_slot_texts`` 定名:逐条过归一门
+  (``resolve_aura_name``)取首个成功者——徽章被整张识别误检出的「口」「01」这类文本
+  结构上过不了门,不顶掉真卡名;都过不去、拼起来能归一才算拼名;仍不中 = 该格认不出
+  (逐格结果 ``canon`` 是 ``CANDIDATE_UNKNOWN``,原文留最靠上的一条供失败诊断),
+  名单照读,不再整帧作废;
 - 光环卡中心 = 档 area 中心(画面物理序:左, 右);
 - 预览槽拖拽源点 = 槽位档 area 中心排表(键 'front'/'back',排内从左到右),读法不加任何
   偏移;布局按后台格数选档(基线 6 / 7 / 9 档已建档;8 档等素材);
   抓点必须落在存档帧的卡片上(框整体偏出卡片 = 拖拽抓空);
 - 中央主角槽:先判有没有卡(占用判定),有卡认身份(备战认角色同一条 SIFT 链);空槽读空、
   不得被认成任何角色;有卡帧认出拖进去的角色;
-- 给 agent 的结果由同一份读数拼出(纠不回的槽给画面上的原样名);
+- 给 agent 的结果由同一份读数拼出(规范名,过不了门的槽给原样名,读不到的槽给空);
 - 选中态两个读数:哪张卡被选中看光束读区的亮像素占比(这一版只认得出左卡);有没有卡被
   选中看横幅文字(含「光环」= 还没选);八张存档帧逐张对上。
 
@@ -30,8 +31,14 @@ import pytest
 
 from one_dragon.base.matcher.ocr.ocr_match_result import OcrMatchResult
 from sr_od.application.currency_war.kernel.cw_game_state import (
+    CANDIDATE_UNKNOWN,
     ChannelSig,
     game_state_of,
+)
+from sr_od.application.currency_war.kernel.cw_obs_core import (
+    SLOT_APPROX,
+    SLOT_EXACT,
+    SLOT_UNKNOWN,
 )
 from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     AURA_SELECT_SCREEN,
@@ -39,10 +46,12 @@ from sr_od.application.currency_war.obs.cw_aura_select_obs import (
     back_slot_count,
     read_aura_card_names,
     read_aura_card_selected,
+    read_aura_card_slots,
     read_aura_select_frame,
     read_aura_selected_slot,
     read_center_slot,
     read_preview_slot_points,
+    resolve_aura_name,
     standardize_aura_name,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_aura_select_observer import (
@@ -80,6 +89,8 @@ def test_archive_frame_reads_names_centers_and_points_from_one_reading(
 
     assert reading.raw_left == '富翁的梦泡' and reading.aura_left == '富翁的梦泡'
     assert reading.raw_right == '闪耀蓝星' and reading.aura_right == '闪耀蓝星'
+    assert [(r.canon, r.tier, r.raw) for r in reading.resolved] == [
+        ('富翁的梦泡', SLOT_EXACT, '富翁的梦泡'), ('闪耀蓝星', SLOT_EXACT, '闪耀蓝星')]
     assert reading.aura_centers == [(420, 485), (1500, 492)]
     assert reading.preview_points == read_preview_slot_points(test_context)
     assert reading.center_occupied is True and reading.center_char is not None
@@ -137,6 +148,55 @@ def test_standardize_two_stage_conversion() -> None:
     assert standardize_aura_name('富翁的梦') in ('富翁的梦泡', '')
     assert standardize_aura_name('完全不存在的光环名') == ''
     assert standardize_aura_name('') == ''
+
+
+def test_resolve_aura_name_three_tiers() -> None:
+    """逐格归一的三档结果:精确命中 = exact、canon = 名单规范名;读错字过相似门 = approx;
+    名单外 / 空读 = 认不出(canon 是 ``CANDIDATE_UNKNOWN``,原文回传供失败诊断)。"""
+    exact = resolve_aura_name('富翁的梦泡')
+    assert (exact.canon, exact.tier, exact.raw) == ('富翁的梦泡', SLOT_EXACT, '富翁的梦泡')
+    assert resolve_aura_name(' 富翁的梦泡 ').tier == SLOT_EXACT
+    approx = resolve_aura_name('富翁的梦')
+    assert approx.tier in (SLOT_APPROX, SLOT_UNKNOWN)
+    assert approx.raw == '富翁的梦'
+    unknown = resolve_aura_name('完全不存在的光环名')
+    assert (unknown.canon, unknown.tier, unknown.raw) == \
+        (CANDIDATE_UNKNOWN, SLOT_UNKNOWN, '完全不存在的光环名')
+    empty = resolve_aura_name('')
+    assert (empty.canon, empty.tier, empty.raw) == (CANDIDATE_UNKNOWN, SLOT_UNKNOWN, '')
+
+
+def test_unread_slot_resolves_unknown_with_empty_raw(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """整卡没读到字(一条文本都没有):该格认不出——逐格结果 canon 是 ``CANDIDATE_UNKNOWN``、
+    原文空串(与「读到了但过不了门」同判认不出,只是原文空)。"""
+    import sr_od.application.currency_war.obs.cw_aura_select_obs as aura_obs
+
+    def fake_ocr(ctx: SrTestContext, screen: MatLike, rect: Rect | None,
+                 crop_first: bool = False) -> list[OcrMatchResult]:
+        return []
+
+    monkeypatch.setattr(aura_obs, '_ocr', fake_ocr)
+    frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    assert [(s.canon, s.tier, s.raw)
+            for s in read_aura_card_slots(test_context, frame)] == \
+        [(CANDIDATE_UNKNOWN, SLOT_UNKNOWN, '')] * 2
+
+
+def test_card_names_join_fragments_resolve_to_registry_name(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """卡名被拆成几条、逐条都过不了门、拼起来精确命中 = 拼出来的名字
+    (:func:`resolve_slot_texts` 的拼名分支,主角光环现役逐条读照旧)。"""
+    import sr_od.application.currency_war.obs.cw_aura_select_obs as aura_obs
+
+    def fake_ocr(ctx: SrTestContext, screen: MatLike, rect: Rect | None,
+                 crop_first: bool = False) -> list[OcrMatchResult]:
+        return [OcrMatchResult(c=0.9, x=1150, y=y - 17, w=160, h=34, data=text)
+                for text, y in [('富翁的', 311), ('梦泡', 433)]]
+
+    monkeypatch.setattr(aura_obs, '_ocr', fake_ocr)
+    frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    assert read_aura_card_names(test_context, frame) == ('富翁的梦泡', '富翁的梦泡')
 
 
 def test_preview_slot_points_equal_slot_rect_centers(

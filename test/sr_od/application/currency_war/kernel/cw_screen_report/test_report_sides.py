@@ -16,6 +16,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from sr_od.application.currency_war.kernel.cw_game_state import (
+    CANDIDATE_UNKNOWN,
     ChannelSig,
     game_state_of,
 )
@@ -109,15 +110,17 @@ def test_aura_select_report_writes_names_and_protagonist() -> None:
                                   aura_right='闪耀蓝星', center_occupied=True,
                                   protagonist=None, screen=object()), sig=_SIG)
     assert gs.aura_protagonist.value == '长夜月', '没认出来不该覆盖已知值'
-    # 转换失败形态(任一槽空)= 不达写端(禁带病上报;op 侧早退语义的
-    # report 侧兜底——二槽结构缺一即失败)
+    # 认不出形态(任一槽空 = 该格标记):名单照写(候选名单逐格写认不出,不再整帧不写),
+    # 连带的选中卡位、主角槽角色照常写
     gs2 = _gs()
     report_screen_aura_select_obs(
         gs2, CwScreenAuraSelectObs(on_screen=True, aura_left='富翁的梦泡',
                                    aura_right='', center_occupied=True,
-                                   protagonist='那刻夏', screen=object()), sig=_SIG)
-    assert gs2.aura_select_opts.value is None
-    assert gs2.aura_protagonist.value is None, '光环名失败时主角也不写(禁带病上报)'
+                                   protagonist='那刻夏', selected_slot=1,
+                                   screen=object()), sig=_SIG)
+    assert list(gs2.aura_select_opts.value) == ['富翁的梦泡', CANDIDATE_UNKNOWN]
+    assert gs2.aura_selected_slot.value == 1
+    assert gs2.aura_protagonist.value == '那刻夏'
 
 
 def test_tea_break_reward_no_report_form() -> None:

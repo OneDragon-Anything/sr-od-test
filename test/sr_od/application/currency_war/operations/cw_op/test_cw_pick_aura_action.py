@@ -6,6 +6,10 @@
   文案带原因。两种都零点击零拖拽,不上报、不写回执;
 - 目标格是未知件(有东西但认不出)→ 构造 op 时抛 ``ValueError``、零点击零拖拽;带
   ``force_unknown=True`` 构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」);
+- 目标光环卡认不出(名单里是标记):手动局构造 op 拒绝,报错写明哪一张、让带
+  ``force_card_unknown=True`` 重调;实机里认不出卡的点击点(卡区中心)未实机验证,
+  run 入口按「坐标未就绪」失败零点击,强制参数也不点;模拟局(点击段跳过)上报期
+  最后一道守卫对所有调用方拒单,强制时照常受理、chosen_aura 写空;
 - 防反选:对局状态里被选中的卡位等于目标卡位时不点卡,其余情况都点目标卡;
 - 三步机械落点:点卡 = 光环卡区中心;拖角色 = 画面档预览槽位中心 → 中央主角槽中心,
   带显式拖拽时序;确认 = 画面档「按钮-确认」中心的微距拖拽;
@@ -20,6 +24,7 @@ from types import SimpleNamespace
 import pytest
 from test.conftest import SrTestContext
 from test.harness.cw_fixture_controller import CwFixtureController
+from test.harness.fixture_controller import fast_sleep
 
 from sr_od.application.currency_war.kernel import cw_game_state
 from sr_od.application.currency_war.kernel.cw_action_report.pick_aura import (
@@ -27,6 +32,7 @@ from sr_od.application.currency_war.kernel.cw_action_report.pick_aura import (
     PICK_AURA_ACTOR,
 )
 from sr_od.application.currency_war.kernel.cw_game_state import (
+    CANDIDATE_UNKNOWN,
     ChannelSig,
     DeployedView,
     game_state_of,
@@ -211,6 +217,112 @@ def test_unknown_slot_forced_constructs(
         aura_card_slot=1, row='front', slot=1, force_unknown=True))
 
     assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
+
+
+def test_unknown_card_rejected_at_construction_manual_match(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局里目标光环卡认不出(名单里是标记):构造 op 时拒绝(零点击零回执),
+    报错写明哪一张、让换卡重读或带 force_card_unknown=True 重调;两个开关各管一件事,
+    只带 force_unknown(管目标角色格)不放行卡名这道闸。"""
+    gs, ctrl, journal = _setup(test_context, monkeypatch,
+                               opts=(_OPTS[0], CANDIDATE_UNKNOWN))
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+
+    with pytest.raises(ValueError) as exc_info:
+        CwActionPickAura(test_context, CwActionPickAuraParam(
+            aura_card_slot=2, row='front', slot=1))
+
+    message = str(exc_info.value)
+    assert '主角光环第 2 张卡认不出' in message
+    assert 'force_card_unknown=True' in message and 'force_unknown=True' not in message
+    assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
+    assert list(gs.receipts.value or []) == []
+    assert journal == []
+
+
+def test_unknown_card_forced_fails_coordinates_zero_click(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局带 force_card_unknown=True:构造放行;认不出卡的点击点(卡区中心)未实机验证,
+    run 入口按「坐标未就绪」失败、零点击零拖拽、不上报不写回执(强制参数只放开
+    「目标是认不出的卡」,不放开坐标)。"""
+    gs, ctrl, journal = _setup(test_context, monkeypatch,
+                               opts=(_OPTS[0], CANDIDATE_UNKNOWN))
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+    op = CwActionPickAura(test_context, CwActionPickAuraParam(
+        aura_card_slot=2, row='front', slot=1, force_card_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success and '坐标未就绪' in (result.status or '')
+    assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
+    assert gs.chosen_aura.value is None and list(gs.receipts.value or []) == []
+    assert journal == []
+
+
+def test_unknown_card_auto_match_fails_coordinates_zero_click(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """自动局(不装手动局读取函数):构造期的闸不生效;实机里 run 入口同样按
+    「坐标未就绪」失败、零点击(认不出的卡不给点击点,和强制与否无关)。"""
+    gs, ctrl, _journal = _setup(test_context, monkeypatch,
+                                opts=(_OPTS[0], CANDIDATE_UNKNOWN))
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
+    op = CwActionPickAura(test_context, CwActionPickAuraParam(
+        aura_card_slot=2, row='front', slot=1))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success and '坐标未就绪' in (result.status or '')
+    assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
+    assert gs.chosen_aura.value is None
+
+
+def test_sim_unknown_card_without_force_rejected_at_report(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """模拟局(点击段跳过):目标卡认不出、没带强制 → 上报期最后一道守卫拒单
+    (对所有调用方生效),op 以「记账拒单」失败,chosen_aura 不写、零点击。"""
+    gs, ctrl, _journal = _setup(test_context, monkeypatch,
+                                opts=(_OPTS[0], CANDIDATE_UNKNOWN))
+    monkeypatch.setattr(cw_sim_ports, 'mechanical_io_allowed', lambda: False)
+
+    result = CwActionPickAura(test_context, CwActionPickAuraParam(
+        aura_card_slot=2, row='front', slot=1)).run()
+
+    assert not result.is_success, result.status
+    assert '记账拒单' in result.status
+    assert 'target_unknown:aura_select_opts[2]' in result.status
+    assert gs.chosen_aura.value is None
+    assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
+
+
+def test_sim_unknown_card_forced_writes_empty_chosen_aura(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """模拟局带 force_card_unknown=True:构造放行、点击段跳过;上报受理——归属槽照记,
+    chosen_aura 写空(旧名字作废),状态文案写强制执行、没记的账、上阵规模连带,
+    落一行语义申报,回执的名字位置写 unknown。"""
+    gs, ctrl, _journal = _setup(test_context, monkeypatch,
+                                opts=(_OPTS[0], CANDIDATE_UNKNOWN))
+    monkeypatch.setattr(cw_sim_ports, 'mechanical_io_allowed', lambda: False)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+    monkeypatch.setattr(cw_game_state, '_DEFECT_SINK', (sink := []).append)
+    gs.observe(gs.chosen_aura, _OPTS[0], sig=_OBS)
+
+    op = CwActionPickAura(test_context, CwActionPickAuraParam(
+        aura_card_slot=2, row='front', slot=1, force_card_unknown=True))
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert gs.aura_slot.value == 1 and gs.chosen_aura.value is None
+    assert result.status.startswith('强制执行(目标是未知格);')
+    assert '光环「unknown」' in result.status
+    assert 'forced_unknown:chosen_aura_not_recorded' in result.status
+    assert '选没选中以下一次读屏为准' in result.status
+    assert '上阵规模按「没有光环」算' in result.status
+    assert [r['kind'] for r in sink] == ['forced_unknown_pick']
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and '光环「unknown」' in receipts[0]['detail']
 
 
 def test_no_match_context_fails_before_clicking(

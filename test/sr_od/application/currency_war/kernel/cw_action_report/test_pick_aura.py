@@ -5,7 +5,10 @@
   光环给前排角色时同拍写 aura_slot(1..前排容量),给后台角色时这一笔不写 aura_slot;
 - 两类校验失败整笔零写:卡位越界 / 名单缺席 = AssertionError(动作 op 点卡前查过,这里是第二道);
   前排槽号域外 / 渠道族不对 = ValueError;
-- 上报行的来源名固定是动作 op 类名,回滚行的来源名是替换确认弹窗画面 op 类名(渲染器按来源名分开);
+- 目标卡是认不出的卡:参数没带 force_card_unknown = 拒单(末道守卫,对所有调用方生效),
+  reason = target_unknown:aura_select_opts[<格号>],零写;带了照常受理——归属槽照记(位置事实),
+  chosen_aura 写空(未记,旧名字作废),落一行语义申报;
+- 上报行的来源名固定是动作 op 类名,回滚行的来源名是替换确认弹窗画面 op 类名(渲染器按它分开);
 - 回滚:按调用方传回的旧值写字段——prev 里有 aura_slot 键才写 aura_slot;缺 chosen_aura 键 =
   AssertionError;旧值不合字段值域 = ValueError 整笔零写。
 """
@@ -23,6 +26,7 @@ from sr_od.application.currency_war.kernel.cw_action_report.pick_aura import (
     rollback_pick_aura,
 )
 from sr_od.application.currency_war.kernel.cw_game_state import (
+    CANDIDATE_UNKNOWN,
     ChannelSig,
     GameState,
     game_state_of,
@@ -55,9 +59,10 @@ def _state(gs: GameState) -> tuple:
 
 def test_front_row_writes_both_fields_from_opts_by_card() -> None:
     """光环给前排角色:归属槽与光环名同拍写(逻辑态);名字按卡位取自名单单一源
-    (左卡 1 / 右卡 2);重选覆盖写。"""
+    (左卡 1 / 右卡 2);重选覆盖写;出参 applied=True、reason = chosen_written。"""
     gs = _gs()
-    report_action_pick_aura_param(gs, _param(1, 'front', 1), sig=_PICK_SIG)
+    outcome = report_action_pick_aura_param(gs, _param(1, 'front', 1), sig=_PICK_SIG)
+    assert outcome.applied is True and outcome.reason == 'chosen_written'
     assert _state(gs) == (1, '高傲巨人')
     assert gs.aura_slot.source == 'logic' and gs.chosen_aura.source == 'logic'
 
@@ -95,6 +100,61 @@ def test_bad_card_or_missing_opts_raises(opts, card: int) -> None:
     with pytest.raises(AssertionError):
         report_action_pick_aura_param(gs, _param(card, 'front', 1), sig=_PICK_SIG)
     assert _state(gs) == (None, None)
+
+
+def test_unknown_card_without_force_rejects_for_all_callers() -> None:
+    """目标卡是认不出的卡、参数没带 force_card_unknown:最后一道守卫拒单(对所有调用方生效,
+    标记不是名字、不能进 chosen_aura),reason = target_unknown:aura_select_opts[<格号>],
+    两个字段都不写。"""
+    gs = _gs(['高傲巨人', CANDIDATE_UNKNOWN])
+
+    outcome = report_action_pick_aura_param(gs, _param(2, 'front', 3), sig=_PICK_SIG)
+
+    assert outcome.applied is False
+    assert outcome.reason == 'target_unknown:aura_select_opts[2]'
+    assert _state(gs) == (None, None)
+
+
+def test_unknown_card_forced_writes_slot_and_clears_chosen_aura(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """带 force_card_unknown=True:受理;归属槽照记(位置事实),chosen_aura 写空
+    (未记,上一轮的旧名字作废——留着会把上一次光环的规模占用算进这一次),
+    落一行语义申报,reason = forced_unknown:chosen_aura_not_recorded。"""
+    sink: list[dict] = []
+    monkeypatch.setattr(cw_game_state, '_DEFECT_SINK', sink.append)
+    gs = _gs(['高傲巨人', CANDIDATE_UNKNOWN])
+    gs.observe(gs.chosen_aura, '高傲巨人', sig=_OBS)
+    gs.observe(gs.aura_slot, 2, sig=_OBS)
+
+    outcome = report_action_pick_aura_param(
+        gs, CwActionPickAuraParam(aura_card_slot=2, row='front', slot=1,
+                                  force_card_unknown=True), sig=_PICK_SIG)
+
+    assert outcome.applied is True
+    assert outcome.reason == 'forced_unknown:chosen_aura_not_recorded'
+    assert _state(gs) == (1, None)
+    assert [r['kind'] for r in sink] == ['forced_unknown_pick']
+    assert sink[0]['observed_evidence'] == 'forced_unknown_pick:aura_select_opts[2]'
+
+
+def test_unknown_card_forced_back_row_writes_only_empty_name(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """强制的目标卡给后台角色:只写 chosen_aura 空(归属槽不写,它的值域装不下后台),
+    落一行语义申报。"""
+    sink: list[dict] = []
+    monkeypatch.setattr(cw_game_state, '_DEFECT_SINK', sink.append)
+    gs = _gs(['高傲巨人', CANDIDATE_UNKNOWN])
+    report_action_pick_aura_param(gs, _param(1, 'front', 2), sig=_PICK_SIG)
+    seq_before = gs.write_seq
+
+    outcome = report_action_pick_aura_param(
+        gs, CwActionPickAuraParam(aura_card_slot=2, row='back', slot=5,
+                                  force_card_unknown=True), sig=_PICK_SIG)
+
+    assert outcome.applied is True
+    assert _state(gs) == (2, None)
+    assert gs.write_seq == seq_before + 1   # 只多一行(chosen_aura)
+    assert [r['kind'] for r in sink] == ['forced_unknown_pick']
 
 
 def test_wrong_sig_family_rejected() -> None:
