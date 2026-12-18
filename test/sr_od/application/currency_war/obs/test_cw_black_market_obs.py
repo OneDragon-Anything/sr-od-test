@@ -3,8 +3,8 @@
 锁的设计约定(obs/cw_black_market_obs.py,读法证据帧 =
 sr-od-test/screens/货币战争-备战-黑市商店/一星翡翠_轮换好运令牌、一星翡翠_轮换量产型装甲):
 
-- 纯函数:商品名归一(道具名单精确 / 道具别名忽略间隔号写法 / 装备名单 / 对不上名单保留原文)、
-  价格文本取数(没有数字 / 超过上限 → None);
+- 纯函数:商品名归一(统一口精确段:两本表的名字 / 别名,忽略圆点空格写法差;多几个字的
+  走装备名包含归一;对不上名单保留原文)、价格文本取数(没有数字 / 超过上限 → None);
 - 真帧真值:两帧的金币余额、轮换 / 招牌各一张卡的名字和金币价。量产型装甲那帧的价格是白字,
   整帧识别漏读,靠「先裁剪再识别」读对(锁三级读的第二级);
 - 什么都没读到的帧:各读数是 None 不伪造;商品位没建档时那一张卡不产、区域名记进 areas_missing,
@@ -39,7 +39,8 @@ _FRAMES = [
 
 
 def test_canonical_goods_name() -> None:
-    """商品名归一:道具名单 / 道具别名(忽略间隔号写法)/ 装备名单 → 规范名;对不上名单 = 原文。"""
+    """商品名归一:统一口精确段(两本表的名字/别名,忽略圆点空格写法差)→ 规范名;
+    多几个字的走包含归一;对不上名单 = 原文。"""
     assert canonical_goods_name('好运令牌') == '好运令牌'
     assert canonical_goods_name('星徽秘典') == '星徽秘典'
     assert canonical_goods_name('千星·特权赋予卡') == '千星特权卡'
@@ -48,6 +49,16 @@ def test_canonical_goods_name() -> None:
     assert canonical_goods_name(' 轮滑鞋 ') == '轮滑鞋'
     assert canonical_goods_name('画面上没见过的东西') == '画面上没见过的东西'
     assert canonical_goods_name('') == ''
+
+
+def test_canonical_goods_name_unified_lookup_cases() -> None:
+    """统一口精确段的三句锁:
+    圆点写法不同的装备名归到对的那件(旧三段归一会把「武器大师•特权」的包含归一
+    落到不带后缀的「武器大师」,归错件);多几个字的照旧靠包含归一;装备别名归到
+    规范名(旧判据别名留原文)。"""
+    assert canonical_goods_name('武器大师•特权') == '武器大师·特权'
+    assert canonical_goods_name('武器大师·特权x1') == '武器大师·特权'
+    assert canonical_goods_name('管理员手套') == '管理员手⬛？！'
 
 
 def test_parse_cost() -> None:
