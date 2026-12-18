@@ -616,6 +616,146 @@ def test_seed_baseline_drift_adopts_without_alarm(
     assert gs.prep_anchored is True, '锚定标志照常置位'
 
 
+# ===== 上阵新增未知格漂移门:旧空格锚 + 两帧同形才采新 =====
+
+# 事故形态的旧账:前排 3、4 是空格,后排 3 是已知角色,共 8 条。
+_INCIDENT_OLD = DeployedView(
+    front_slots=[Unit('那刻夏', 1), Unit('花火', 1), None, None],
+    back_slots=[Unit('刻律德菈', 1), Unit('白露', 1), Unit('星期日', 2),
+                Unit('千冶·刃', 1), Unit('寒鸦', 1), Unit('镜流', 1)])
+# 事故形态的读数:前排 3、4(旧空槽)冒出未知格,后排 3 真身被闪光遮成未知,其余同旧值。
+_INCIDENT_READ = DeployedView(
+    front_slots=[Unit('那刻夏', 1), Unit('花火', 1), unknown_unit(), unknown_unit()],
+    back_slots=[Unit('刻律德菈', 1), Unit('白露', 1), unknown_unit(),
+                Unit('千冶·刃', 1), Unit('寒鸦', 1), Unit('镜流', 1)])
+
+
+def test_pure_new_unknown_drift_holds_one_frame_then_adopts(
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """上阵两排的漂移纯粹是「旧的空格上新增了未知格」(其余格子和旧值一致、没有已知格
+    变成未知或换成别人)时,首帧保旧:门后视图那几格还是空槽、登记候选、不落「对账纠漂」
+    告警;连续两帧读到同形才采(第二帧采新、候选清空、照落纠漂行)。真来了认不出的角色、
+    站在空槽上,与假未知读数同形,只能延迟一帧不能不采(星级抖动门同纪律)。
+    同帧里的「旧已知格 → 未知」照旧走身份旁表,不受这道门影响。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.deployed, _INCIDENT_OLD, sig=_SIG_OBS)
+    consume_defect_sink()
+
+    _, _b1, d1 = cw_reconcile.reconcile_tracking(
+        session, None, _INCIDENT_READ, screen=None, source='director')
+    assert d1.front_slots[2] is None and d1.front_slots[3] is None, \
+        '首帧保旧:旧空槽上的新增未知格写回空槽'
+    assert unit_is_unknown(d1.back_slots[2]), '旧已知格 → 未知走身份旁表,照旧写未知'
+    assert cw_reconcile.identity_sidecar_of(gs) == {
+        ('back', 3): cw_reconcile._IdentitySidecar(prev=Unit('星期日', 2))}
+    assert cw_reconcile._deploy_new_unknown_pending(session) == {
+        'adds': frozenset({('front', 3), ('front', 4)})}
+    verdicts = [kw['verdict'] for _, kw in conflict_log]
+    assert sum(v.startswith(cw_reconcile.DEPLOY_NEW_UNKNOWN_HOLD_PREFIX)
+               for v in verdicts) == 1, verdicts
+    assert not any('对账纠漂' in v for v in verdicts), verdicts
+
+    gs.observe(gs.deployed, d1, sig=_SIG_OBS)
+    conflict_log.clear()
+    _, _b2, d2 = cw_reconcile.reconcile_tracking(
+        session, None, _INCIDENT_READ, screen=None, source='director')
+    assert d2.front_slots[2] == unknown_unit() and d2.front_slots[3] == unknown_unit(), \
+        '连续两帧同形:采新'
+    assert cw_reconcile._deploy_new_unknown_pending(session) == {}
+    verdicts = [kw['verdict'] for _, kw in conflict_log]
+    assert any('对账纠漂' in v for v in verdicts), verdicts
+    assert not any(v.startswith(cw_reconcile.DEPLOY_NEW_UNKNOWN_HOLD_PREFIX)
+                   for v in verdicts), verdicts
+
+
+def test_double_empty_read_clears_new_unknown_drift_pending(
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """双空读守卫早退(全帧读失败)时清上阵新增未知格的候选,同星级候选一并清:
+    缺读后同形复现帧重新数,不以缺读前的候选当第一帧。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.deployed, _INCIDENT_OLD, sig=_SIG_OBS)
+    consume_defect_sink()
+    _, _, _ = cw_reconcile.reconcile_tracking(session, None, _INCIDENT_READ,
+                                              screen=None, source='director')
+    assert cw_reconcile._deploy_new_unknown_pending(session), '前提:首帧已登记候选'
+    _, _, _ = cw_reconcile.reconcile_tracking(session, BenchView(), DeployedView(),
+                                              screen=None, source='director')
+    assert cw_reconcile._deploy_new_unknown_pending(session) == {}
+
+
+def test_known_slot_turning_unknown_is_not_held(
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """旧值某格是已知角色、新读那格是未知:照旧走身份旁表(不算漂移、写未知、记
+    「身份读不出」),不进新增未知格门——不保旧、不登记候选。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.deployed, DeployedView(front_slots=[Unit('刃', 2), None, None, None],
+                                         back_slots=[None] * 6), sig=_SIG_OBS)
+    consume_defect_sink()
+    _, _, d1 = cw_reconcile.reconcile_tracking(
+        session, None, DeployedView(front_slots=[unknown_unit(), None, None, None],
+                                    back_slots=[None] * 6),
+        screen=None, source='director')
+    assert unit_is_unknown(d1.front_slots[0])
+    verdicts = [kw['verdict'] for _, kw in conflict_log]
+    assert any(v.startswith('身份读不出:前排1') for v in verdicts), verdicts
+    assert not any(v.startswith(cw_reconcile.DEPLOY_NEW_UNKNOWN_HOLD_PREFIX)
+                   for v in verdicts), verdicts
+    assert cw_reconcile._deploy_new_unknown_pending(session) == {}
+
+
+def test_changed_drift_recounts_from_zero(
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """第二帧漂移变了(不再是同样的新增未知格):重新数——第二帧照旧保旧、登记新候选,
+    第三帧同形才采。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.deployed, _INCIDENT_OLD, sig=_SIG_OBS)
+    consume_defect_sink()
+    narrower = DeployedView(
+        front_slots=[Unit('那刻夏', 1), Unit('花火', 1), unknown_unit(), None],
+        back_slots=[Unit('刻律德菈', 1), Unit('白露', 1), Unit('星期日', 2),
+                    Unit('千冶·刃', 1), Unit('寒鸦', 1), Unit('镜流', 1)])
+    _, _, d1 = cw_reconcile.reconcile_tracking(session, None, _INCIDENT_READ,
+                                               screen=None, source='director')
+    assert d1.front_slots[2] is None and d1.front_slots[3] is None
+    gs.observe(gs.deployed, d1, sig=_SIG_OBS)
+    _, _, d2 = cw_reconcile.reconcile_tracking(session, None, narrower,
+                                               screen=None, source='director')
+    assert d2.front_slots[2] is None, '漂移变了:重新数,第二帧照样保旧'
+    assert cw_reconcile._deploy_new_unknown_pending(session) == {
+        'adds': frozenset({('front', 3)})}
+    _, _, d3 = cw_reconcile.reconcile_tracking(session, None, narrower,
+                                               screen=None, source='director')
+    assert d3.front_slots[2] == unknown_unit(), '第三帧同形:采新'
+    assert cw_reconcile._deploy_new_unknown_pending(session) == {}
+
+
+def test_drift_with_real_unit_change_adopts_same_frame(
+        conflict_log: list[tuple[tuple, dict]]) -> None:
+    """漂移混有真差(旧空槽上来的是认出的角色)照旧当帧采:不保旧、不登记候选、
+    落「对账纠漂」告警。"""
+    session = _Sess()
+    gs = game_state_of(session)
+    gs.observe(gs.deployed, _INCIDENT_OLD, sig=_SIG_OBS)
+    consume_defect_sink()
+    mixed = DeployedView(
+        front_slots=[Unit('那刻夏', 1), Unit('花火', 1), unknown_unit(), Unit('千冶·刃', 1)],
+        back_slots=[Unit('刻律德菈', 1), Unit('白露', 1), Unit('星期日', 2),
+                    Unit('千冶·刃', 1), Unit('寒鸦', 1), Unit('镜流', 1)])
+    _, _, d1 = cw_reconcile.reconcile_tracking(session, None, mixed,
+                                               screen=None, source='director')
+    assert d1.front_slots[3] == Unit('千冶·刃', 1), '混有真差:当帧照旧采'
+    assert d1.front_slots[2] == unknown_unit()
+    verdicts = [kw['verdict'] for _, kw in conflict_log]
+    assert any('对账纠漂' in v for v in verdicts), verdicts
+    assert not any(v.startswith(cw_reconcile.DEPLOY_NEW_UNKNOWN_HOLD_PREFIX)
+                   for v in verdicts), verdicts
+    assert cw_reconcile._deploy_new_unknown_pending(session) == {}
+
+
 def test_non_seed_domain_drift_still_alarms_alongside_seed_domain(
         warn_log: _WarningCollector, info_log: _InfoCollector,
         conflict_log: list[tuple[tuple, dict]]) -> None:

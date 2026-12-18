@@ -17,7 +17,9 @@
 - 备战席读成零占用(视图是空的,不是「9 格全空」)→ 走沿用;
 - 商店开着时不清空、不覆盖已上阵的阵容、已穿装备、右侧装备栏和晶矿,备战席照常更新;
 - 入口画面判定命中开商店、轻段重判翻转成 False 的帧:读链仍按商店帧走,上阵两排不读不写,
-  回执里两排是 null(入口精准命中为准)。
+  回执里两排是 null(入口精准命中为准);
+- 认出的人数加候选格数超过画面上阵人数(人数证据对得上不了):上阵两排这一帧不采——不写、
+  不沿用、对账收空值、读数两排是 None、回执两排是 null,备战席照常。
 
 真识别链的用例(两条路径字段集)锁的是编排、不锁认装备读得对不对,整帧读数用的装备模板库换成缩小的子集
 (见 ``conftest.py`` 的 ``_small_frame_libraries``)。写入口的用例把「认一遍」里的识别
@@ -394,6 +396,31 @@ def test_gate_read_error_does_not_block_writes(
     assert _assert_unknown_slots_agree(game_state_of(manual_env.match.session),
                                        receipt['extras']) == _UNKNOWN_SETS
     assert receipt['unknown_slots'] == {'bench': [6], 'front': [2], 'back': [3]}
+
+
+def test_over_count_frame_withholds_deployed_rows(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """认出的人数加候选格数超过画面上阵人数:上阵两排这一帧不采——不写、不沿用、对账收空值、
+    给 agent 的读数两排是 None、回执里两排是 null;备战席照常判照常写。
+
+    期望表现(认不出的格子如实上报,flow/guards.md「认不出的格子如实上报」):占用判断被遮挡
+    骗出候选格时,认出+候选的人数可能超过画面上阵人数——读数当不了真,整排按被挡帧处理
+    (清成空格会把被遮的真身抹掉);画面人数读不到时这道证据不启用(照判照写)。
+    打桩把画面上阵人数调成 2:认出 1 + 候选 2 = 3 > 2。"""
+    frame = _stub_frame_recognition(manual_env, monkeypatch, deploy_count=2)
+    gs = _seed_bench_and_deployed(manual_env.match.session)
+    reconciled = _record_reconcile_inputs(monkeypatch)
+
+    receipt, obs, rows = _observe(manual_env, monkeypatch, frame)
+
+    assert len(reconciled) == 1 and reconciled[0][1] is None, '上阵两排对账收空值'
+    assert gs.deployed.value == _SEEDED_DEPLOYED and gs.deployed.source == 'observation'
+    assert {'deployed'}.isdisjoint(row['field'] for row in rows)
+    assert obs.slots_written == {'bench': True, 'front': False, 'back': False}
+    assert receipt['unknown_slots'] == {'bench': [6], 'front': None, 'back': None}
+    extras = receipt['extras']
+    assert (extras['front_line'], extras['back_line'], extras['board']) == (None, None, None)
+    assert extras['bench'] is not None, '备战席照常出读数'
 
 
 def test_zero_occupancy_read_carries_bench(

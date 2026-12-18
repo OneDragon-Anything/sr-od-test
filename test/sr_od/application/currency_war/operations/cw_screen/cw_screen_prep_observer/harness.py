@@ -161,11 +161,13 @@ def _stub_frame_recognition(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, *,
         block: str | Exception | None = None, gold_overlay: bool = False,
         paint: dict[str, tuple[int, int, int]] | None = None,
+        deploy_count: int | None = None,
 ) -> np.ndarray:
     """把「认一遍」里的识别全换成桩,只留判未知格那一段、拼视图、写状态走真的;返回首帧(1080p)。
     ``block`` = 过门交回的结果(None = 不挡;给异常 = 门的读数抛异常),``gold_overlay`` = 金币说明浮层开没开;
     占用判断只在 ``_OCCUPIED`` 的格子中心说有人,认角色固定认出备战席第 1 格、前排第 1 格,后排 7 格档一个都认不出;
-    画面上阵规模取前后排占用格数(人数交叉核对不留分歧)。``paint`` = ``{域: 颜色}``,把该域那个认不出的格子涂上
+    画面上阵规模取前后排占用格数(人数交叉核对不留分歧),``deploy_count`` 给了就用它
+    (调低可以造出「认出+候选超过画面人数」的帧)。``paint`` = ``{域: 颜色}``,把该域那个认不出的格子涂上
     这种颜色(验留证裁片用)。假控制器交回的第二帧与首帧同一张。"""
     ctx = manual_env.ctx
     rects = _slot_rects(ctx)
@@ -176,7 +178,8 @@ def _stub_frame_recognition(
     occupied_at = {_centre(rects[d][s]) for d, slots in _OCCUPIED.items() for s in slots}
     stub_prep_frame_recognition(
         monkeypatch, ctx, occupied_at=occupied_at,
-        deploy_count=sum(len(slots) for d, slots in _OCCUPIED.items() if d != 'bench'),
+        deploy_count=(sum(len(slots) for d, slots in _OCCUPIED.items() if d != 'bench')
+                      if deploy_count is None else deploy_count),
         block=block, gold_overlay=gold_overlay)
     monkeypatch.setattr(full_mod, 'read_prep_frame_light',
                         lambda *_a, **_k: full_mod.PrepFrameLight())

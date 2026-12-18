@@ -21,6 +21,7 @@ from one_dragon.base.screen import screen_utils
 from sr_od.application.currency_war.kernel import cw_obs_core
 from sr_od.application.currency_war.kernel.cw_obs_core import (
     PREP_FAMILY_SCREENS,
+    candidates_over_deploy_count,
     false_candidates_by_count,
     is_prep_like_frame,
     lcs_resolve_strict,
@@ -276,6 +277,21 @@ def test_false_candidates_by_count(
     """人数证据:画面上的上阵规模等于已认出角色的规模合计 → 候选格全是被占用判断骗的(真);
     已认出规模小于画面数(分不清,照写未知)或画面数没读到 → 假。"""
     assert false_candidates_by_count(recognized_size, candidate_count, paddle_x) is expected
+
+
+@pytest.mark.parametrize(('recognized_size', 'candidate_count', 'paddle_x', 'expected'), [
+    (7, 3, 8, True),        # 认出+候选超过画面上阵人数:候选比留给未知的位置多
+    (5, 1, 6, False),       # 还有留给未知的位置:分不清
+    (7, 3, None, False),    # 画面上阵人数没读到:这道证据不启用
+    (6, 0, 6, False),       # 没有候选格:没有要拦的东西
+], ids=['认出加候选超过画面人数', '还有空位', '画面人数没读到', '没有候选格'])
+def test_candidates_over_deploy_count(
+        recognized_size: int, candidate_count: int,
+        paddle_x: int | None, expected: bool) -> None:
+    """人数超额:认出的加候选的人数超过画面上阵人数(候选比留给未知的位置多)→ 真,
+    上阵两排本帧不采;还有空位(分不清)或画面人数没读到(这道证据不启用)→ 假。"""
+    assert candidates_over_deploy_count(
+        recognized_size, candidate_count, paddle_x) is expected
 
 
 # ===== 画面档区域取矩形 =====
