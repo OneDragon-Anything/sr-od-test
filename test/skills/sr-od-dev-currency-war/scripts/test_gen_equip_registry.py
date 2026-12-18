@@ -169,5 +169,7 @@ def test_registry_templates_follow_rules_and_match_icon_library() -> None:
         badges = [badge(e.category) for e in members if e is not base[0]]
         assert all(badges) and len(set(badges)) == len(badges), [e.name for e in members]
         assert all(e.template == own(base[0].name, base[0].aliases) for e in members)
-    # 两栏都空:图标库没有注册表不认的图,注册表的模板也都指得到图
-    assert gen.icon_report([{'name': e.name, 'template': e.template} for e in cw.equipments.values()]) == ([], [])
+    # 第一栏恒空:图标库没有注册表不认的图。第二栏只许挂着等实机图标的手工登记件,图标入库后收回两栏都空
+    surplus, missing = gen.icon_report([{'name': e.name, 'template': e.template} for e in cw.equipments.values()])
+    assert surplus == []
+    assert missing == ['金垃圾袋']
