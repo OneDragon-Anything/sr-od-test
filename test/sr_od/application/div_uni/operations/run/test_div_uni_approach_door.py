@@ -14,6 +14,9 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
   往前走,走满 15 步仍无提示失败「可能在门的背面」,全程不横移;
 - 往前走时门板下沿连续 2 步上缩(对准的是高处的东西):放弃这个朝向直接
   接着扫描(不朝它直走),扫描停在与放弃朝向差 20 度以内时认出的门板一律不算;
+- 门板框高到占满搜索区(上下被边界截断,中心不能信):不转向只往前走,
+  走满 5 步仍无提示失败「门还睡着,或站在门的背面」;
+- 后退横移让开别的交互点以后不再按当前朝向直走,直接扫描找门板;
 - 提示是别的字(如实机见过的「调查」):后退+横移让开(横移时长随次数
   加大,前两次同方向、第三次换方向,让开后不再前进),满 3 次让不开失败;
 - 每轮动身前认「还在对局探索」:楼层文字被压住时左面板两行兜住
@@ -280,8 +283,10 @@ def test_sway_guard_walks_instead_of_turning(
     最终走满 15 步以「可能在门的背面」有界失败。"""
     from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
 
-    # 左右两半门板:偏差 ±450 像素,永远不对准(|dev| > 60)
-    halves = [DoorTarget(460, 300, 560, 900), DoorTarget(1360, 300, 1460, 900)]
+    # 左右两半门板:偏差 ±450 像素,永远不对准(|dev| > 60);高度 480 在
+    # 贴门线(搜索区高 675 × 0.85 ≈ 574)之下——占满高度的框按贴门判据
+    # 直走、不转向,防摆动守的是「高而未满」的门板框
+    halves = [DoorTarget(460, 300, 560, 780), DoorTarget(1360, 300, 1460, 780)]
     calls: list[int] = []
 
     def fake_find_pink_door(ctx, screen) -> DoorTarget:
@@ -718,3 +723,39 @@ def test_sidestep_then_scans_without_blind_walk(
         SCAN_STEP_ANGLE * step for step in range(1, DivUniApproachDoor.MAX_SCAN_STEPS + 1)
     ], (f'让开后的下一轮应直接从扫描第 1 步(+30 度)开始:'
         f'{fixture_controller.recorded_facings}')
+
+
+def test_against_door_walks_cap_steps_then_fails(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """门板框高到占满搜索区(桩门:上下沿贴住搜索区边界,同实机门前正视帧
+    door16-at-door-front 的框,框被上下边界截断、中心不能信):不转向,只
+    往前走,走满 5 步仍无提示失败「门还睡着,或站在门的背面」(不再原地
+    打转 80 轮)。"""
+    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
+
+    monkeypatch.setattr(
+        mod, 'find_pink_door',
+        lambda ctx, screen: DoorTarget(930, 115, 1050, 790))
+    _require_screens(test_context, [_EXPLORE_NO_DOOR])
+    fixture_controller.set_phases([{'frame': _EXPLORE_NO_DOOR}])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'贴门走满步数应失败:status={result.status!r}'
+    assert '贴到门板上' in (result.status or ''), (
+        f'失败状态应写明贴到门板上:status={result.status!r}')
+    assert '门还睡着' in (result.status or ''), (
+        f'失败状态应写明门还睡着或站在背面:status={result.status!r}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(forward_moves) == DivUniApproachDoor.MAX_AGAINST_DOOR_STEPS, (
+        f'贴门后应往前走满 {DivUniApproachDoor.MAX_AGAINST_DOOR_STEPS} 步再报失败:'
+        f'{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'门板框占满高度时不应转向:{fixture_controller.recorded_turns}')
+    assert not any(m[0] in ('a', 'd', 's') for m in fixture_controller.recorded_moves), (
+        f'贴门往前走时不应横移后退:{fixture_controller.recorded_moves}')
