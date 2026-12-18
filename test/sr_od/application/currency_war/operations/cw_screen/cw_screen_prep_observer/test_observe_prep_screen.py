@@ -428,7 +428,7 @@ def test_over_count_frame_withholds_deployed_rows(
 def test_corner_equip_recognized_writes_row_then_carries_without(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
     """写端:读数里前排认出左上角件 → 进对账前放到上阵读数对应的角色上,写进上阵视图那一格;
-    读数里没有 → 经对账续接沿用现账(设计段 2 T11)。给 agent 的读数只给本帧读到的:
+    读数里没有 → 经对账续接沿用现账。给 agent 的读数只给本帧读到的:
     认出帧给名字,没认出帧是 null(与状态里沿用的值无关)。"""
     gs = _seed_bench_and_deployed(manual_env.match.session)
     frame = _stub_frame_recognition(manual_env, monkeypatch,

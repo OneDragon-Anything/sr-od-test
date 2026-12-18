@@ -546,7 +546,7 @@ def test_owned_bar_resolves_shared_icon_by_check(test_context: SrTestContext, eq
 
 # ===== 材料带道具(消耗品)与穿着状态的骇客改件 =====
 
-#: 材料带 / 骇客改件用例的装备模板诱饵:一件和这几张样本无关的装备(它们只承担「否定断言对一批无关模板也成立」)。
+#: 材料带用例的装备模板诱饵:一件和这几张样本无关的装备(它们只承担「否定断言对一批无关模板也成立」)。
 _CORNER_DECOY: str = '垃圾袋'
 
 
@@ -618,15 +618,17 @@ def test_owned_band_cache_key_includes_tool_templates(test_context: SrTestContex
 def test_worn_hack_mod_in_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, object],
                                        sample: str, hack_name: str) -> None:
     """穿在角色身上的骇客改件(卡片左上角)不进 ``read_row_equipped`` 的名单:名单只含卡片下面
-    装备位里的装备(改件穿着的那帧,名单里没有它);不传骇客改件模板时左上角那份读空。"""
+    装备位里的装备——名单侧靠 ``hack_grays`` 参数已删的结构保证;再用含骇客改件模板的全装备模板池
+    读同一帧断言名单里没有它:这两帧卡下本有别的装备、全池读数非空,池里又有骇客改件的模板,
+    左上角读数若混进名单,这条断言会红。左上角那份读数由镜像用例
+    ``cw_identity_obs/test_read_row_corner_equips.py`` 锁;不传模板时左上角读空。"""
     img = _load(sample)
     if img is None:
         pytest.skip(f'样本缺失 {sample}')
     hack = ce.ensure_worn_hack_templates(test_context)
     if hack is None:
         pytest.skip('穿着状态骇客改件模板缺失')
-    decoy = {_CORNER_DECOY: tmpl_grays[_CORNER_DECOY]}
-    below = read_row_equipped(test_context, img, decoy, '前排', 4)
+    below = read_row_equipped(test_context, img, tmpl_grays, '前排', 4)
     assert not any(hack_name in names for names in below.values()), \
         f'{sample}:名单里没有左上角件(卡下装备位不含它)'
     assert read_row_corner_equips(test_context, img, None, '前排', 4) == {}, '不传模板左上角读空'
