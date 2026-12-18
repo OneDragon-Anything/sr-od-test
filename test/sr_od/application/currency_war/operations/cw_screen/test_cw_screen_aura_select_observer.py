@@ -54,7 +54,8 @@ def _extras(**overrides) -> dict:
     """给 agent 的完整结果(默认 = 一份正常读数拼出来的,没有卡被选中);``overrides`` 换掉其中几项。"""
     base: dict = {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
                   'protagonist': '那刻夏', 'slot_points': _EXTRAS_POINTS,
-                  'aura_selected_slot': None, 'aura_card_selected': None}
+                  'aura_selected_slot': None, 'aura_card_selected': None,
+                  'gold': None}
     base.update(overrides)
     return base
 

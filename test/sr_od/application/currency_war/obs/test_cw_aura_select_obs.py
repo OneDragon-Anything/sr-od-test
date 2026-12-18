@@ -92,7 +92,8 @@ def test_archive_frame_reads_names_centers_and_points_from_one_reading(
     assert extras == {'aura_left': '富翁的梦泡', 'aura_right': '闪耀蓝星',
                       'protagonist': reading.center_char,
                       'slot_points': expected_slot_points,
-                      'aura_selected_slot': 1, 'aura_card_selected': True}
+                      'aura_selected_slot': 1, 'aura_card_selected': True,
+                      'gold': 34}
 
 
 _CENTER_READINGS: dict[str, tuple[bool | None, str | None] | None] = {}
@@ -310,6 +311,46 @@ def test_card_names_on_discriminator_frames(
 #: 徽章「口」311、徽章「01」336、名字带 433、标签「战技」476、一句效果文字 506、
 #: 代价条「敌人难度+5」705。
 _EFFECT_LINE: str = '该角色获得30%伤害增幅和'
+
+
+# ---------- 持有金币(右下角「持有 N」) ----------
+
+#: 金币真帧期望 ``(帧名, 期望金币数)``:两种条位(6 格后排档在左、7/9 格档整条右移)
+#: 与一、两位数都盖。每帧的期望值 = 读法裁片(读链同款裁法)人工核对过的画面数字。
+_GOLD_FRAMES: list[tuple[str, int]] = [
+    ('default', 34), ('both_unselected', 2), ('refresh6_pair', 6),
+    ('left_cost_bar', 1), ('right_badge_misread_01', 11), ('second_select_pair', 12),
+    ('back7', 86), ('back9_full', 1), ('nakexia_selected_left', 1),
+]
+
+#: 金币真帧的整帧读数,模块级缓存共用(每帧认一遍只跑一次)。
+_GOLD_READINGS: dict[str, AuraSelectFrameReading] = {}
+
+
+@pytest.mark.parametrize('state, expect_gold', _GOLD_FRAMES,
+                         ids=[f[0] for f in _GOLD_FRAMES])
+def test_gold_on_archive_frames(
+        test_context: SrTestContext, state: str, expect_gold: int) -> None:
+    """存档帧的持有金币读数逐张对上:金币读数走备战读金币的同一条链
+    (带掩码模板找图标 → 图标本体右缘起只裁数字 → 放大识别 → 整串纯数字才采),
+    本画面的图标搜索框/数字区挂在自己的画面档上;两种条位同一套区域都读得到。"""
+    if state not in _GOLD_READINGS:
+        if not test_context.has_screen(AURA_SELECT_SCREEN, state):
+            pytest.skip(f'存档截图缺失:screens/{AURA_SELECT_SCREEN}/{state}.webp')
+        frame = test_context.load_screen(AURA_SELECT_SCREEN, state)
+        _GOLD_READINGS[state] = read_aura_select_frame(test_context, frame)
+    assert _GOLD_READINGS[state].gold == expect_gold
+
+
+def test_gold_none_when_icon_not_found(
+        test_context: SrTestContext) -> None:
+    """图标不在(搜索框里的图标区域涂掉,模拟被面板盖住/画面在过渡的帧)→ None:
+    不换裁法补读、不补默认值,文字识别一次都不调。"""
+    frame = test_context.load_screen(AURA_SELECT_SCREEN, 'back9_full')
+    covered = frame.copy()
+    covered[926:980, 1296:1514] = 0
+
+    assert read_aura_select_frame(test_context, covered).gold is None
 
 
 @pytest.mark.parametrize(

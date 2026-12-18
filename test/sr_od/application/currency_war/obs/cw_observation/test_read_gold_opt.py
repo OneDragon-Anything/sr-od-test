@@ -83,14 +83,14 @@ def _paste(sample: np.ndarray) -> np.ndarray:
 
 def test_read_gold_opt_icon_not_found_skips_ocr(monkeypatch: pytest.MonkeyPatch) -> None:
     """图标没找到 → None,文字识别一次都不调(不换裁法补读、不退回整框读)。"""
-    monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen: None)
+    monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen, **kwargs: None)
     monkeypatch.setattr(mod, '_area_rect', _area_rect_dropping(None))
     assert read_gold_opt(_ctx(None, _no_loader()), _BLANK) is None
 
 
 def test_read_gold_opt_rejects_text_with_non_digit(monkeypatch: pytest.MonkeyPatch) -> None:
     """识别出「+2」这种带杂字的文字 → None:整串是数字才采。"""
-    monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen: (0.96, 57))
+    monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen, **kwargs: (0.96, 57))
     monkeypatch.setattr(mod, '_area_rect', _area_rect_dropping(None))
     assert read_gold_opt(_ctx([('+2', 0)], _no_loader()), _BLANK) is None
 
@@ -98,7 +98,7 @@ def test_read_gold_opt_rejects_text_with_non_digit(monkeypatch: pytest.MonkeyPat
 def test_read_gold_opt_joins_boxes_left_to_right(monkeypatch: pytest.MonkeyPatch) -> None:
     """两个识别框按横坐标从左到右拼:识别结果给的列表顺序是「4」在前、「10」在后,「10」的横坐标小。
     照列表顺序拼是 410(超出 0 到 400,读不到);按横坐标排过才是 104。"""
-    monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen: (0.96, 57))
+    monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen, **kwargs: (0.96, 57))
     monkeypatch.setattr(mod, '_area_rect', _area_rect_dropping(None))
     assert read_gold_opt(_ctx([('4', 30), ('10', 0)], _no_loader()), _BLANK) == 104
 
@@ -132,7 +132,7 @@ def test_read_gold_opt_missing_parts_return_none(
     if drop is None and isinstance(loader, TemplateLoader):
         monkeypatch.setattr(mod, '_GOLD_ICON_TMPL_ID', 'no_such_template')
     if icon_right_edge is not None:
-        monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen: (0.96, icon_right_edge))
+        monkeypatch.setattr(mod, '_find_gold_icon', lambda ctx, screen, **kwargs: (0.96, icon_right_edge))
     monkeypatch.setattr(mod, '_area_rect', _area_rect_dropping(drop))
     ctx = _ctx(None, loader)
 
