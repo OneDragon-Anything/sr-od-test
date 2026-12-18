@@ -281,15 +281,15 @@ def test_false_candidates_by_count(
 
 @pytest.mark.parametrize(('recognized_size', 'candidate_count', 'paddle_x', 'expected'), [
     (7, 3, 8, True),        # 认出+候选超过画面上阵人数:候选比留给未知的位置多
-    (5, 1, 6, False),       # 还有留给未知的位置:分不清
+    (5, 1, 6, False),       # 恰相等:上一问(候选全假)管辖,本问互斥让路
     (7, 3, None, False),    # 画面上阵人数没读到:这道证据不启用
     (6, 0, 6, False),       # 没有候选格:没有要拦的东西
-], ids=['认出加候选超过画面人数', '还有空位', '画面人数没读到', '没有候选格'])
+], ids=['认出加候选超过画面人数', '恰相等由上一问管辖', '画面人数没读到', '没有候选格'])
 def test_candidates_over_deploy_count(
         recognized_size: int, candidate_count: int,
         paddle_x: int | None, expected: bool) -> None:
     """人数超额:认出的加候选的人数超过画面上阵人数(候选比留给未知的位置多)→ 真,
-    上阵两排本帧不采;还有空位(分不清)或画面人数没读到(这道证据不启用)→ 假。"""
+    上阵两排本帧不采;恰相等(归严格相等那一问管)或画面人数没读到(这道证据不启用)→ 假。"""
     assert candidates_over_deploy_count(
         recognized_size, candidate_count, paddle_x) is expected
 
