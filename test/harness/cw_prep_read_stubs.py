@@ -27,12 +27,14 @@ def stub_prep_frame_recognition(
         monkeypatch: pytest.MonkeyPatch, ctx: SrContext, *,
         occupied_at: set[tuple[int, int]], deploy_count: int,
         block: str | Exception | None = None, gold_overlay: bool = False,
-        items: Callable[..., dict[int, tuple[str, str]]] | None = None) -> None:
+        items: Callable[..., dict[int, tuple[str, str]]] | None = None,
+        corner_at: dict[tuple[str, int], str] | None = None) -> None:
     """把「认一遍」里的识别全换成桩,只留判未知格那一段走真的。
     占用判断只在 ``occupied_at`` 里的格子中心说有人;认角色固定认出备战席第 1 格(爻光)、前排第 1 格(绯英),
     后排 7 格档一个都认不出;画面上阵规模 = ``deploy_count``。
     ``block`` = 过门交回的结果(None = 不挡;给异常 = 门的读数抛异常),``gold_overlay`` = 金币说明浮层开没开,
-    ``items`` = 物品精确档读法的桩(不给 = 每次都没有命中)。
+    ``items`` = 物品精确档读法的桩(不给 = 每次都没有命中),
+    ``corner_at`` = 这一帧认出的卡片左上角件 ``{(排, 槽号): 件名}``(不给 = 一格都不认出)。
     其余读数都给「没有」:不认穿戴装备、晶矿、武装箱、节点行、各处横幅和图标,不认白厄标记,不判合成特效窗。"""
     def occupied(screen, x, y, *_a, **_k) -> bool:   # noqa: ANN001, ANN002
         return (x, y) in occupied_at
@@ -41,6 +43,10 @@ def stub_prep_frame_recognition(
         if isinstance(block, Exception):
             raise block
         return block
+
+    def corner_equips(_ctx, _screen, _hack, prefix: str, _count) -> dict[int, str]:
+        row = 'front' if prefix == '前排' else 'back'
+        return {slot: name for (r, slot), name in (corner_at or {}).items() if r == row}
 
     back_slots = back_layout.back_row_slot_rects_ctx(ctx, '后排7槽')
     monkeypatch.setattr(mod, 'start_gold_probe', lambda *_a: None)
@@ -58,6 +64,7 @@ def stub_prep_frame_recognition(
     monkeypatch.setattr(mod, 'identify_front_row', lambda *_a, **_k: [(1, Unit('绯英', star=2))])
     monkeypatch.setattr(mod, 'identify_back_row', lambda *_a, **_k: ([], back_slots))
     monkeypatch.setattr(mod, 'read_row_equipped', lambda *_a, **_k: {})
+    monkeypatch.setattr(mod, 'read_row_corner_equips', corner_equips)
     monkeypatch.setattr(mod, 'read_ore_sights', lambda *_a: [])
     monkeypatch.setattr(mod, 'read_armory_boxes', lambda *_a: [])
     monkeypatch.setattr(mod, 'write_equipped_logs', lambda _logs: None)

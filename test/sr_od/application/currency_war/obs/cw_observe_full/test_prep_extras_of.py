@@ -11,6 +11,8 @@
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from sr_od.application.currency_war.kernel.cw_game_state import (
@@ -113,6 +115,33 @@ def test_prep_extras_of_star_follows_unread_sets() -> None:
     assert bench['bench']['slots'][0]['unit']['star'] is None
     bench_clean = mod.prep_extras_of(_reading(), full_read=True)
     assert bench_clean['bench']['slots'][0]['unit']['star'] == 1
+
+
+def test_prep_extras_of_corner_equip_follows_this_frame_reading() -> None:
+    """上阵行的 ``corner_equip`` 只给这一帧左上角读到的:认出的槽给名字、``equips`` 只剩
+    卡片下面装备位里的装备;没认出的槽是 null,不拿对局状态里记着的值补;备战席恒 null
+    (契约 = PREP_EXTRAS_DOC 的 front_line/back_line/bench 条)。
+    board 的输入带上左上角件:左上角带欢愉卡带的银狼LV.999(出身已有「欢愉」),欢愉计 2。"""
+    reading = mod.PrepFrameReading(
+        light=mod.PrepFrameLight(), read_receipt=GameStateReadReceipt(),
+        portraits_loaded=True,
+        front_hits=[(3, Unit('银狼LV.999', star=1)), (4, Unit('绯英', star=2))],
+        occupied_equips={('front', 3): ['随便骰子']},
+        corner_equips={('front', 3): '数据拷贝仪'},
+        back_layout_slots=6,
+        bench_view=BenchView(slots=[BenchSlot(kind='unit', unit=Unit('爻光', star=1))]
+                             + [BenchSlot(kind='empty')] * 8, capacity=9))
+    data = mod.prep_extras_of(reading, full_read=True)
+    unit3 = data['front_line'][2]['unit']
+    assert unit3['corner_equip'] == '数据拷贝仪', '认出的槽给名字'
+    assert unit3['equips'] == ['随便骰子'], 'equips 只剩卡下装备位里的装备,左上角件不混进来'
+    assert data['front_line'][3]['unit']['corner_equip'] is None, '没认出的槽是 null'
+    assert data['bench']['slots'][0]['unit']['corner_equip'] is None, '备战席恒 null'
+
+    bond = mod.prep_extras_of(replace(
+        reading, front_hits=[(3, Unit('银狼LV.999', star=1))],
+        occupied_equips=None, corner_equips={('front', 3): '欢愉卡带'}), full_read=True)
+    assert bond['board']['欢愉'] == 2, 'board 的输入带上左上角件:自身 1 + 卡带 1'
 
 
 def test_prep_extras_of_shop_cards_cost_follows_badges() -> None:

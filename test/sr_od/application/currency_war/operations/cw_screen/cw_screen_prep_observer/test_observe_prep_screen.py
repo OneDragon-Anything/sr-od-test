@@ -19,7 +19,9 @@
 - 入口画面判定命中开商店、轻段重判翻转成 False 的帧:读链仍按商店帧走,上阵两排不读不写,
   回执里两排是 null(入口精准命中为准);
 - 认出的人数加候选格数超过画面上阵人数(人数证据对不上):上阵两排这一帧不采——不写、
-  不沿用、对账收空值、读数两排是 None、回执两排是 null,备战席照常。
+  不沿用、对账收空值、读数两排是 None、回执两排是 null,备战席照常;
+- 读数里认出的左上角件(``corner_equips``)进对账前放到上阵读数对应的角色上(写进上阵视图),
+  读数里没有的帧经对账续接沿用现账;给 agent 的读数只给本帧读到的。
 
 真识别链的用例(两条路径字段集)锁的是编排、不锁认装备读得对不对,整帧读数用的装备模板库换成缩小的子集
 (见 ``conftest.py`` 的 ``_small_frame_libraries``)。写入口的用例把「认一遍」里的识别
@@ -421,6 +423,31 @@ def test_over_count_frame_withholds_deployed_rows(
     extras = receipt['extras']
     assert (extras['front_line'], extras['back_line'], extras['board']) == (None, None, None)
     assert extras['bench'] is not None, '备战席照常出读数'
+
+
+def test_corner_equip_recognized_writes_row_then_carries_without(
+        manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    """写端:读数里前排认出左上角件 → 进对账前放到上阵读数对应的角色上,写进上阵视图那一格;
+    读数里没有 → 经对账续接沿用现账(设计段 2 T11)。给 agent 的读数只给本帧读到的:
+    认出帧给名字,没认出帧是 null(与状态里沿用的值无关)。"""
+    gs = _seed_bench_and_deployed(manual_env.match.session)
+    frame = _stub_frame_recognition(manual_env, monkeypatch,
+                                    corner_at={('front', 1): '数据拷贝仪'})
+
+    receipt, _obs, _rows = _observe(manual_env, monkeypatch, frame)
+
+    front1 = gs.deployed.value.front_slots[0]
+    assert front1 is not None and front1.char_id == '绯英' \
+        and front1.corner_equip == '数据拷贝仪', '认出的左上角件写进上阵视图对应的角色'
+    assert receipt['extras']['front_line'][0]['unit']['corner_equip'] == '数据拷贝仪'
+
+    frame2 = _stub_frame_recognition(manual_env, monkeypatch)
+    receipt2, _obs2, _rows2 = _observe(manual_env, monkeypatch, frame2)
+
+    front1_after = gs.deployed.value.front_slots[0]
+    assert front1_after.corner_equip == '数据拷贝仪', '读数里没有的帧经续接沿用现账'
+    assert receipt2['extras']['front_line'][0]['unit']['corner_equip'] is None, \
+        '读数只给本帧读到的,不拿状态里的值补'
 
 
 def test_zero_occupancy_read_carries_bench(

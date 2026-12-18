@@ -65,7 +65,9 @@
 
 **材料带道具与穿着状态的骇客改件**：材料带槽 1..3 认道具注册表里的工具（模板住 ``assets/template/cw_others``，
 匹配池不经装备注册表；两种投影仪共用一张模板、按颜色分名字）；穿在角色身上的骇客改件画在卡片左上角，
-经 ``read_row_equipped`` 的 ``hack_grays`` 进该槽名单第一位。模板读不到 → skip。
+不占卡片下面的装备位、不混进 ``read_row_equipped`` 的名单——由 ``read_row_corner_equips`` 单独一份读数
+（槽位映射与后排隔离由它的镜像用例 ``cw_identity_obs/test_read_row_corner_equips.py`` 守着）。
+模板读不到 → skip。
 """
 from __future__ import annotations
 
@@ -84,6 +86,7 @@ from one_dragon.utils.file_utils import get_project_root
 from sr_od.application.currency_war.obs import cw_equipment as ce
 from sr_od.application.currency_war.obs.cw_identity_obs import (
     avatar_to_below,
+    read_row_corner_equips,
     read_row_equipped,
 )
 from sr_od.services.currency_war.currency_war_service import CurrencyWarService
@@ -614,10 +617,8 @@ def test_owned_band_cache_key_includes_tool_templates(test_context: SrTestContex
 ], ids=['数据拷贝仪', '炫酷墨镜'])
 def test_worn_hack_mod_in_row_equipped(test_context: SrTestContext, tmpl_grays: dict[str, object],
                                        sample: str, hack_name: str) -> None:
-    """穿在角色身上的骇客改件(卡片左上角)进 ``read_row_equipped``:认出的插到该槽名单最前面,卡下
-    装备的读数跟在后面(本用例装备模板只放一件诱饵,两帧样本卡下的装备在该配置下读出为空,
-    不带这两张模板时前排返回空名单);骇客改件只出现在认出的那一槽(前排 3 号位),后排不认出;
-    不带这两张模板时行为和以前完全一样。"""
+    """穿在角色身上的骇客改件(卡片左上角)不进 ``read_row_equipped`` 的名单:名单只含卡片下面
+    装备位里的装备(改件穿着的那帧,名单里没有它);不传骇客改件模板时左上角那份读空。"""
     img = _load(sample)
     if img is None:
         pytest.skip(f'样本缺失 {sample}')
@@ -625,17 +626,10 @@ def test_worn_hack_mod_in_row_equipped(test_context: SrTestContext, tmpl_grays: 
     if hack is None:
         pytest.skip('穿着状态骇客改件模板缺失')
     decoy = {_CORNER_DECOY: tmpl_grays[_CORNER_DECOY]}
-    with_hack = read_row_equipped(test_context, img, decoy, '前排', 4, hack_grays=hack)
-    without_hack = read_row_equipped(test_context, img, decoy, '前排', 4)
-    back_with_hack = read_row_equipped(test_context, img, decoy, '后排7槽', 7, hack_grays=hack)
-    back_without = read_row_equipped(test_context, img, decoy, '后排7槽', 7)
-
-    expected_front = dict(without_hack)
-    expected_front[3] = [hack_name] + without_hack.get(3, [])
-    assert with_hack == expected_front, sample
-    assert with_hack[3][0] == hack_name, '骇客改件在该槽名单最前面'
-    assert back_with_hack == back_without, sample
-    assert not any(hack_name in names for names in back_with_hack.values()), '后排不认出骇客改件'
+    below = read_row_equipped(test_context, img, decoy, '前排', 4)
+    assert not any(hack_name in names for names in below.values()), \
+        f'{sample}:名单里没有左上角件(卡下装备位不含它)'
+    assert read_row_corner_equips(test_context, img, None, '前排', 4) == {}, '不传模板左上角读空'
 
 
 def test_fixed_grids() -> None:
