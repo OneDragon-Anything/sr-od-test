@@ -285,3 +285,38 @@ def test_consecutive_wrong_start_fails_on_fourth(
         f'失败状态应带「连续 4 次」:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniDoEventPage.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_confirm_button_gone_hands_back_without_reclick(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """点「确定」后按钮已不在(实机:页面已切走但旧判据把 op 拖住空点了
+    5 轮):「确定」找不到时交回判断去向,不再空点——「确定」区只点一次,
+    控制权回到判断去向后又派去选选项(选项列继续被点),不再报「点了 5 轮
+    「确定」」。"""
+    frames = [_OPTIONS_3_SELECTED, _OPTIONS_3]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _OPTIONS_3_SELECTED,
+         'exit': ('on_click_in', '差分宇宙-事件选项', '按钮-确定')},
+        {'frame': _OPTIONS_3},
+    ])
+    op = _WatchedDivUniDoEventPage(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    confirm_area = (1600, 240, 1815, 960)  # 画面档「按钮-确定」的范围
+    confirm_clicks = _count_clicks_in_region(fixture_controller, confirm_area)
+    assert confirm_clicks == 1, (
+        f'「确定」只在还在时点过一次,消失后不再空点:{confirm_clicks}')
+    option_clicks = _count_clicks_in_region(fixture_controller, _OPT1_CLICK)
+    assert option_clicks >= 2, (
+        f'交回判断去向后应重新派去选选项(第 1 个选项被继续点):{option_clicks}')
+    assert not result.success, (
+        f'页面停在选项页、确定不再出现,最终应走选选项的有界失败:status={result.status!r}')
+    assert '点了 5 轮「确定」' not in (result.status or ''), (
+        f'不应再报「点了 5 轮确定」的旧失败:status={result.status!r}')
+    assert '没有出现在它那一行' in (result.status or ''), (
+        f'最终应停在选选项的有界失败:status={result.status!r}')
