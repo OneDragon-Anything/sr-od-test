@@ -8,7 +8,7 @@
   从同源 yml 现算非手抄);后排 slot > 6 新行为 = 按档位 area 表解析
   (旧守卫表长只匹配基线 6 的潜在 bug 已消灭);
 - round detail 组装形态:记账拒单帧 detail 带「记账拒单:<码>(拖拽已
-  发生,账未落)」段,正常记账帧不带;
+  发生,账未落;重新读屏后再动作)」段,正常记账帧不带;
 - sim 形态(port 关闭)机械零调用,自上报照走;
 - 目标格是未知件(有东西但认不出)→ 构造 op 时抛 ValueError、零拖拽;带 ``force_unknown=True``
   构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」)。
@@ -230,8 +230,29 @@ def test_round_detail_carries_reject_code(wear_ctx, monkeypatch) -> None:
     assert result.is_success
     assert '记账拒单:wear_item_xy_unresolved' in (result.status or '')
     assert '拖拽已发生,账未落' in (result.status or '')
+    assert '重新读屏后再动作' in (result.status or '')
     assert len(controller.recorded_drags) == 1   # 拖拽照发(机械成功语义不变)
     assert gs.equips.value == ['量产型装甲']   # 拒单零写
+
+
+def test_round_detail_reject_on_inventory_missing(wear_ctx, monkeypatch) -> None:
+    """记账拒单(名单缺条目):源坐标反查得到、名单里已没有它 → success +
+    状态文案带「记账拒单:wear_not_in_inventory(拖拽已发生,账未落;
+    重新读屏后再动作)」段,控制器只收到一次拖拽(拒单回执代替异常重跑)。"""
+    param = CwActionWearEquipParam(src_cx=1740, src_cy=210, row='front',
+                                   slot=2, item_name='折叠小刀',
+                                   char_name='银狼')
+    gs = _attach_match_gs(wear_ctx, monkeypatch,
+                          xy={'折叠小刀': [(1740, 210)]})
+    op, controller = _make_op(wear_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success
+    assert '记账拒单:wear_not_in_inventory' in (result.status or '')
+    assert '重新读屏后再动作' in (result.status or '')
+    assert len(controller.recorded_drags) == 1   # 只拖一次,不异常重跑
+    assert gs.equips.value == ['量产型装甲']   # 拒单零写
+    assert gs.deployed.value.front_slots[1].equips == []   # 没穿上
 
 
 def test_round_detail_clean_on_accounted_frame(wear_ctx, monkeypatch) -> None:

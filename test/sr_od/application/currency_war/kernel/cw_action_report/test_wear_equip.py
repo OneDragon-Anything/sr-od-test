@@ -7,8 +7,9 @@
   wear_item_not_owned 已退役);
 - 名称零消费:同一坐标 × 任意 item_name/char_name → 记账结果逐位相同
   (宪法③对齐锁面);
-- 反查命中但名单缺条目 = 禁消费窗口违反 → 零防御自然异常(list.remove
-  ValueError),禁静默守卫把错账洗成静默;
+- 反查命中但名单缺条目 = 禁消费窗口违反 → 记账拒单 ``wear_not_in_inventory``
+  零写、就地返回(域写/次数笔/摘除都不落;拒单回执代替抛异常——异常会让
+  框架把节点从头重跑、每遍重新拖);
 - 目标定位 = 纯槽位反查(row/slot → 槽现任单位;char_name 身份核对已
   退役),越界/空槽 = wear_target_unit_missing 拒单;
 - 穿着即合成链回归:合成输入改反查产物后行为不变;
@@ -113,14 +114,34 @@ def test_name_fields_zero_consumption() -> None:
     assert snapshots == [(['折叠小刀'], ['量产型装甲'])] * 3
 
 
-def test_stale_window_violation_raises() -> None:
-    """禁消费窗口违反:反查命中但名单缺条目 → ValueError 响亮(零防御,
-    防静默守卫把错账洗成静默)。"""
+def test_stale_window_missing_rejects() -> None:
+    """禁消费窗口违反:反查命中但名单缺条目 → 记账拒单 ``wear_not_in_inventory``
+    零写(拒单回执代替异常:异常会让框架把节点从头重跑、每遍重新拖)。"""
     unit = Unit(char_id='银狼', star=2, equips=[])
     gs = _seed_gs(owned=[], xy={'量产型装甲': [(1740, 210)]},
                   front_units=[unit])
-    with pytest.raises(ValueError):
-        report_action_wear_equip_param(gs, _wear_param(), _SIG)
+    outcome = report_action_wear_equip_param(gs, _wear_param(), _SIG)
+    assert outcome.applied is False
+    assert outcome.reason == 'wear_not_in_inventory'
+    assert gs.equips.value == []   # 零写:库存不变
+    assert gs.deployed.value.front_slots[0].equips == []   # 零写:没穿上
+
+
+def test_hacker_mod_inventory_missing_rejects() -> None:
+    """禁消费窗口违反(骇客改件分支):改件反查得到、名单缺条目 → 记账拒单
+    ``wear_not_in_inventory`` 零写:``corner_equip`` 没被写入、库存不变。"""
+    unit = Unit(char_id='银狼LV.999', star=1, equips=['和平手枪'],
+                corner_equip='病毒防火墙')
+    gs = _seed_gs(owned=[], xy={'炫酷墨镜': [(1740, 210)]},
+                  front_units=[unit])
+    outcome = report_action_wear_equip_param(
+        gs, _wear_param(item_name='炫酷墨镜'), _SIG)
+    assert outcome.applied is False
+    assert outcome.reason == 'wear_not_in_inventory'
+    assert gs.equips.value == []   # 零写:库存不变
+    u = gs.deployed.value.front_slots[0]
+    assert u.corner_equip == '病毒防火墙', '零写:左上角件没被顶替'
+    assert u.equips == ['和平手枪'], '零写:下面的装备位不动'
 
 
 def test_slot_target_missing_rejects() -> None:
