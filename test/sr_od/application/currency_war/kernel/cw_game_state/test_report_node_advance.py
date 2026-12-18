@@ -141,6 +141,48 @@ def test_pick_supply_report_blocked_keeps_content_booking(
     assert gate_rows, '门挡留证据行'
 
 
+def test_advance_success_opens_boundary_window_read_once() -> None:
+    """推进落账出口开金币边界收入窗口:窗口在;取走即清(第二次取 = False)。"""
+    gs = _gs_at((1, 2))
+    assert not gs.gold_boundary_due, '前提:未推进无窗口'
+    out = report_node_advance(gs, trigger='settle_confirm')
+    assert out.applied
+    assert gs.gold_boundary_due, '推进落账后窗口在'
+    assert gs.take_boundary_income_due() is True
+    assert gs.take_boundary_income_due() is False, '窗口读一次即清'
+
+
+def test_gate_blocked_exit_does_not_open_window() -> None:
+    """指针是逻辑态(观察态门挡出口):零推进、不开窗。"""
+    gs = _gs_at((1, 2), source='logic')
+    out = report_node_advance(gs, trigger='settle_confirm')
+    assert not out.applied and out.reason == 'observation_gate_blocked'
+    assert not gs.gold_boundary_due, '门挡出口不开窗'
+
+
+def test_second_advance_blocked_does_not_reopen_window() -> None:
+    """supply_finish 先推开后:第二次推进被挡(同序去重形态)不再开窗——
+    全程至多一次推进一个窗口。"""
+    gs = _gs_at((1, 5))
+    gs.observe(gs.node, NodeKey(plane=1, round_num=5, kind='supply'), sig=_OBS)
+    out_first = report_node_advance(gs, trigger='supply_finish')
+    assert out_first.applied
+    assert gs.gold_boundary_due, '首推照常开窗'
+    gs.take_boundary_income_due()
+
+    out_second = report_node_advance(gs, trigger='pick_supply')
+    assert not out_second.applied
+    assert not gs.gold_boundary_due, '被挡的第二次推进不开窗'
+
+
+def test_match_end_exit_does_not_open_window() -> None:
+    """局终出口(match_end):零写入、不开窗。"""
+    gs = _gs_at((3, 7))
+    out = report_node_advance(gs, trigger='settle_confirm')
+    assert out.applied and out.reason == 'match_end'
+    assert not gs.gold_boundary_due, '局终出口不开窗'
+
+
 def test_supply_finish_then_pick_supply_advances_once(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """supply_finish 先发生后:补给选卡确认的内容照常入账,推进被挡只留证据行,
