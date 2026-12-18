@@ -200,7 +200,7 @@ def test_attack_then_bless_then_no_enemy_success(
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """认到提示框 → 攻击 → 祝福页由子 op 领完 → 回对局探索认不出提示框,
+    """认到提示框 → 攻击 → 祝福页由子 op 选完一页 → 回对局探索认不出提示框,
     以「附近没有敌人了」成功收场;收场前攻击只发生过一次。"""
     frames = [_EXPLORE_ENEMY, _BLESS_UNSELECTED, _EXPLORE_CLEAR]
     _require_screens(test_context, frames)
@@ -270,7 +270,7 @@ def test_start_on_bless_page_claims_and_finishes(
     fixture_controller: FixtureController,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """起点在祝福页(上一场还没收尾):不攻击,直接交战后处理领完祝福,
+    """起点在祝福页(上一场还没收尾):不攻击,直接交战后处理选完一页祝福,
     回对局探索认不出提示框成功收场。"""
     frames = [_BLESS_UNSELECTED, _EXPLORE_CLEAR]
     _require_screens(test_context, frames)
@@ -291,7 +291,7 @@ def test_start_on_bless_page_claims_and_finishes(
     assert result.success, f'起点在祝福页应正常收尾:status={result.status!r}'
     assert result.status == DivUniEnterFight.STATUS_NO_ENEMY, (
         f'收场状态应为「附近没有敌人了」:status={result.status!r}')
-    assert len(bless_record) == 1, f'祝福应交子 op 领一次:{bless_record}'
+    assert len(bless_record) == 1, f'祝福应交子 op 选一次:{bless_record}'
     assert fixture_controller.attack_count == 0, (
         f'起点在祝福页不应攻击:attack_count={fixture_controller.attack_count}')
     assert fixture_controller.recorded_moves == [], (
@@ -306,7 +306,7 @@ def test_technique_first_presses_technique_instead_of_attack(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """technique_first 开着且秘技点读到正值:按秘技而不是攻击,
-    打完后照常领祝福、回对局探索收场。"""
+    打完后照常选一页祝福、回对局探索收场。"""
     frames = [_EXPLORE_ENEMY, _BLESS_UNSELECTED, _EXPLORE_CLEAR]
     _require_screens(test_context, frames)
     _stub_init(test_context, monkeypatch)
@@ -341,7 +341,7 @@ def test_technique_first_presses_technique_instead_of_attack(
         f'有秘技点时那一轮不应再攻击:attack_count={fixture_controller.attack_count}')
     assert test_context.game_config.key_technique in fixture_controller.recorded_btn_taps, (
         f'秘技应走技能键:{fixture_controller.recorded_btn_taps}')
-    assert len(bless_record) == 1, f'祝福应交子 op 领一次:{bless_record}'
+    assert len(bless_record) == 1, f'祝福应交子 op 选一次:{bless_record}'
     assert op._watchdog_round_count <= _WatchedDivUniEnterFight.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
 
@@ -505,7 +505,7 @@ def test_transition_after_attack_keeps_waiting(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """攻击后重进起点、画面什么都认不出(过场):第二次以后进起点只等
-    不失败,过场走完照常领祝福、回对局探索成功收场。"""
+    不失败,过场走完照常选一页祝福、回对局探索成功收场。"""
     frames = [_EXPLORE_ENEMY, _TRANSITION, _BLESS_UNSELECTED, _EXPLORE_CLEAR]
     _require_screens(test_context, frames)
     _stub_init(test_context, monkeypatch)
@@ -531,7 +531,7 @@ def test_transition_after_attack_keeps_waiting(
         f'收场状态应为「附近没有敌人了」:status={result.status!r}')
     assert fixture_controller.attack_count == 1, (
         f'过场期不应再次攻击:attack_count={fixture_controller.attack_count}')
-    assert len(bless_record) == 1, f'祝福应交子 op 领一次:{bless_record}'
+    assert len(bless_record) == 1, f'祝福应交子 op 选一次:{bless_record}'
     assert fixture_controller.phase_idx == 3, (
         f'应推进到战后对局探索帧:phase_idx={fixture_controller.phase_idx}')
     assert op._watchdog_round_count <= _WatchedDivUniEnterFight.watchdog_max_rounds, (
