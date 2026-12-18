@@ -7,9 +7,10 @@
   tool_xy_unresolved / tool_target_xy_unresolved 拒单零写(名称在库检查
   furnace_target_missing / privilege_target_missing 已退役);
 - 名称零消费:同坐标 × 任意 item_name → 记账结果逐位相同(宪法③锁面);
-- 反查产物移除 = 严格移除(命中但名单缺条目 = 禁消费窗口违反,自然
-  ValueError);状态推导名(炉 char 分支穿戴件)维持 _remove_one 容错
-  (混合语义锁面,防两族语义搅浑);
+- 反查产物移除 = 严格摘除(命中但名单缺条目 = 记账拒单零写、就地返回
+  禁接第二笔:工具 = tool_not_in_inventory,equip 目标键 =
+  tool_target_xy_unresolved);状态推导名(炉 char 分支穿戴件)维持
+  _remove_one 容错(混合语义锁面,防两族语义搅浑);
 - tool_target_unit_missing 升格拒单(applied=False,与穿装批同形统一);
 - 精密扳手 consume=False 源反查豁免:不拒单,evidence 注记
   tool_xy_unresolved 形态(无消耗笔可拒,拒单 = 物理卸装无账);
@@ -187,30 +188,36 @@ def test_furnace_equip_name_fields_zero_consumption() -> None:
     assert '冶金炉' not in snapshots[0] and '量产型装甲' not in snapshots[0]
 
 
-def test_furnace_equip_stale_window_violation_raises() -> None:
-    """禁消费窗口违反:伴随域含坐标、名单缺反查产物 → 严格移除抛
-    ValueError(零防御,防静默守卫洗错账)。"""
+def test_furnace_equip_stale_window_missing_rejects() -> None:
+    """禁消费窗口违反:伴随域含坐标、名单缺目标件反查产物 → 记账拒单
+    ``tool_target_xy_unresolved`` 零写(拒单回执代替异常:异常会让框架把
+    节点从头重跑、每遍重新拖)。"""
     unit = Unit(char_id='罗刹', star=2, equips=[])
     gs = _seed_gs(owned=['冶金炉'],
                   xy={'冶金炉': [_TOOL_XY], '量产型装甲': [_TGT_XY]},
                   front_units=[unit])
-    with pytest.raises(ValueError):
-        report_action_furnace_use_param(
-            gs, _furnace_equip(), _SIG, rng=random.Random(7))
+    outcome = report_action_furnace_use_param(
+        gs, _furnace_equip(), _SIG, rng=random.Random(7))
+    assert outcome.applied is False
+    assert outcome.reason == 'tool_target_xy_unresolved'
+    assert gs.equips.value == ['冶金炉']   # 零写
 
 
 def test_furnace_char_mixed_semantics_lock() -> None:
     """混合语义锁测(§3.3 两族边界):工具端(反查产物)缺席名单 →
-    ValueError 严格;穿戴件端(状态推导名)缺席名单 → _remove_one 容错
-    零移除不抛。"""
-    # 工具端缺席(owned 无冶金炉)→ ValueError
+    拒单 ``tool_not_in_inventory`` 就地返回(行域清空第二笔不写);穿戴件
+    端(状态推导名)缺席名单 → _remove_one 容错零移除不抛。"""
+    # 工具端缺席(owned 无冶金炉)→ 拒单,零写,行域清空不写
     gs = _seed_gs(owned=['折叠小刀'],
                   xy={'冶金炉': [_TOOL_XY]},
                   front_units=[Unit(char_id='罗刹', star=2,
                                     equips=['量产型装甲'])])
-    with pytest.raises(ValueError):
-        report_action_furnace_use_param(
-            gs, _furnace_char(), _SIG, rng=random.Random(7))
+    outcome = report_action_furnace_use_param(
+        gs, _furnace_char(), _SIG, rng=random.Random(7))
+    assert outcome.applied is False
+    assert outcome.reason == 'tool_not_in_inventory'
+    assert gs.equips.value == ['折叠小刀']   # 零写
+    assert gs.deployed.value.front_slots[0].equips == ['量产型装甲']
     # 穿戴件端缺席(owned 有工具、无穿戴件名)→ 容错零移除不抛
     gs2 = _seed_gs(owned=['冶金炉'],
                    xy={'冶金炉': [_TOOL_XY]},
@@ -273,6 +280,23 @@ def test_wrench_resolve_miss_split_by_consume() -> None:
     assert outcome.reason == 'tool_xy_unresolved'
     assert gs.equips.value == ['拆装扳手']   # 拒单零写
     assert gs.deployed.value.front_slots[0].equips == ['折叠小刀']
+
+
+def test_wrench_inventory_missing_rejects_before_second_write() -> None:
+    """禁消费窗口违反(拆装扳手):源坐标反查得到、名单里已没有它 →
+    拒单 ``tool_not_in_inventory``、就地返回:equips 与行域(第二笔)都
+    零写,角色身上的装备没被清空。"""
+    unit = Unit(char_id='罗刹', star=2, equips=['和平手枪'])
+    gs = _seed_gs(owned=['折叠小刀'],
+                  xy={'拆装扳手': [_TOOL_XY]},
+                  front_units=[unit])
+    param = CwActionWrenchUseParam(tool_cx=_TOOL_XY[0], tool_cy=_TOOL_XY[1],
+                                   row='front', slot=1)
+    outcome = report_action_wrench_use_param(gs, param, _SIG)
+    assert outcome.applied is False
+    assert outcome.reason == 'tool_not_in_inventory'
+    assert gs.equips.value == ['折叠小刀']   # 零写
+    assert gs.deployed.value.front_slots[0].equips == ['和平手枪']   # 没清空
 
 
 def test_slot_target_missing_rejects_upgraded() -> None:
@@ -353,6 +377,24 @@ def test_projector_perfect_no_gate_and_tool_reject() -> None:
     assert outcome2.applied is False
     assert outcome2.reason == 'tool_xy_unresolved'
     assert gs2.equips.value == ['完美投影仪']
+
+
+def test_projector_inventory_missing_rejects_before_gain() -> None:
+    """禁消费窗口违反(员工投影仪):源坐标反查得到、名单里已没有它 →
+    拒单 ``tool_not_in_inventory``、就地返回:零写,复制进席不发生
+    (备战席没多出复制角色)。"""
+    unit = Unit(char_id='罗刹', star=2, equips=[])
+    gs = _seed_gs(owned=['折叠小刀'],
+                  xy={'员工投影仪': [_TOOL_XY]},
+                  front_units=[unit],
+                  bench_slots=[BenchSlot() for _ in range(9)])
+    param = CwActionStaffProjectorUseParam(
+        tool_cx=_TOOL_XY[0], tool_cy=_TOOL_XY[1], row='front', slot=1)
+    outcome = report_action_staff_projector_use_param(gs, param, _SIG)
+    assert outcome.applied is False
+    assert outcome.reason == 'tool_not_in_inventory'
+    assert gs.equips.value == ['折叠小刀']   # 零写
+    assert all(s.kind == 'empty' for s in gs.bench.value.slots)   # 没复制
 
 
 def test_privilege_card_equip_transform_by_resolution() -> None:
