@@ -83,60 +83,64 @@ _CHAR_CLASSES = (CwActionWrenchUseParam, CwActionPrecisionWrenchUseParam,
 
 def test_dual_mode_from_dict_full_and_minimal() -> None:
     """双模类 from_dict:全字段 dict 逐字段透传;最小 dict(必填 3 项)
-    落全缺省(slot 未传哨兵 0/back_slot_count None);名字参数与目标坐标
-    字段已删(契约切换:equip 目标传槽位号 slot,名字 op 从对局状态自读);
-    未知键与退役旧键都忽略。"""
+    落全缺省(slot 未传哨兵 0/back_slot_count None);名字参数与源坐标
+    字段已删(契约切换:源传装备栏槽位号 src_slot、equip 目标传槽位号 slot,
+    名字 op 从对局状态自读);未知键与退役旧键都忽略。"""
     full = CwActionFurnaceUseParam.from_dict({
-        'target_kind': 'equip', 'tool_cx': 1660, 'tool_cy': 120,
+        'target_kind': 'equip', 'src_slot': 4,
         'slot': 7, 'row': '', 'back_slot_count': None,
         'route_tag': 'm7_5'})
     assert full.target_kind == 'equip'
-    assert (full.tool_cx, full.tool_cy) == (1660, 120)
+    assert full.src_slot == 4
     assert full.slot == 7
     assert full.row == '' and full.back_slot_count is None
     assert full.route_tag == 'm7_5'
+    assert not hasattr(full, 'tool_cx') and not hasattr(full, 'tool_cy')
     assert not hasattr(full, 'tgt_cx') and not hasattr(full, 'tgt_cy')
     assert not hasattr(full, 'item_name') and not hasattr(full, 'char_name')
 
     minimal = CwActionPrivilegeCardUseParam.from_dict(
-        {'target_kind': 'equip', 'tool_cx': 1, 'tool_cy': 2})
+        {'target_kind': 'equip', 'src_slot': 1})
     assert minimal.target_kind == 'equip'
-    assert (minimal.tool_cx, minimal.tool_cy) == (1, 2)
+    assert minimal.src_slot == 1
     assert minimal.slot == 0   # 未传哨兵,op 构造期拒
     assert minimal.row == ''
     assert minimal.back_slot_count is None   # 没传 = None,动作 op 取对局状态观察值
     assert minimal.route_tag == ''
 
     p = CwActionFurnaceUseParam.from_dict({
-        'target_kind': 'char', 'tool_cx': 3, 'tool_cy': 4,
+        'target_kind': 'char', 'src_slot': 3,
         'row': 'front', 'slot': 1,
-        'tgt_cx': 9, 'tgt_cy': 9, 'item_name': '量产型装甲',
+        'tool_cx': 9, 'tool_cy': 9, 'item_name': '量产型装甲',
         'char_name': '罗刹', 'legacy_extra': 'x'})
     assert p.row == 'front' and p.slot == 1
     assert not hasattr(p, 'item_name')   # 退役旧键被忽略(不报错、不进字段)
 
 
 def test_char_mode_from_dict_full_and_minimal() -> None:
-    """char 单模类 from_dict:必填 4 项(tool_cx/tool_cy/row/slot);
-    缺省全落;名字参数已删,退役旧键忽略(五类逐一过)。"""
+    """char 单模类 from_dict:必填 4 项(src_slot/row/slot 及自身;
+    实际必填 = src_slot + row + slot);缺省全落;名字参数已删,退役旧键
+    忽略(五类逐一过)。"""
     for cls in _CHAR_CLASSES:
-        full = cls.from_dict({'tool_cx': 1620, 'tool_cy': 120,
+        full = cls.from_dict({'src_slot': 2,
                               'row': 'back', 'slot': 7,
                               'back_slot_count': 7,
                               'route_tag': 'm7_5'})
-        assert (full.tool_cx, full.tool_cy) == (1620, 120)
+        assert full.src_slot == 2
         assert full.row == 'back' and full.slot == 7
         assert full.back_slot_count == 7
         assert full.route_tag == 'm7_5'
+        assert not hasattr(full, 'tool_cx') and not hasattr(full, 'tool_cy')
         assert not hasattr(full, 'char_name') and not hasattr(full, 'item_name')
 
-        minimal = cls.from_dict({'tool_cx': 1, 'tool_cy': 2,
+        minimal = cls.from_dict({'src_slot': 1,
                                  'row': 'front', 'slot': 1})
         assert minimal.back_slot_count is None   # 没传 = None,动作 op 取对局状态观察值
         assert minimal.route_tag == ''
 
     p = CwActionWrenchUseParam.from_dict({
-        'tool_cx': 1, 'tool_cy': 2, 'row': 'front', 'slot': 1,
+        'src_slot': 1, 'row': 'front', 'slot': 1,
+        'tool_cx': 1, 'tool_cy': 2,
         'char_name': '刃', 'legacy_extra': 'x'})
     assert not hasattr(p, 'char_name')   # 退役旧键被忽略
 
@@ -144,7 +148,7 @@ def test_char_mode_from_dict_full_and_minimal() -> None:
 def test_action_param_from_dict_shared_shape() -> None:
     """共享形态单一源:action_param_from_dict 与类 from_dict 委托等价
     (只取已声明字段/未知键忽略/缺字段落默认)。"""
-    d = {'tool_cx': 5, 'tool_cy': 6, 'row': 'front', 'slot': 2,
+    d = {'src_slot': 5, 'row': 'front', 'slot': 2,
          'unknown_key': 1}
     assert action_param_from_dict(CwActionStaffProjectorUseParam, d) == \
         CwActionStaffProjectorUseParam.from_dict(d)
@@ -152,25 +156,25 @@ def test_action_param_from_dict_shared_shape() -> None:
 
 def test_tool_action_key_rules() -> None:
     """工具类幂等键(名字参数已删,键不含名字):目标槽位不同产不同键;
-    源坐标不同产不同键;route_tag 不入键(双模与 char 单模各验一类)。"""
-    equip_a = CwActionFurnaceUseParam(target_kind='equip', tool_cx=10,
-                                      tool_cy=20, slot=7)
-    equip_b = CwActionFurnaceUseParam(target_kind='equip', tool_cx=10,
-                                      tool_cy=20, slot=8)
+    源槽位不同产不同键;route_tag 不入键(双模与 char 单模各验一类)。"""
+    equip_a = CwActionFurnaceUseParam(target_kind='equip', src_slot=10,
+                                      slot=7)
+    equip_b = CwActionFurnaceUseParam(target_kind='equip', src_slot=10,
+                                      slot=8)
     assert action_key(equip_a) != action_key(equip_b)
-    equip_c = CwActionFurnaceUseParam(target_kind='equip', tool_cx=11,
-                                      tool_cy=20, slot=7)
+    equip_c = CwActionFurnaceUseParam(target_kind='equip', src_slot=11,
+                                      slot=7)
     assert action_key(equip_a) != action_key(equip_c)
-    equip_tag = CwActionFurnaceUseParam(target_kind='equip', tool_cx=10,
-                                        tool_cy=20, slot=7, route_tag='m7_5')
+    equip_tag = CwActionFurnaceUseParam(target_kind='equip', src_slot=10,
+                                        slot=7, route_tag='m7_5')
     assert action_key(equip_tag) == action_key(equip_a)
 
-    char_a = CwActionWrenchUseParam(tool_cx=10, tool_cy=20, row='front',
+    char_a = CwActionWrenchUseParam(src_slot=10, row='front',
                                     slot=2)
-    char_b = CwActionWrenchUseParam(tool_cx=10, tool_cy=20, row='front',
+    char_b = CwActionWrenchUseParam(src_slot=10, row='front',
                                     slot=3)
     assert action_key(char_a) != action_key(char_b)
-    char_tag = CwActionWrenchUseParam(tool_cx=10, tool_cy=20, row='front',
+    char_tag = CwActionWrenchUseParam(src_slot=10, row='front',
                                       slot=2, route_tag='m7_5')
     assert action_key(char_tag) == action_key(char_a)
 

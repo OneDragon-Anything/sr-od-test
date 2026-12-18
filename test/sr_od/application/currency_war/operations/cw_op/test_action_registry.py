@@ -197,7 +197,7 @@ _PREP_OP_CASES: tuple[tuple[str, object, str, bool], ...] = (
                             item_name='量产型装甲', char_name='银狼'),
      'unit', False),
     ('ToolUse',
-     CwActionFurnaceUseParam(target_kind='equip', tool_cx=1660, tool_cy=120,
+     CwActionFurnaceUseParam(target_kind='equip', src_slot=4,
                              slot=5),
      'unit', False),
     ('OpenBox', CwActionOpenBoxParam(slot=1), 'supply_box', False),
@@ -263,7 +263,8 @@ def _seed_prep_gs(ctx: SrTestContext, monkeypatch: pytest.MonkeyPatch,
                {'冶金炉': [(1660, 120)], '量产型装甲': [(1740, 210)]},
                sig=_OBS)
     gs.observe(gs.owned_equip_cells,
-               [{'slot': 5, 'name': '量产型装甲', 'cx': 1843, 'cy': 322}],
+               [{'slot': 4, 'name': '冶金炉', 'cx': 1660, 'cy': 120},
+                {'slot': 5, 'name': '量产型装甲', 'cx': 1843, 'cy': 322}],
                sig=_OBS)
     gs.observe(gs.gold, 50, sig=_OBS)
     gs.observe(gs.level, 4, sig=_OBS)

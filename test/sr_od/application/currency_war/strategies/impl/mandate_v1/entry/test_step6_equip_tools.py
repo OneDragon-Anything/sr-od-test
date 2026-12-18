@@ -147,14 +147,16 @@ def test_xy_missing_counts_and_self_heal_frame(monkeypatch) -> None:
 
 
 def test_tool_atom_emission_sets_flag(monkeypatch) -> None:
-    """工具置位交替:判据放行 + 伴随域种子 → 帧1 产工具原子且置标志。"""
+    """工具置位交替:判据放行 + 逐格读数种子 → 帧1 产工具原子且置标志。"""
     _stub_build(monkeypatch, EquipPlanBuild(steps=[], branch='m7'))
     _stub_tools_usable(monkeypatch)
     _stub_direction_comp(monkeypatch, ['量产型装甲·特权'])
     session = StrategySession()
     gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1843, 210)]},
                   owned=['特权赋予卡', '量产型装甲'],
-                  cells=[{'slot': 7, 'name': '量产型装甲',
+                  cells=[{'slot': 4, 'name': '特权赋予卡',
+                          'cx': 1660, 'cy': 120},
+                         {'slot': 7, 'name': '量产型装甲',
                           'cx': 1843, 'cy': 472}])
     st = state_of(session)
     out1 = entry._step6_equip_tools(session, gs, None)
@@ -162,7 +164,7 @@ def test_tool_atom_emission_sets_flag(monkeypatch) -> None:
     atom = out1[0].action
     assert isinstance(atom, CwActionPrivilegeCardUseParam)
     assert atom.target_kind == 'equip'
-    assert (atom.tool_cx, atom.tool_cy) == (1660, 120)
+    assert atom.src_slot == 4
     assert atom.slot == 7
     assert out1[0].reason == 'm7_5_tool_consume'
     assert st.cw4_equip_xy_pending is True
@@ -191,14 +193,16 @@ def test_pending_frame_skips_tool_segment(monkeypatch) -> None:
 
 def test_tool_alternation_two_frames(monkeypatch) -> None:
     """工具帧 → Obs 帧(交替机制延伸):帧1 工具原子置位,帧2 Obs 读后清
-    且零工具参数构造;Obs 帧后判据面与伴随域仍在,续发恢复原状。"""
+    且零工具参数构造;Obs 帧后判据面与逐格读数仍在,续发恢复原状。"""
     _stub_build(monkeypatch, EquipPlanBuild(steps=[], branch='m7'))
     _stub_tools_usable(monkeypatch)
     _stub_direction_comp(monkeypatch, ['量产型装甲·特权'])
     session = StrategySession()
     gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1843, 210)]},
                   owned=['特权赋予卡', '量产型装甲'],
-                  cells=[{'slot': 7, 'name': '量产型装甲',
+                  cells=[{'slot': 4, 'name': '特权赋予卡',
+                          'cx': 1660, 'cy': 120},
+                         {'slot': 7, 'name': '量产型装甲',
                           'cx': 1843, 'cy': 472}])
     st = state_of(session)
     out1 = entry._step6_equip_tools(session, gs, None)

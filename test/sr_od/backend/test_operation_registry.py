@@ -261,18 +261,18 @@ def test_invest_op_rejects_untagged_or_foreign_param() -> None:
 #: 七个工具参数类各一份字段样本(必填字段按各类的字段表;两类必填组合相同的参数类靠字段分不开)。
 _TOOL_USE_SAMPLES: tuple[tuple[str, dict], ...] = (
     ('CwActionFurnaceUseParam',
-     {'target_kind': 'equip', 'tool_cx': 1660, 'tool_cy': 120, 'slot': 7}),
+     {'target_kind': 'equip', 'src_slot': 4, 'slot': 7}),
     ('CwActionPrivilegeCardUseParam',
-     {'target_kind': 'char', 'tool_cx': 1660, 'tool_cy': 120,
+     {'target_kind': 'char', 'src_slot': 4,
       'row': 'front', 'slot': 2}),
-    ('CwActionWrenchUseParam', {'tool_cx': 1620, 'tool_cy': 120, 'row': 'front', 'slot': 2}),
+    ('CwActionWrenchUseParam', {'src_slot': 4, 'row': 'front', 'slot': 2}),
     ('CwActionPrecisionWrenchUseParam',
-     {'tool_cx': 1620, 'tool_cy': 120, 'row': 'back', 'slot': 3}),
+     {'src_slot': 4, 'row': 'back', 'slot': 3}),
     ('CwActionStaffProjectorUseParam',
-     {'tool_cx': 1640, 'tool_cy': 120, 'row': 'front', 'slot': 1}),
+     {'src_slot': 4, 'row': 'front', 'slot': 1}),
     ('CwActionPerfectProjectorUseParam',
-     {'tool_cx': 1640, 'tool_cy': 120, 'row': 'back', 'slot': 1}),
-    ('CwActionLuckyTokenUseParam', {'tool_cx': 1680, 'tool_cy': 120, 'row': 'front', 'slot': 3}),
+     {'src_slot': 4, 'row': 'back', 'slot': 1}),
+    ('CwActionLuckyTokenUseParam', {'src_slot': 4, 'row': 'front', 'slot': 3}),
 )
 
 
@@ -294,7 +294,7 @@ def test_tool_use_op_param_dict_coerces_by_type_tag(type_name: str, fields: dict
 def test_tool_use_op_rejects_untagged_or_foreign_param() -> None:
     """不带 ``__type__`` → 拒(七类必填字段只有两种组合,靠字典内容分不开是哪个工具);写了七类
     以外的参数类名 → 拒。``validate_args`` 与 ``coerce_params`` 两处同一结果。"""
-    untagged = {'param': {'tool_cx': 1620, 'tool_cy': 120, 'row': 'front', 'slot': 2}}
+    untagged = {'param': {'src_slot': 4, 'row': 'front', 'slot': 2}}
     foreign = {'param': {'__type__': 'CwActionSellBenchParam', 'slot': 1}}
     for bad in (untagged, foreign):
         err = validate_args(CwActionToolUseOp, bad)
