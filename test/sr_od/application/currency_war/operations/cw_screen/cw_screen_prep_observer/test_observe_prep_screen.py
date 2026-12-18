@@ -268,6 +268,38 @@ def test_owned_cells_domain_unready_keeps_current(monkeypatch: pytest.MonkeyPatc
     assert gs.owned_equip_cells.value == stale, '逐格伴随读数缺席不写保现值'
 
 
+def test_owned_cells_written_on_ready_domain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """装备逐格伴随读数的正向写路径(域在 = 产物有键):观察器把读数原样写进
+    ``owned_equip_cells``,逐格直值核对(槽位号/名字/名义格心;名字空串 = 认不出
+    的格照写)。"""
+    session = types.SimpleNamespace()
+    gs = game_state_of(session)
+    light = full_mod.PrepFrameLight(ores_raw=[], shop_open=False, event_overlay=None,
+                                    front_occupied=frozenset(), back_occupied=frozenset())
+    cells = [{'slot': 4, 'name': '新件', 'cx': 1843, 'cy': 247},
+             {'slot': 7, 'name': '', 'cx': 1843, 'cy': 472}]
+    reading = full_mod.PrepFrameReading(
+        light=light,
+        read_receipt=GameStateReadReceipt(gold=20, gold_readable=True, level=5, plane=1, round_num=4),
+        portraits_loaded=True,
+        front_hits=[], back_hits=[], bench_hits=[], bench_view=None,
+        back_layout_slots=None,
+        owned_hits=[('新件', (1843, 247), 50, '', ())],
+        owned_cells=[], owned_equip_xy={'新件': [(1843, 247)]},
+        owned_equip_cells=cells,
+        occupied_equips=None, node_slots=None,
+        substate={'node_seq': False, 'shop_cards': False},
+    )
+    monkeypatch.setattr(full_mod, 'read_prep_frame_light', lambda *_a, **_k: light)
+    monkeypatch.setattr(full_mod, 'read_prep_frame', lambda *_a, **_k: reading)
+
+    pmod.observe_prep_screen(
+        types.SimpleNamespace(), object(), heavy=True, session=session,
+        find_area=lambda *_a: False)
+
+    assert gs.owned_equip_cells.value == cells, '逐格伴随读数按读数直写(含认不出的空名格)'
+
+
 def test_shop_screen_light_flip_still_skips_rows(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
     """入口画面判定命中开商店、轻段重判翻转成 False 的帧:读链仍按商店帧走——上阵两排不读不写、

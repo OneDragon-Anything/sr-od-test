@@ -55,12 +55,15 @@ _STEP = EquipWearStep(item_name='量产型装甲', char_name='银狼',
                       row='front', slot=1)
 
 
-def _seed_gs(xy: dict | None, owned: list[str] | None = None) -> GameState:
+def _seed_gs(xy: dict | None, owned: list[str] | None = None,
+             cells: list[dict] | None = None) -> GameState:
     gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
     gs.observe(gs.equips, list(owned if owned is not None
                                else ['量产型装甲']), sig=_OBS)
     if xy is not None:
         gs.observe(gs.owned_equip_xy, xy, sig=_OBS)
+    if cells is not None:
+        gs.observe(gs.owned_equip_cells, list(cells), sig=_OBS)
     gs.observe(gs.deployed,
                DeployedView(front_slots=[Unit(char_id='银狼', star=2,
                                                equips=[])],
@@ -150,7 +153,9 @@ def test_tool_atom_emission_sets_flag(monkeypatch) -> None:
     _stub_direction_comp(monkeypatch, ['量产型装甲·特权'])
     session = StrategySession()
     gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1843, 210)]},
-                  owned=['特权赋予卡', '量产型装甲'])
+                  owned=['特权赋予卡', '量产型装甲'],
+                  cells=[{'slot': 7, 'name': '量产型装甲',
+                          'cx': 1843, 'cy': 472}])
     st = state_of(session)
     out1 = entry._step6_equip_tools(session, gs, None)
     assert len(out1) == 1
@@ -158,8 +163,7 @@ def test_tool_atom_emission_sets_flag(monkeypatch) -> None:
     assert isinstance(atom, CwActionPrivilegeCardUseParam)
     assert atom.target_kind == 'equip'
     assert (atom.tool_cx, atom.tool_cy) == (1660, 120)
-    assert (atom.tgt_cx, atom.tgt_cy) == (1843, 210)
-    assert atom.item_name == '量产型装甲'
+    assert atom.slot == 7
     assert out1[0].reason == 'm7_5_tool_consume'
     assert st.cw4_equip_xy_pending is True
     assert st.cw4_counters.get('m7_5_evaluated') == 1
@@ -193,7 +197,9 @@ def test_tool_alternation_two_frames(monkeypatch) -> None:
     _stub_direction_comp(monkeypatch, ['量产型装甲·特权'])
     session = StrategySession()
     gs = _seed_gs({'特权赋予卡': [(1660, 120)], '量产型装甲': [(1843, 210)]},
-                  owned=['特权赋予卡', '量产型装甲'])
+                  owned=['特权赋予卡', '量产型装甲'],
+                  cells=[{'slot': 7, 'name': '量产型装甲',
+                          'cx': 1843, 'cy': 472}])
     st = state_of(session)
     out1 = entry._step6_equip_tools(session, gs, None)
     assert len(out1) == 1 and st.cw4_equip_xy_pending is True

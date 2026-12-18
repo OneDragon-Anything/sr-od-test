@@ -261,8 +261,7 @@ def test_invest_op_rejects_untagged_or_foreign_param() -> None:
 #: 七个工具参数类各一份字段样本(必填字段按各类的字段表;两类必填组合相同的参数类靠字段分不开)。
 _TOOL_USE_SAMPLES: tuple[tuple[str, dict], ...] = (
     ('CwActionFurnaceUseParam',
-     {'target_kind': 'equip', 'tool_cx': 1660, 'tool_cy': 120,
-      'tgt_cx': 1740, 'tgt_cy': 210}),
+     {'target_kind': 'equip', 'tool_cx': 1660, 'tool_cy': 120, 'slot': 7}),
     ('CwActionPrivilegeCardUseParam',
      {'target_kind': 'char', 'tool_cx': 1660, 'tool_cy': 120,
       'row': 'front', 'slot': 2}),

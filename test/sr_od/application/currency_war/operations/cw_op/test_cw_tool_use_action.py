@@ -1,24 +1,28 @@
-"""CwActionToolUseOp 坐标参数化执行体测试(harness 剧本 + 真建档派生)。
+"""CwActionToolUseOp 槽位参数化执行体测试(harness 剧本 + 真建档派生)。
 
-锁的设计约定(工具原子参数面迁移形态;被测单一源 = cw_tool_use_action):
-- 参数不合法清单(target_kind 非法 / equip 缺目标坐标 / 源目标同格 / row
-  非法 / back_slot_count 域外 / slot 越界)= 构造 op 时抛 ValueError 带原因,
-  零拖拽(禁兜底坐标);
-- 拖点静态解析:equip 模式拖拽双端 = 显式坐标(tool_cx/tool_cy →
-  tgt_cx/tgt_cy);char 模式终点 = screen_info 真档案 rect 中心 x +
-  y1+21(D-36 校准权威派生式,期望值从同源 yml 现算非手抄);后排
-  slot > 6 新行为 = 按档位 area 表解析(7/8/9 槽档,旧守卫表长只匹配
-  基线 6 的潜在 bug 已消灭);
+锁的设计约定(工具原子契约切换后的参数面形态;被测单一源 = cw_tool_use_action):
+- equip 目标入参 = 装备栏 1 基槽位号 slot(1..15,0 = 未传哨兵):缺传/非整数/越界
+  (上限只在实机判)/带了 row = 构造 op 抛 ValueError 带原因,零拖拽;
+- 实机落点守卫:左列(slot 10..15)与顶部材料带(slot 1..3)构造 op 即拒,零拖拽
+  (左列 = 机器拖拽放到左列格会被游戏认成同一行右列的装备,原因在查;材料带只放
+  消耗品,拖过去没有实机样本);左列件当拖拽源不受限;两条只在实机判,sim 不判;
+- 同格判只在实机:源点落在目标格名义格心 ±37 像素(格距 75 的一半)内构造 op 拒,
+  38 不拒;sim 占位坐标相邻只差 1 像素,不判才发得出工具原子;
+- 拖点解析:equip 模式终点 = 对局状态逐格读数 owned_equip_cells 那一格的名义格心
+  (带「装备追踪中」下移量的格心原样当终点);char 模式终点 = screen_info 真档案
+  rect 中心 x + y1+21(D-36 校准权威派生式,期望值从同源 yml 现算非手抄);
+- 对局状态没就绪的运行时出口:装备栏读数没进对局状态 / 那一格没有元素 = 带原因
+  失败、零拖拽(构造期读数没就绪不判,留给 run);
 - env 缺省 None 全链(机械半自持,零 env 消费);
-- round detail 组装形态:记账拒单帧 detail 带「记账拒单:<码>(拖拽已
-  发生,账未落;重新读屏后再动作)」段,正常记账帧不带;
-- sim 形态(port 关闭)机械零调用,自上报照走(占位坐标反查记账);
+- round detail 组装形态:记账拒单帧 detail 带「记账拒单:<码>(拖拽已发生,账未
+  落;重新读屏后再动作)」段,正常记账帧不带;状态文案里的名字 op 从对局状态自读
+  (参数面无名字字段),查不到写 ?、认不出写 unknown;
+- sim 形态(port 关闭)机械零调用,自上报照走;产参(tool_use_params_of)→ 构造
+  → 记账走到底的全程锁(占位格子相邻序号、坐标差 1 像素,构造不抛、零拖拽、落账);
 - 拖到角色上时目标格是未知件(有东西但认不出)→ 构造 op 时抛 ValueError、零拖拽;带
   ``force_unknown=True`` 构造 op 不抛错(出处:flow/action-op.md「带强制参数的拒绝」);
-- equip 模式落点禁入装备栏左列(tgt_cx < 1800):构造 op 抛 ValueError 带纠正文案
-  (游戏里拖到哪一格都行,是机器拖拽放到左列格会被游戏认成同一行右列的装备,原因在查);
-  左列件当拖拽源不受限,char 模式与材料带源坐标不受守卫波及;sim 形态(机械 IO 不可达)
-  占位坐标不判列。
+- 目标装备格是未知格(读数 name = unknown):构造 op 默认拒;带 force_unknown 照常
+  执行,整笔不记(状态文案以「强制执行(目标是未知格);」开头,没记的账写明)。
 
 回执形态与没有对局上下文时的入口失败由注册表参数化测试统一锁
 (operations/cw_op/test_action_registry.py),本文件只给需要的用例挂容器。
@@ -29,6 +33,9 @@ import types
 import pytest
 from test.harness.fixture_controller import FixtureController, fast_sleep
 
+from sr_od.application.currency_war.kernel.cw_equip_env import (
+    tool_use_params_of,
+)
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     DeployedView,
@@ -96,15 +103,23 @@ def _make_op(tool_ctx, param) -> tuple[CwActionToolUseOp, _ToolTestController]:
     return CwActionToolUseOp(tool_ctx, param), controller   # env 缺省 None
 
 
+def _cell(slot: int, name: str, cx: int, cy: int) -> dict:
+    """对局状态逐格读数元素(名字空串 = 认不出的格)。"""
+    return {'slot': slot, 'name': name, 'cx': cx, 'cy': cy}
+
+
 def _attach_match_gs(tool_ctx, monkeypatch, xy: dict | None,
-                     owned: list[str]) -> GameState:
-    """挂假局(懒建 gs)并种子伴随域/名单/上阵视图,供自上报反查走通
+                     owned: list[str],
+                     cells: list[dict] | None = None) -> GameState:
+    """挂假局(懒建 gs)并种子伴随域/名单/逐格读数/上阵视图,供自上报反查走通
     (与观察链同写入口 gs.observe;cw_match 经 monkeypatch 还原)。"""
     match = types.SimpleNamespace(session=types.SimpleNamespace())
     monkeypatch.setattr(tool_ctx, 'cw_match', match)
     gs = game_state_of(match.session)
     if xy is not None:
         gs.observe(gs.owned_equip_xy, xy, sig=_OBS)
+    if cells is not None:
+        gs.observe(gs.owned_equip_cells, list(cells), sig=_OBS)
     gs.observe(gs.equips, list(owned), sig=_OBS)
     gs.observe(gs.deployed,
                DeployedView(front_slots=[None,
@@ -124,17 +139,22 @@ def _attach_match(tool_ctx, monkeypatch) -> None:
 
 
 def test_guard_assertions(tool_ctx, monkeypatch) -> None:
-    """参数不合法清单:target_kind 非法 / equip 缺目标坐标 / 源目标同格 /
-    row 非法 / slot 越界 / back_slot_count 域外 → 构造 op 时抛 ValueError 带原因,零拖拽。"""
+    """参数不合法清单:target_kind 非法 / equip 缺目标槽位 / 槽位号非整数 /
+    槽位越界 / equip 带 row / char row 非法 / char slot 越界 /
+    back_slot_count 域外 → 构造 op 时抛 ValueError 带原因,零拖拽。"""
     _attach_match(tool_ctx, monkeypatch)
     controller = tool_ctx.controller
     cases = [
         (CwActionFurnaceUseParam(target_kind='both', tool_cx=1, tool_cy=2,
-                                 tgt_cx=3, tgt_cy=4), '非法'),
+                                 slot=4), '非法'),
+        (CwActionFurnaceUseParam(target_kind='equip', tool_cx=1, tool_cy=2),
+         '缺目标槽位'),
         (CwActionFurnaceUseParam(target_kind='equip', tool_cx=1, tool_cy=2,
-                                 tgt_cx=0, tgt_cy=0), '缺目标件坐标'),
-        (CwActionFurnaceUseParam(target_kind='equip', tool_cx=5, tool_cy=6,
-                                 tgt_cx=5, tgt_cy=6), '同格'),
+                                 slot=2.5), '整数'),
+        (CwActionFurnaceUseParam(target_kind='equip', tool_cx=1, tool_cy=2,
+                                 slot=16), '越界'),
+        (CwActionFurnaceUseParam(target_kind='equip', tool_cx=1, tool_cy=2,
+                                 slot=4, row='front'), 'row'),
         (CwActionWrenchUseParam(tool_cx=1, tool_cy=2, row='middle', slot=1), '非法'),
         (CwActionWrenchUseParam(tool_cx=1, tool_cy=2, row='front', slot=9), '越界'),
         (CwActionWrenchUseParam(tool_cx=1, tool_cy=2, row='back', slot=1,
@@ -148,43 +168,48 @@ def test_guard_assertions(tool_ctx, monkeypatch) -> None:
 
 def test_equip_tgt_left_column_rejected_at_construction(
         tool_ctx, monkeypatch) -> None:
-    """equip 模式落点在装备栏左列(tgt_cx=1768,槽 10..15 格心 x≈1768):
-    构造 op 抛 ValueError 带纠正文案(引导改传同行右列槽),零拖拽
-    (机器拖拽放到左列格会被游戏认成同行右列的装备,原因在查)。"""
+    """实机落点守卫:equip 目标槽位在装备栏左列(slot=10..15)构造 op 抛
+    ValueError 带纠正文案,零拖拽(机器拖拽放到左列格会被游戏认成同行右列的
+    装备,原因在查);顶部材料带(slot=1..3)同样拒(那一行只放消耗品,
+    拖过去没有实机样本)。"""
     _attach_match(tool_ctx, monkeypatch)
     controller = tool_ctx.controller
-    param = CwActionFurnaceUseParam(
-        target_kind='equip', tool_cx=1842, tool_cy=151,
-        tgt_cx=1768, tgt_cy=401, item_name='折叠小刀')
     with pytest.raises(ValueError) as exc_info:
-        CwActionToolUseOp(tool_ctx, param)
-    message = str(exc_info.value)
-    assert '左列' in message and '右列' in message
+        CwActionToolUseOp(tool_ctx, CwActionFurnaceUseParam(
+            target_kind='equip', tool_cx=1842, tool_cy=151, slot=10))
+    assert '左列' in str(exc_info.value)
+    with pytest.raises(ValueError) as exc_info:
+        CwActionToolUseOp(tool_ctx, CwActionFurnaceUseParam(
+            target_kind='equip', tool_cx=1843, tool_cy=160, slot=1))
+    assert '材料带' in str(exc_info.value)
     assert controller.recorded_drags == [] \
         and controller.recorded_mouse_moves == []
 
 
 def test_left_column_source_with_same_row_right_target_passes(
         tool_ctx, monkeypatch) -> None:
-    """方向规则正面形态:左列件当拖拽源不受守卫限制(拾取无限制),落点用
-    同行右列槽 → 构造放行,拖拽双端按显式坐标透传。"""
+    """方向规则正面形态:左列件当拖拽源不受守卫限制(拾取无限制),目标传右列
+    槽位号(slot=4)→ 构造放行,拖拽终点 = 对局状态里那一格的名义格心。"""
     param = CwActionFurnaceUseParam(
-        target_kind='equip', tool_cx=1768, tool_cy=401,
-        tgt_cx=1843, tgt_cy=401, item_name='量产型装甲')
-    _attach_match_gs(tool_ctx, monkeypatch,
-                     xy={'冶金炉': [(1768, 401)], '量产型装甲': [(1843, 401)]},
-                     owned=['冶金炉', '量产型装甲'])
+        target_kind='equip', tool_cx=1768, tool_cy=401, slot=4)
+    gs = _attach_match_gs(tool_ctx, monkeypatch,
+                          xy={'冶金炉': [(1768, 401)],
+                              '量产型装甲': [(1843, 247)]},
+                          owned=['冶金炉', '量产型装甲'],
+                          cells=[_cell(4, '量产型装甲', 1843, 247),
+                                 _cell(12, '冶金炉', 1768, 397)])
     op, controller = _make_op(tool_ctx, param)
     with fast_sleep(op):
         result = op.run()
-    assert controller.recorded_drags == [((1768, 401), (1843, 401))]
+    assert controller.recorded_drags == [((1768, 401), (1843, 247))]
     assert result.is_success
+    assert '量产型装甲' not in (gs.equips.value or [])   # 记账落账(变异同笔)
 
 
 def test_char_mode_material_strip_source_unaffected(
         tool_ctx, monkeypatch) -> None:
-    """守卫只看 equip 模式落点:char 模式源坐标在材料带左位(x<1800)照常
-    构造并按档案拖点拖拽,不受波及。"""
+    """守卫只看 equip 模式落点:char 模式源坐标在材料带左位照常构造并按档案
+    拖点拖拽,不受波及。"""
     _attach_match(tool_ctx, monkeypatch)
     param = CwActionWrenchUseParam(tool_cx=1768, tool_cy=160, row='front',
                                    slot=1)
@@ -196,30 +221,163 @@ def test_char_mode_material_strip_source_unaffected(
     assert result.is_success
 
 
-def test_live_equip_drag_uses_explicit_coords(tool_ctx, monkeypatch) -> None:
-    """实机形态(equip 模式):拖拽双端 = 显式坐标(落点取同行右列槽格心
-    x≈1843),env=None 全链;正常记账帧 detail 不带拒单段。"""
+def test_live_equip_drag_targets_state_cell_center(tool_ctx, monkeypatch
+                                                   ) -> None:
+    """实机形态(equip 模式):终点 = 对局状态逐格读数里那一格的名义格心,
+    env=None 全链;正常记账帧 detail 不带拒单段,状态文案里的名字取自对局状态
+    (源 = 坐标反查产物,目标 = 格子名字;参数面无名字字段)。"""
     param = CwActionFurnaceUseParam(
-        target_kind='equip', tool_cx=1660, tool_cy=120,
-        tgt_cx=1843, tgt_cy=247, item_name='量产型装甲')
-    _attach_match_gs(tool_ctx, monkeypatch,
-                     xy={'冶金炉': [(1660, 120)], '量产型装甲': [(1843, 247)]},
-                     owned=['冶金炉', '量产型装甲'])
+        target_kind='equip', tool_cx=1660, tool_cy=120, slot=7)
+    gs = _attach_match_gs(tool_ctx, monkeypatch,
+                          xy={'冶金炉': [(1660, 120)],
+                              '量产型装甲': [(1843, 472)]},
+                          owned=['冶金炉', '量产型装甲'],
+                          cells=[_cell(7, '量产型装甲', 1843, 472)])
     op, controller = _make_op(tool_ctx, param)
     with fast_sleep(op):
         result = op.run()
     assert controller.recorded_mouse_moves == [(1660, 120)]
-    assert controller.recorded_drags == [((1660, 120), (1843, 247))]
+    assert controller.recorded_drags == [((1660, 120), (1843, 472))]
     assert result.is_success
+    assert '冶金炉(冶金炉) → 装备栏第7格(量产型装甲) 拖曳已发' in (result.status or '')
     assert '记账拒单' not in (result.status or '')
+    assert '冶金炉' not in (gs.equips.value or [])   # 记账落账
+
+
+def test_equip_drag_uses_tracking_offset_cell_center(tool_ctx, monkeypatch
+                                                     ) -> None:
+    """带「装备追踪中」下移量(+24)的格心原样当终点:对局状态里的名义格心已含
+    下移量,op 不换算。"""
+    param = CwActionFurnaceUseParam(
+        target_kind='equip', tool_cx=1660, tool_cy=120, slot=7)
+    _attach_match_gs(tool_ctx, monkeypatch,
+                     xy={'冶金炉': [(1660, 120)],
+                         '量产型装甲': [(1843, 496)]},
+                     owned=['冶金炉', '量产型装甲'],
+                     cells=[_cell(7, '量产型装甲', 1843, 496)])
+    op, controller = _make_op(tool_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert controller.recorded_drags == [((1660, 120), (1843, 496))]
+    assert result.is_success
+
+
+def test_equip_empty_cell_rejected_at_construction(tool_ctx, monkeypatch
+                                                   ) -> None:
+    """目标是装备而读数读到了、那一格是空格(没有元素):构造 op 抛 ValueError
+    带纠正文案(换最近一次读屏里有元素的槽位号),零拖拽。"""
+    _attach_match_gs(tool_ctx, monkeypatch,
+                     xy={'冶金炉': [(1660, 120)]},
+                     owned=['冶金炉'],
+                     cells=[_cell(4, '折叠小刀', 1843, 247)])
+    controller = tool_ctx.controller
+    with pytest.raises(ValueError) as exc_info:
+        CwActionToolUseOp(tool_ctx, CwActionFurnaceUseParam(
+            target_kind='equip', tool_cx=1660, tool_cy=120, slot=7))
+    assert '空格' in str(exc_info.value) and '第 7 格' in str(exc_info.value)
+    assert controller.recorded_drags == []
+
+
+def test_equip_reading_unready_fails_at_run(tool_ctx, monkeypatch) -> None:
+    """装备栏逐格读数没进对局状态(没读屏或模板未加载):构造期不判,运行时
+    带原因失败、零拖拽。"""
+    _attach_match_gs(tool_ctx, monkeypatch,
+                     xy={'冶金炉': [(1660, 120)]},
+                     owned=['冶金炉'])
+    param = CwActionFurnaceUseParam(
+        target_kind='equip', tool_cx=1660, tool_cy=120, slot=7)
+    op, controller = _make_op(tool_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert not result.is_success
+    assert '没有装备栏读数' in (result.status or '')
+    assert '先调一次 analyze_screen 再动作' in (result.status or '')
+    assert controller.recorded_drags == [] \
+        and controller.recorded_mouse_moves == []
+
+
+def test_equip_cell_missing_at_run_fails_zero_drag(tool_ctx, monkeypatch
+                                                   ) -> None:
+    """构造时读数没就绪(不判),运行前读数进来了但那一格没有元素(读数旧了):
+    运行时带原因失败、零拖拽。"""
+    gs = _attach_match_gs(tool_ctx, monkeypatch,
+                          xy={'冶金炉': [(1660, 120)]},
+                          owned=['冶金炉'])
+    param = CwActionFurnaceUseParam(
+        target_kind='equip', tool_cx=1660, tool_cy=120, slot=7)
+    op, controller = _make_op(tool_ctx, param)   # 构造期读数未就绪,不判
+    gs.observe(gs.owned_equip_cells,
+               [_cell(4, '折叠小刀', 1843, 247)], sig=_OBS)   # 运行前读数进来,没有第 7 格
+    with fast_sleep(op):
+        result = op.run()
+    assert not result.is_success
+    assert '装备栏读数里没有第 7 格' in (result.status or '')
+    assert controller.recorded_drags == []
+
+
+def test_equip_unknown_cell_default_reject_and_forced_skips_account(
+        tool_ctx, monkeypatch) -> None:
+    """目标装备格是未知格(读数 name = unknown,对局状态里名字是空串):
+    默认构造 op 抛 ValueError 带纠正文案、零拖拽;带 force_unknown=True 照常
+    执行——拖拽发出、整笔不记(工具消耗也不记),状态文案以
+    「强制执行(目标是未知格);」开头并写明没记的账(出处
+    flow/action-op.md「带强制参数的拒绝」;消耗与效果同笔禁拆两笔)。"""
+    gs = _attach_match_gs(tool_ctx, monkeypatch,
+                          xy={'冶金炉': [(1660, 120)],
+                              '量产型装甲': [(1843, 472)]},
+                          owned=['冶金炉', '量产型装甲'],
+                          cells=[_cell(7, '', 1843, 472)])   # 名字空串 = 认不出
+    controller = tool_ctx.controller
+    with pytest.raises(ValueError) as exc_info:
+        CwActionToolUseOp(tool_ctx, CwActionFurnaceUseParam(
+            target_kind='equip', tool_cx=1660, tool_cy=120, slot=7))
+    assert '是未知格' in str(exc_info.value)
+    assert controller.recorded_drags == []
+
+    op, controller = _make_op(tool_ctx, CwActionFurnaceUseParam(
+        target_kind='equip', tool_cx=1660, tool_cy=120, slot=7,
+        force_unknown=True))
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success
+    assert len(controller.recorded_drags) == 1
+    assert '强制执行(目标是未知格);' in (result.status or '')
+    assert 'forced_unknown:mutate_skipped' in (result.status or '')
+    assert list(gs.equips.value or []) == ['冶金炉', '量产型装甲']   # 整笔不记
+
+
+def test_same_cell_boundary_37_rejects_38_passes(tool_ctx, monkeypatch
+                                                 ) -> None:
+    """实机同格判边界:源点离目标格名义格心横、纵各 37 像素(格距一半)= 构造
+    op 拒;38 像素 = 放行(邻格源点至少差 48,容差内不会误判邻格)。"""
+    gs = _attach_match_gs(tool_ctx, monkeypatch,
+                          xy={'冶金炉': [(1880, 472), (1881, 472)],
+                              '量产型装甲': [(1843, 472)]},
+                          owned=['冶金炉', '量产型装甲'],
+                          cells=[_cell(7, '量产型装甲', 1843, 472)])
+    controller = tool_ctx.controller
+    with pytest.raises(ValueError, match='同格'):
+        CwActionToolUseOp(tool_ctx, CwActionFurnaceUseParam(
+            target_kind='equip', tool_cx=1880, tool_cy=472, slot=7))
+    assert controller.recorded_drags == []
+
+    op, controller = _make_op(tool_ctx, CwActionFurnaceUseParam(
+        target_kind='equip', tool_cx=1881, tool_cy=472, slot=7))
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success
+    assert controller.recorded_drags == [((1881, 472), (1843, 472))]
+    assert '量产型装甲' not in (gs.equips.value or [])   # 记账落账
 
 
 def test_live_char_drag_resolves_archive_point(tool_ctx, monkeypatch) -> None:
-    """实机形态(char 模式):终点 = 前排-N 档案派生拖点(中心 x + y1+21)。"""
-    _attach_match(tool_ctx, monkeypatch)
+    """实机形态(char 模式):终点 = 前排-N 档案派生拖点(中心 x + y1+21);
+    状态文案目标名 = 上阵视图那一位的 char_id(从对局状态自读)。"""
+    _attach_match_gs(tool_ctx, monkeypatch,
+                     xy={'拆装扳手': [(1620, 120)]},
+                     owned=['拆装扳手'])
     param = CwActionWrenchUseParam(tool_cx=1620, tool_cy=120, row='front',
-                                   slot=2, back_slot_count=6,
-                                   char_name='罗刹')
+                                   slot=2, back_slot_count=6)
     op, controller = _make_op(tool_ctx, param)
     with fast_sleep(op):
         result = op.run()
@@ -227,6 +385,7 @@ def test_live_char_drag_resolves_archive_point(tool_ctx, monkeypatch) -> None:
     assert controller.recorded_mouse_moves == [(1620, 120)]
     assert controller.recorded_drags == [((1620, 120), expected)]
     assert result.is_success
+    assert '拆装扳手(拆装扳手) → front-2(罗刹) 拖曳已发' in (result.status or '')
 
 
 @pytest.mark.parametrize('back_slot_count,slot,area_name', [
@@ -289,7 +448,7 @@ def test_back_slot_count_missing_without_observation_fails(tool_ctx, monkeypatch
 
     # 用在前排角色上:没有观察值也照常拖
     front_param = CwActionWrenchUseParam(tool_cx=1620, tool_cy=120, row='front',
-                                          slot=1)
+                                         slot=1)
     op_front, controller_front = _make_op(tool_ctx, front_param)
     with fast_sleep(op_front):
         result_front = op_front.run()
@@ -301,12 +460,12 @@ def test_round_detail_carries_reject_code(tool_ctx, monkeypatch) -> None:
     """拒单帧 round detail:源坐标不在伴随域 → success + 拒单码段
     (特权卡双键反查拒单)。"""
     param = CwActionPrivilegeCardUseParam(
-        target_kind='equip', tool_cx=1660, tool_cy=120,
-        tgt_cx=1843, tgt_cy=247, item_name='武器大师')
+        target_kind='equip', tool_cx=1660, tool_cy=120, slot=7)
     gs = _attach_match_gs(tool_ctx, monkeypatch,
                           xy={'特权赋予卡': [(1, 1)],
-                              '武器大师': [(1843, 247)]},
-                          owned=['特权赋予卡', '武器大师'])
+                              '武器大师': [(1843, 472)]},
+                          owned=['特权赋予卡', '武器大师'],
+                          cells=[_cell(7, '武器大师', 1843, 472)])
     op, controller = _make_op(tool_ctx, param)
     with fast_sleep(op):
         result = op.run()
@@ -323,12 +482,12 @@ def test_round_detail_reject_on_inventory_missing(tool_ctx, monkeypatch) -> None
     账未落;重新读屏后再动作)」段,控制器只收到一次拖拽(拒单回执代替
     异常重跑)。"""
     param = CwActionPrivilegeCardUseParam(
-        target_kind='equip', tool_cx=1660, tool_cy=120,
-        tgt_cx=1843, tgt_cy=247, item_name='武器大师')
+        target_kind='equip', tool_cx=1660, tool_cy=120, slot=7)
     gs = _attach_match_gs(tool_ctx, monkeypatch,
                           xy={'特权赋予卡': [(1660, 120)],
-                              '武器大师': [(1843, 247)]},
-                          owned=['武器大师'])
+                              '武器大师': [(1843, 472)]},
+                          owned=['武器大师'],
+                          cells=[_cell(7, '武器大师', 1843, 472)])
     op, controller = _make_op(tool_ctx, param)
     with fast_sleep(op):
         result = op.run()
@@ -339,15 +498,34 @@ def test_round_detail_reject_on_inventory_missing(tool_ctx, monkeypatch) -> None
     assert gs.equips.value == ['武器大师']   # 拒单零写
 
 
+def test_round_detail_reject_on_target_missing(tool_ctx, monkeypatch) -> None:
+    """记账拒单(目标键):目标格元素有名字、库存名单缺它(连用两件不重读屏
+    的形态)→ success + 「记账拒单:tool_target_slot_unresolved」段,零写。"""
+    param = CwActionPrivilegeCardUseParam(
+        target_kind='equip', tool_cx=1660, tool_cy=120, slot=7)
+    gs = _attach_match_gs(tool_ctx, monkeypatch,
+                          xy={'特权赋予卡': [(1660, 120)],
+                              '武器大师': [(1843, 472)]},
+                          owned=['特权赋予卡'],
+                          cells=[_cell(7, '武器大师', 1843, 472)])
+    op, controller = _make_op(tool_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success
+    assert '记账拒单:tool_target_slot_unresolved' in (result.status or '')
+    assert len(controller.recorded_drags) == 1
+    assert gs.equips.value == ['特权赋予卡']   # 拒单零写
+
+
 def test_round_detail_clean_on_accounted_frame(tool_ctx, monkeypatch) -> None:
     """正常记账帧 detail 不含拒单段(锁 detail 组装形态)。"""
     param = CwActionPrivilegeCardUseParam(
-        target_kind='equip', tool_cx=1660, tool_cy=120,
-        tgt_cx=1843, tgt_cy=247, item_name='武器大师')
+        target_kind='equip', tool_cx=1660, tool_cy=120, slot=7)
     gs = _attach_match_gs(tool_ctx, monkeypatch,
                           xy={'特权赋予卡': [(1660, 120)],
-                              '武器大师': [(1843, 247)]},
-                          owned=['特权赋予卡', '武器大师'])
+                              '武器大师': [(1843, 472)]},
+                          owned=['特权赋予卡', '武器大师'],
+                          cells=[_cell(7, '武器大师', 1843, 472)])
     op, _ = _make_op(tool_ctx, param)
     with fast_sleep(op):
         result = op.run()
@@ -356,26 +534,32 @@ def test_round_detail_clean_on_accounted_frame(tool_ctx, monkeypatch) -> None:
     assert gs.equips.value == ['武器大师·特权']   # 反查记账落账(变换同笔)
 
 
-def test_sim_shape_mechanical_silent_report_walks(tool_ctx, monkeypatch
-                                                  ) -> None:
-    """sim 形态:port 关闭 → 机械零调用,自上报照走(占位反查记账)。
-    占位 = 界外哨兵坐标(模拟 sim 占位同步形态),反查命中记账照落。"""
+def test_sim_shape_tool_atom_walks_end_to_end(tool_ctx, monkeypatch) -> None:
+    """sim 形态全程锁(批三出口判据③的测试半):模拟局形态下参数由
+    ``tool_use_params_of`` 产出(占位格子源/目标序号相邻、坐标差 1 像素)
+    → 构造 op 不被同格/左列/材料带/越界拒掉(三条只在实机判)→ 机械零调用
+    → 自上报记账落账(对局状态里工具少一件、目标件变了)。只跑通产参不算过。"""
     monkeypatch.setattr(cw_sim_ports, 'mechanical_io_allowed',
                         lambda: False)
-    param = CwActionPrivilegeCardUseParam(
-        target_kind='equip', tool_cx=-1001, tool_cy=-1000,
-        tgt_cx=-1002, tgt_cy=-1000, item_name='武器大师')
     gs = _attach_match_gs(tool_ctx, monkeypatch,
                           xy={'特权赋予卡': [(-1001, -1000)],
                               '武器大师': [(-1002, -1000)]},
-                          owned=['特权赋予卡', '武器大师'])
-    op, controller = _make_op(tool_ctx, param)
+                          owned=['特权赋予卡', '武器大师'],
+                          cells=[_cell(1, '特权赋予卡', -1001, -1000),
+                                 _cell(2, '武器大师', -1002, -1000)])
+    params, skipped = tool_use_params_of(
+        gs, [('特权赋予卡', 'privilege_upgrade', '武器大师')])
+    assert skipped == 0 and len(params) == 1
+    param = params[0]
+    assert isinstance(param, CwActionPrivilegeCardUseParam)
+    assert param.slot == 2   # 目标槽位号 = 占位格子序号(与坐标同一个序号)
+    op, controller = _make_op(tool_ctx, param)   # 构造不抛(sim 不判几何守卫)
     with fast_sleep(op):
         result = op.run()
     assert result.is_success
     assert controller.recorded_drags == []
     assert controller.recorded_mouse_moves == []
-    assert gs.equips.value == ['武器大师·特权']   # 反查命中占位,记账照走
+    assert gs.equips.value == ['武器大师·特权']   # 记账落账(工具 −1、目标变换)
 
 
 def _attach_unknown_front_slot(tool_ctx, monkeypatch) -> None:
