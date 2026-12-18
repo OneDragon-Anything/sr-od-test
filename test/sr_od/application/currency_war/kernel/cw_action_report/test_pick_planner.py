@@ -18,6 +18,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchSlot,
     BenchView,
     ChannelSig,
+    DeployedView,
     GameState,
     Unit,
     game_state_of,
@@ -72,6 +73,30 @@ def test_pick_planner_equip_from_state_slot() -> None:
 
     assert outcome.applied and outcome.reason.startswith('equip_applied')
     assert gs.equips.value == ['扑满病毒']
+
+
+def test_pick_planner_equip_branch_clears_corner_equip() -> None:
+    """骇入再选卡选到装备卡(她左上角带着数据拷贝仪,选到炫酷墨镜):左上角件清空、新卡入栏。"""
+    gs = _make_gs()
+    gs.observe(gs.equips, [], sig=_SIG_OBS)
+    gs.observe(gs.deployed, DeployedView(
+        front_slots=[Unit(char_id='银狼LV.999', star=2,
+                          corner_equip='数据拷贝仪')] + [None] * 3,
+        back_slots=[None] * 6,
+    ), sig=_SIG_OBS)
+    gs.observe(gs.planner_opts, [
+        PlannerOption(slot=1, text='数据拷贝仪LV.3'),
+        PlannerOption(slot=2, text='炫酷墨镜LV.3'),
+    ], sig=_SIG_OBS)
+
+    outcome = report_action_pick_planner_param(
+        gs, CwActionPickPlannerParam(slot=2), _SIG_LOGIC)
+
+    assert outcome.applied and outcome.reason.startswith('equip_applied')
+    assert gs.equips.value == ['炫酷墨镜']
+    wolf = gs.deployed.value.front_slots[0]
+    assert wolf.char_id == '银狼LV.999' and wolf.star == 2
+    assert wolf.corner_equip is None
 
 
 def test_pick_planner_unknown_leg_evidenced() -> None:
