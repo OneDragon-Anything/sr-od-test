@@ -16,7 +16,18 @@ from types import SimpleNamespace
 import pytest
 from test.conftest import SrTestContext
 
-from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    ChannelSig,
+    NodeKey,
+    advance_node_effective,
+    effective_node_pos,
+    game_state_of,
+    report_node_advance,
+)
+from sr_od.application.currency_war.kernel.cw_screen_report.boss_briefing import (
+    CwScreenBossBriefingObs,
+    report_screen_boss_briefing_obs,
+)
 from sr_od.application.currency_war.operations.cw_screen import (
     cw_screen_boss_briefing_observer as omod,
 )
@@ -31,6 +42,10 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
 from sr_od.context.frame_source import offline_frame
 
 _EXTRAS = {'continue_point': (1525, 950)}
+
+_OBS = ChannelSig(family='obs', actor='test')
+#: 茶歇节点 = 被替换的奖励节点(节点表类型仍是 reward),取位面 1 轮 5。
+_TEA_POS: tuple[int, int] = (1, 5)
 
 
 def _match(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
@@ -105,3 +120,26 @@ def test_without_match_context_or_on_historical_image_writes_nothing(
     assert historical['written'] is False and historical['reason'] == OFFLINE_FRAME_REASON
     assert historical['extras'] == no_match['extras'] == _EXTRAS
     assert reports == [] and grants == []
+
+
+def test_direct_write_lands_on_node_advanced_by_tea_break(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """首领简报直定落新节点:茶歇「开启」上报(tea_break_finish)把台账位置
+    推进到首领节点后,直定目标 = 现 hist——不把 boss 类型写到滞后的旧节点。"""
+    match = _match(test_context, monkeypatch)
+    gs = match.gs
+    advance_node_effective(gs, _TEA_POS, actor='test', sig=_OBS,
+                           source='observation')
+    gs.observe(gs.node,
+               NodeKey(plane=_TEA_POS[0], round_num=_TEA_POS[1], kind='reward'),
+               sig=_OBS)
+
+    out = report_node_advance(gs, trigger='tea_break_finish')
+    assert out.applied and effective_node_pos(gs) == (1, 6), \
+        '茶歇「开启」上报推进一格(日志直定目标的前提)'
+
+    report_screen_boss_briefing_obs(
+        gs, CwScreenBossBriefingObs(on_screen=True, screen=object()))
+
+    assert gs.node.value == NodeKey(plane=1, round_num=6, kind='boss'), \
+        f'直定应落新节点,实际 {gs.node.value!r}'
