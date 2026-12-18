@@ -8,7 +8,7 @@ screens/指南-生存索引/ 的实机归档帧,取证 34/42/38):
 - 目标需要周本帧:横幅在、左下角是「更换培养目标」、首行名字「不死的神实」
   对上指南数据 → NEEDED,mission 是指南数据里那个关卡;
 - 下滚到底帧:横幅不在 → UNREADABLE(右栏不在页顶),名字不读;
-- match_war_boss_name:识别错一个字仍对上(0.8 相似度),对不上任何周本名字返回空。
+- match_war_boss_name:「贪欢的月亮」对上指南数据;识别错一个字仍对上(0.8 相似度),对不上任何周本名字返回空。
 """
 
 from __future__ import annotations
@@ -73,13 +73,14 @@ def test_scrolled_bottom_frame(read_scrolled_bottom: EchoOfWarTargetReading) -> 
 
 
 @pytest.mark.parametrize(('text', 'expected_name'), [
-    ('贪欢的月亮', None),
+    ('贪欢的月亮', '贪欢的月亮'),
     ('蛀星的旧魇', '蛀星的旧靥'),
     ('不死的神寔', '不死的神实'),
+    ('镜流', None),
 ])
 def test_match_war_boss_name(text: str, expected_name: str | None,
                              war_missions: list) -> None:
-    """识别文字对周本名字:「贪欢的月亮」不在指南数据里对不上;错一个字仍对上。"""
+    """识别文字对周本名字:「贪欢的月亮」对上指南数据;错一个字仍对上;不是周本名字的返回空。"""
     mission = match_war_boss_name(text, war_missions)
     if expected_name is None:
         assert mission is None

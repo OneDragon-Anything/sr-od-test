@@ -102,6 +102,20 @@ def test_normal_mission_power_unchanged(guide_data: SrGuideData) -> None:
         assert mission.target_entry is False
 
 
+def test_echo_of_war_mission_count_and_first(guide_data: SrGuideData) -> None:
+    """历战余响分类 10 关,排第一的是「贪欢的月亮」。"""
+    missions = guide_data.category_2_mission['生存索引 历战余响']
+    assert len(missions) == 10
+    assert missions[0].display_name == '贪欢的月亮'
+
+
+def test_mission_unique_id_no_duplicate(guide_data: SrGuideData) -> None:
+    """全注册表关卡的唯一标识不重复。"""
+    all_ids = [m.unique_id
+               for missions in guide_data.category_2_mission.values() for m in missions]
+    assert len(all_ids) == len(set(all_ids))
+
+
 def test_sort_puts_entry_first_keeps_rest_order() -> None:
     """手造列表、入口型条目放在最后:排完它在第一,其余保持原来的先后。"""
     tab = GuideTab('生存索引')
