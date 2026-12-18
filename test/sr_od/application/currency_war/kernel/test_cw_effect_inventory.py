@@ -60,3 +60,24 @@ def test_copy_machine_does_not_copy_unknown_wearer() -> None:
 
     assert [(m.equip, m.wearer, m.placed) for m in matured] == [(equip, '罗刹', True)]
     assert [s.unit.char_id for s in gs.bench.value.slots if s.kind == 'unit'] == ['罗刹']
+
+
+def test_corner_equip_counts_as_held_worn_and_participates() -> None:
+    """左上角带数据拷贝仪(``corner_equip``,不占下面的装备位):持有件数、已穿件数
+    各 1;拷贝仪参战计数按它推进,打到成熟照常复制。"""
+    equip = '数据拷贝仪'
+    threshold = eff.COPY_MACHINE_MATURE_BATTLES[equip]
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    gs.observe(gs.deployed, DeployedView(
+        front_slots=[Unit(char_id='罗刹', star=2, corner_equip=equip),
+                     None, None, None]), sig=_OBS)
+    gs.observe(gs.bench, BenchView(slots=[BenchSlot(kind='empty')] * 9), sig=_OBS)
+
+    assert eff.held_equip_count(gs, equip) == 1, '持有件数 1(库存 0 + 左上角 1)'
+    assert eff.worn_equip_count(gs, equip) == 1, '已穿件数 1'
+    matured = [spawn for _ in range(threshold)
+               for spawn in eff.settle_copy_machine_participation(gs)]
+
+    assert [(m.equip, m.wearer, m.placed) for m in matured] == [
+        (equip, '罗刹', True)], '参战计数按左上角件推进'
+    assert [s.unit.char_id for s in gs.bench.value.slots if s.kind == 'unit'] == ['罗刹']

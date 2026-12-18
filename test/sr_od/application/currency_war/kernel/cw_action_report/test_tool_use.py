@@ -19,7 +19,8 @@
   投影仪复制角色算不出、整笔零写 ``applied=True``。
 
 冶金炉作用域白名单 ``tool_use.FURNACE_MUTATE_CATEGORIES`` 跟着注册表的类别名走(依据写在它的注释里),
-测试不打补丁;「名单外的类别 → fail-closed 零写」用骇客改件(名单外)锁定。
+测试不打补丁;「名单外的类别 → fail-closed 零写」用固有装备(名单外)锁定;卡片左上角的骇客改件
+(``corner_equip``)不在穿戴件辖域,炉与扳手都不动它。
 """
 
 import random
@@ -414,18 +415,56 @@ def test_lucky_token_zero_write_unchanged() -> None:
     assert gs.equips.value == ['好运令牌']   # 零写
 
 
-def test_furnace_char_out_of_scope_kept_unchanged() -> None:
-    """名单外穿戴件保留 + 聚合留存证据(既有行为回归;键源 = 反查产物
-    后的穿戴采样链)。骇客改件「数据拷贝仪」类别不在白名单 → 原样保留。"""
-    gs = _seed_gs(owned=['冶金炉', '数据拷贝仪'],
+def test_furnace_char_leaves_corner_equip_untouched() -> None:
+    """卡片左上角的骇客改件(``corner_equip``)不在冶金炉的穿戴件采样辖域:炉后它还在
+    她身上、不进装备栏;下面的白名单内装备照常采样替换(既有行为回归)。"""
+    gs = _seed_gs(owned=['冶金炉'],
                   xy={'冶金炉': [_TOOL_XY]},
                   front_units=[Unit(char_id='罗刹', star=2,
-                                    equips=['数据拷贝仪'])])
+                                    equips=['和平手枪'],
+                                    corner_equip='数据拷贝仪')])
     outcome = report_action_furnace_use_param(
         gs, _furnace_char(), _SIG, rng=random.Random(7))
     assert outcome.applied is True
     assert '冶金炉' not in gs.equips.value   # 工具端严格移除照走
-    assert '数据拷贝仪' in gs.equips.value   # 名单外保留原样
+    assert '数据拷贝仪' not in gs.equips.value, '左上角件不退装备栏'
+    u = gs.deployed.value.front_slots[0]
+    assert u.corner_equip == '数据拷贝仪', '左上角件还在她身上'
+    assert u.equips == [], '下面的装备位照常清空回区'
+
+
+def test_furnace_char_out_of_scope_below_slot_kept_unchanged() -> None:
+    """名单外穿戴件保留 + 聚合留存证据(既有行为回归;键源 = 反查产物
+    后的穿戴采样链)。固有装备「翻飞之币」类别不在白名单 → 原样保留并回装备栏。"""
+    gs = _seed_gs(owned=['冶金炉', '翻飞之币'],
+                  xy={'冶金炉': [_TOOL_XY]},
+                  front_units=[Unit(char_id='罗刹', star=2,
+                                    equips=['翻飞之币'])])
+    outcome = report_action_furnace_use_param(
+        gs, _furnace_char(), _SIG, rng=random.Random(7))
+    assert outcome.applied is True
+    assert '冶金炉' not in gs.equips.value   # 工具端严格移除照走
+    assert '翻飞之币' in gs.equips.value   # 名单外保留原样
+
+
+def test_wrench_returns_below_slot_equips_keeps_corner() -> None:
+    """拆装扳手拖到带着左上角件的她身上:下面的装备位全量回区(回装备栏),
+    ``corner_equip`` 还在她身上(扳手只动下面的装备位)。"""
+    gs = _seed_gs(owned=['拆装扳手'],
+                  xy={'拆装扳手': [_TOOL_XY]},
+                  front_units=[Unit(char_id='罗刹', star=2,
+                                    equips=['和平手枪'],
+                                    corner_equip='数据拷贝仪')])
+    param = CwActionWrenchUseParam(tool_cx=_TOOL_XY[0], tool_cy=_TOOL_XY[1],
+                                   row='front', slot=1)
+    outcome = report_action_wrench_use_param(gs, param, _SIG)
+    assert outcome.applied is True
+    assert '拆装扳手' not in gs.equips.value, '工具消耗 −1'
+    assert '和平手枪' in gs.equips.value, '下面的装备回装备栏'
+    assert '数据拷贝仪' not in gs.equips.value, '左上角件不进装备栏'
+    u = gs.deployed.value.front_slots[0]
+    assert u.equips == [], '下面的装备位清空'
+    assert u.corner_equip == '数据拷贝仪', '左上角件还在她身上'
 
 
 def test_unknown_target_guard_on_char_mode_tools() -> None:

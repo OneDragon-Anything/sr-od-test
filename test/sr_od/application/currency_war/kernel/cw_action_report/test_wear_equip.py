@@ -190,24 +190,79 @@ def test_unknown_target_rejects_unless_forced() -> None:
         '那一件穿到未知条目名下'
 
 
-@pytest.mark.parametrize('worn, incoming, applied', [
-    (['数据拷贝仪', '和平手枪', '光能盾牌'], '幻月游戏星徽', True),
-    (['和平手枪', '光能盾牌', '幻月游戏星徽'], '斩首行动', False),
-], ids=['骇客改件不计上限', '全普通件仍拒单'])
-def test_wear_cap_ignores_hacker_mods(worn: list[str], incoming: str, applied: bool) -> None:
-    """穿戴上限只数非骇客改件:3 件里有 1 件骇客改件(它占卡片左上角的专属位置)时再穿 1 件普通装备,
-    记账成功、角色名单变 4 件、库存少一件;3 件全是普通装备时再穿,仍拒单 ``wear_over_cap_rejected``、零写。
+@pytest.mark.parametrize('corner, worn, incoming, applied', [
+    ('数据拷贝仪', ['和平手枪', '光能盾牌'], '幻月游戏星徽', True),
+    (None, ['和平手枪', '光能盾牌', '幻月游戏星徽'], '斩首行动', False),
+], ids=['左上角改件不计上限', '全普通件仍拒单'])
+def test_wear_cap_ignores_hacker_mods(corner: str | None, worn: list[str],
+                                      incoming: str, applied: bool) -> None:
+    """穿戴上限只数卡片下面的装备位:左上角带着骇客改件(``corner_equip``,不占下面的
+    装备位)时,下面 2 件再穿 1 件普通装备记账成功、左上角件原位不动;下面 3 件全是
+    普通装备时再穿,仍拒单 ``wear_over_cap_rejected``、零写。
     (用例的件组互不可合成,合成链不掺入。)"""
-    unit = Unit(char_id='银狼', star=2, equips=list(worn))
+    unit = Unit(char_id='银狼', star=2, equips=list(worn), corner_equip=corner)
     gs = _seed_gs(owned=[incoming], xy={incoming: [(1740, 210)]}, front_units=[unit])
 
     outcome = report_action_wear_equip_param(gs, _wear_param(item_name=incoming), _SIG)
 
     assert outcome.applied is applied
     if applied:
-        assert gs.deployed.value.front_slots[0].equips == worn + [incoming], '角色名单变 4 件'
+        u = gs.deployed.value.front_slots[0]
+        assert u.equips == worn + [incoming], '下面的装备位变 3 件'
+        assert u.corner_equip == '数据拷贝仪', '左上角件原位不动'
         assert gs.equips.value == [], '库存少一件'
     else:
         assert outcome.reason == 'wear_over_cap_rejected'
         assert gs.equips.value == [incoming], '拒单零写:库存不变'
         assert gs.deployed.value.front_slots[0].equips == worn, '拒单零写:角色名单不变'
+
+
+def test_wear_hacker_mod_writes_corner_equip() -> None:
+    """第一次穿:库存里的病毒防火墙拖给前排 1 的银狼LV.999 → 她的 ``equips`` 不变、
+    ``corner_equip`` 是它、库存少一件(骇客改件显示在卡片左上角,不占下面的装备位,
+    不进穿着即合成、不数上限)。"""
+    unit = Unit(char_id='银狼LV.999', star=1, equips=['和平手枪'])
+    gs = _seed_gs(owned=['病毒防火墙'],
+                  xy={'病毒防火墙': [(1740, 210)]},
+                  front_units=[unit])
+    outcome = report_action_wear_equip_param(
+        gs, _wear_param(item_name='病毒防火墙', char_name='银狼LV.999'), _SIG)
+    assert outcome.applied is True
+    assert gs.equips.value == [], '库存少一件'
+    u = gs.deployed.value.front_slots[0]
+    assert u.equips == ['和平手枪'], '下面的装备位不动'
+    assert u.corner_equip == '病毒防火墙', '写到卡片左上角'
+
+
+def test_wear_hacker_mod_replaces_existing_corner() -> None:
+    """已有再穿(手动拖;顶替规则没有实机样本,按顶替记):她左上角已有病毒防火墙、
+    下面 3 件已满,再拖炫酷墨镜 → 左上角换成炫酷墨镜、库存少一件、下面 3 件不变。"""
+    unit = Unit(char_id='银狼LV.999', star=1,
+                equips=['和平手枪', '光能盾牌', '幻月游戏星徽'],
+                corner_equip='病毒防火墙')
+    gs = _seed_gs(owned=['炫酷墨镜'],
+                  xy={'炫酷墨镜': [(1740, 210)]},
+                  front_units=[unit])
+    outcome = report_action_wear_equip_param(
+        gs, _wear_param(item_name='炫酷墨镜'), _SIG)
+    assert outcome.applied is True
+    assert gs.equips.value == [], '库存少一件'
+    u = gs.deployed.value.front_slots[0]
+    assert u.equips == ['和平手枪', '光能盾牌', '幻月游戏星徽'], '下面的装备位不动'
+    assert u.corner_equip == '炫酷墨镜', '左上角件按顶替记'
+
+
+def test_wear_normal_when_only_corner_held_not_rejected() -> None:
+    """她只带左上角件、下面 0 件:再穿普通装备不拒(左上角件不占下面的装备位,
+    上限按下面已穿 0 件算);穿戴分配给她的容量同口径按 0 件已穿算
+    (分配面判定单源 = ``equip_allocation``,见 test_cw_comps)。"""
+    unit = Unit(char_id='银狼LV.999', star=1, equips=[], corner_equip='病毒防火墙')
+    gs = _seed_gs(owned=['幻月游戏星徽'],
+                  xy={'幻月游戏星徽': [(1740, 210)]},
+                  front_units=[unit])
+    outcome = report_action_wear_equip_param(
+        gs, _wear_param(item_name='幻月游戏星徽'), _SIG)
+    assert outcome.applied is True
+    u = gs.deployed.value.front_slots[0]
+    assert u.equips == ['幻月游戏星徽']
+    assert u.corner_equip == '病毒防火墙', '左上角件原位不动'

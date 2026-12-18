@@ -177,3 +177,89 @@ def test_unknown_entry_with_equips_returns_to_bench_stashing_them() -> None:
     assert cw_reconcile.identity_sidecar_of(gs) == {
         ('bench', 3): cw_reconcile._IdentitySidecar(
             prev=Unit(char_id='姬子', star=1), extra_equips=('蓄能帆',))}
+
+
+# ===== 带左上角件(``corner_equip``)的拖动 =====
+
+def test_field_to_bench_strips_corner_equip() -> None:
+    """带左上角件的角色离开上场位,下场与被换下两形:备战席那只的 ``corner_equip``
+    清空(左上角件脱下;写回装备库存的记账随后续段落,本段只清空)。"""
+    wearer = Unit(char_id='银狼LV.999', star=1, equips=['和平手枪'],
+                  corner_equip='病毒防火墙')
+
+    def _gs() -> GameState:
+        gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+        gs.observe(gs.bench, BenchView(
+            slots=[_E] * 9, capacity=9), sig=_OBS)
+        gs.observe(gs.deployed, DeployedView(
+            front_slots=[wearer, None, None, None],
+            back_slots=[None] * 6), sig=_OBS)
+        consume_defect_sink()
+        return gs
+
+    # 下场:前排 1 → 备战席空槽 3
+    gs = _gs()
+    outcome = report_action_move_unit_param(gs, _move(
+        src_domain='front', src_slot=1, dst_domain='bench', dst_slot=3), _SIG)
+    assert outcome.applied is True
+    bench_unit = gs.bench.value.slots[2].unit
+    assert bench_unit is not None and bench_unit.char_id == '银狼LV.999'
+    assert bench_unit.corner_equip is None, '下场:左上角件清空'
+    assert bench_unit.equips == ['和平手枪'], '下面的装备跟着角色走'
+
+    # 被换下:前排 1 拖到备战席被占槽 1,原备战席角色被挤上场
+    gs = _gs()
+    occupier = Unit(char_id='刃', star=2)
+    gs.observe(gs.bench, BenchView(
+        slots=[BenchSlot(kind='unit', unit=occupier)] + [_E] * 8,
+        capacity=9), sig=_OBS)
+    outcome = report_action_move_unit_param(gs, _move(
+        src_domain='front', src_slot=1, dst_domain='bench', dst_slot=1), _SIG)
+    assert outcome.applied is True
+    assert gs.deployed.value.front_slots[0] == occupier, '被挤上场的备战席件上 field'
+    bench_unit = gs.bench.value.slots[0].unit
+    assert bench_unit is not None and bench_unit.char_id == '银狼LV.999'
+    assert bench_unit.corner_equip is None, '被换下:左上角件清空'
+    assert gs.equips.value is None, \
+        '装备库存不动(只清空,不写库存;本测试未观察库存域,有写就会现值)'
+
+
+def test_field_to_field_keeps_corner_equip() -> None:
+    """场上换排/换位:左上角件跟着角色走(她还在上场位,不清空)。"""
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    gs.observe(gs.bench, BenchView(slots=[_E] * 9, capacity=9), sig=_OBS)
+    gs.observe(gs.deployed, DeployedView(
+        front_slots=[Unit(char_id='银狼LV.999', star=1,
+                          corner_equip='病毒防火墙'),
+                     None, None, None],
+        back_slots=[None] * 6), sig=_OBS)
+    consume_defect_sink()
+
+    outcome = report_action_move_unit_param(gs, _move(
+        src_domain='front', src_slot=1, dst_domain='back', dst_slot=2), _SIG)
+
+    assert outcome.applied is True
+    moved = gs.deployed.value.back_slots[1]
+    assert moved is not None and moved.corner_equip == '病毒防火墙', \
+        '换排不清空,左上角件跟着角色走'
+    assert gs.deployed.value.front_slots[0] is None
+
+
+def test_bench_to_field_has_no_corner_equip() -> None:
+    """备战席角色拖上场:备战席那只恒不带左上角件,上场后 ``corner_equip`` 是
+    None(要穿再走穿戴动作)。"""
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    gs.observe(gs.bench, BenchView(
+        slots=[BenchSlot(kind='unit',
+                         unit=Unit(char_id='银狼LV.999', star=1))]
+        + [_E] * 8, capacity=9), sig=_OBS)
+    gs.observe(gs.deployed, DeployedView(
+        front_slots=[None] * 4, back_slots=[None] * 6), sig=_OBS)
+    consume_defect_sink()
+
+    outcome = report_action_move_unit_param(gs, _move(
+        src_domain='bench', src_slot=1, dst_domain='front', dst_slot=1), _SIG)
+
+    assert outcome.applied is True
+    up = gs.deployed.value.front_slots[0]
+    assert up is not None and up.corner_equip is None

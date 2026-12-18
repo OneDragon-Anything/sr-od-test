@@ -60,3 +60,24 @@ def test_unknown_unit_rejects_unless_forced() -> None:
     assert gs.deployed.value.front_slots[1] is None, '未知条目当没有身份的条目离席'
     assert gs.gold.value == 50, '卖出收入算不出,不记'
     assert gs.equips.value == ['折叠小刀', '蓄能帆'], '名下记着的装备退回装备栏'
+
+
+def test_sell_deployed_keeps_corner_equip_out_of_inventory() -> None:
+    """卖场上带着左上角件的她:装备回收只收卡片下面的装备位,``corner_equip``
+    随角色消失、不进装备库存。"""
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    gs.observe(gs.equips, [], sig=_OBS)
+    gs.observe(gs.deployed, DeployedView(
+        front_slots=[Unit(char_id='罗刹', star=2, equips=['折叠小刀'],
+                          corner_equip='数据拷贝仪'),
+                     None, None, None],
+        back_slots=[None] * 6), sig=_OBS)
+    gs.observe(gs.gold, 50, sig=_OBS)
+    consume_defect_sink()
+
+    outcome = report_action_sell_deployed_param(
+        gs, CwActionSellDeployedParam(row='front', slot=1), _SIG)
+
+    assert outcome.applied is True
+    assert gs.deployed.value.front_slots[0] is None, '角色离席(左上角件随角色消失)'
+    assert gs.equips.value == ['折叠小刀'], '库存只多出下面的装备,左上角件不进库存'

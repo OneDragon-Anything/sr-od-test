@@ -104,6 +104,13 @@ def test_registry_tape_counts_extra_bond() -> None:
         _GUILD: 1, '欢愉': 2}
 
 
+def test_registry_tape_on_corner_equip_counts_extra_bond() -> None:
+    """真实注册表的卡带挂在卡片左上角(``corner_equip``,骇客改件不占下面的装备位),
+    羁绊计数同样多 1:左上角带欢愉卡带的银狼LV.999(出身已有「欢愉」),欢愉计 2。"""
+    assert _recount_board([Unit('银狼LV.999', star=3,
+                                corner_equip='欢愉卡带')])['欢愉'] == 2
+
+
 # ===== 激活计数 =====
 
 #: 千星商会的两个 1 星本命成员:只凑够上场人数、没有 3 星(这种场面不算激活)

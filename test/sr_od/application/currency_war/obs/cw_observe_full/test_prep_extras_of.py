@@ -76,7 +76,7 @@ def test_prep_extras_of_bench_has_no_capacity() -> None:
     assert set(data['bench']) == {'slots'}, f'bench 只该有 slots,实际 {set(data["bench"])}'
     assert len(data['bench']['slots']) == 9
     assert data['bench']['slots'][0] == {'slot': 1, 'kind': 'unit',
-                                         'unit': {'char_id': '爻光', 'star': 1, 'equips': [], 'uid': None},
+                                         'unit': {'char_id': '爻光', 'star': 1, 'equips': [], 'uid': None, 'corner_equip': None},
                                          'item': None}
     assert data['bench']['slots'][1] == {'slot': 2, 'kind': 'supply_box', 'unit': None,
                                          'item': '特权武装箱'}

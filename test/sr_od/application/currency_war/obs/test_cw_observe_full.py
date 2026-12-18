@@ -608,8 +608,8 @@ def test_extras_keys_match_doc_and_follow_shop_state() -> None:
     full = mod.prep_extras_of(_reading(), full_read=True)
     assert set(full) == set(mod.PREP_EXTRAS_DOC)
     assert full['front_line'] == [
-        {'kind': 'unit', 'slot': 1, 'unit': {'char_id': '绯英', 'star': 2, 'equips': ['随便骰子'], 'uid': None}},
-        {'kind': 'unit', 'slot': 2, 'unit': {'char_id': '星期日', 'star': 2, 'equips': [], 'uid': None}},
+        {'kind': 'unit', 'slot': 1, 'unit': {'char_id': '绯英', 'star': 2, 'equips': ['随便骰子'], 'uid': None, 'corner_equip': None}},
+        {'kind': 'unit', 'slot': 2, 'unit': {'char_id': '星期日', 'star': 2, 'equips': [], 'uid': None, 'corner_equip': None}},
         {'kind': 'empty', 'slot': 3, 'unit': None}, {'kind': 'empty', 'slot': 4, 'unit': None}]
     assert [e['slot'] for e in full['back_line']] == list(range(1, 8))
     assert full['back_line'][6]['unit']['char_id'] == '佩佩' and full['back_line'][0]['unit']['equips'] == ['掩体生成枪']
