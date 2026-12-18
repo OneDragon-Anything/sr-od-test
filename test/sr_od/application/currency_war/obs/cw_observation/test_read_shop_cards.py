@@ -10,7 +10,11 @@
   时记;
 - 买不起压暗的牌:名字条白字放行头像识别,名字、费用照常读出;每张内容牌
   另标买不买得起(粉红 = False,白 = 金币 ≥ 徽章读数,失读 = None);
-  空槽照旧 empty,头像认成两个候选分不开的槽照旧 unknown(不猜)。
+  空槽照旧 empty,头像认成两个候选分不开的槽照旧 unknown(不猜);
+- SIFT miss 且两族红底卡都不在场的槽:名字条 OCR 兜底(裁「商店牌-N-名字」
+  直读,归一后对 roster 同源名单 LCS 纠名,过线才认)读出规范名,出口与
+  SIFT 命中同一 content 出路;纠名不过线维持 unknown 不猜;识别兜底规范 =
+  名字条文字识别 + 纠名,不加压暗态模板。
 
 驱动方式:留证用真实 screen_info 的「商店牌-1..5」rect 上涂不同亮度带的合成帧,
 覆盖 empty / 灰带 / SIFT-miss 三种日志形态(area 缺失分支仅一行日志、需删建档
@@ -215,10 +219,14 @@ def test_affordable_three_states(
 
 
 def test_evidence_log_carries_name_white_and_cost_pink(
-        shop_open_flag, test_context, caplog) -> None:
+        shop_open_flag, test_context, monkeypatch: pytest.MonkeyPatch,
+        caplog) -> None:
     """留证行带「名字带白字」与「费用粉红」两个像素数(后续样本分流用):
-    shop_open 帧槽 5 SIFT 未命中,行内容逐字段可分。(原载体 0936 帧槽 1
-    的变体模板掩码收紧后已能认出,见 T-506,换本帧仍存在的失读槽。)"""
+    shop_open 帧槽 5 SIFT 未命中,行内容逐字段可分。生产链上该槽的名字条
+    兜底已能纠名救回(读出三月七),本用例桩掉兜底压住救回,验证兜底也失败时
+    留证行的完整形态。(原载体 0936 帧槽 1 的变体模板掩码收紧后已能认出,
+    见 T-506,换本帧仍存在的失读槽。)"""
+    monkeypatch.setattr(obs, '_char_name_by_name_band', lambda *_a, **_k: None)
     img = _dimmed_frame('shop_open.webp')
     with caplog.at_level(logging.DEBUG), offline_frame():
         obs.read_shop_cards(test_context, img, gold=9)
@@ -226,3 +234,98 @@ def test_evidence_log_carries_name_white_and_cost_pink(
             if _LOG_MARK in r.getMessage() and 'SIFT未命中' in r.getMessage()]
     assert len(msgs) == 1 and '商店牌5' in msgs[0]
     assert '名字带白字332px' in msgs[0] and '费用粉红31px' in msgs[0]
+
+
+# ===== SIFT miss 的名字条 OCR 兜底(纠名过线才认;识别兜底规范 = 名字条文字识别+纠名,不加暗态模板)=====
+
+#: 名字条兜底取证帧名 → (注入金币, 五槽期望 [(kind, 名字, 徽章读数, 买不买得起, 是否试用)])。
+#: 三帧都是现场录到的 SIFT miss 现场(帧名里的「读成unknown」即当次失读记录);
+#: 名字条上的分隔点画面用「·」、OCR 偶读「•」,归一后同解(知更鸟·晴歌行)。
+NAME_BAND_FRAMES: dict[str, tuple[int, list[tuple]]] = {
+    '取证3-8-3-1商店-金币1-买不起的压暗牌-看名字费用是否照读且带affordable是false-0030.png': (1, [
+        ('content', '符玄', 3, False, False),
+        ('content', '娜塔莎', 2, False, False),
+        ('content', '娜塔莎', 2, False, False),
+        ('content', '乱破', 3, False, True),
+        ('content', '遐蝶', 3, False, False)]),
+    '取证3-8-3-1商店-金币1-隔4秒第2帧-买不起的压暗牌-第2第3张娜塔莎是否仍读成unknown-0031.png': (1, [
+        ('content', '符玄', 3, False, False),
+        ('content', '娜塔莎', 2, False, False),
+        ('content', '娜塔莎', 2, False, False),
+        ('content', '乱破', 3, False, True),
+        ('content', '遐蝶', 3, False, False)]),
+    '取证3-8-3-1商店-金币1-4次免费刷新后-第1第5格读成unknown-0036.png': (1, [
+        ('content', '知更鸟·晴歌', 2, False, True),
+        ('content', '星期日', 2, False, False),
+        ('content', '景元', 1, True, True),
+        ('content', '瓦尔特', 1, True, False),
+        ('content', '娜塔莎', 2, False, False)]),
+}
+
+
+@pytest.mark.parametrize(('frame_name', 'gold_expected'),
+                         sorted(NAME_BAND_FRAMES.items()))
+def test_name_band_fallback_recovers_sift_miss_slots(
+        shop_env, test_context, caplog, frame_name: str,
+        gold_expected: tuple[int, list[tuple]]) -> None:
+    """SIFT miss 槽经名字条兜底读出规范名,与 SIFT 命中同一 content 出路:
+    头像模板缺席(= 录像时的失读形态)下,五槽名字、徽章费用、买不买得起、
+    试用标逐槽读对;成功侧逐槽留「名字条兜底」info 日志。"""
+    gold, expected = gold_expected
+    img = _dimmed_frame(frame_name)
+    badges: dict[int, int | None] = {}
+    affordable: dict[int, bool | None] = {}
+    with caplog.at_level(logging.INFO), offline_frame():
+        slots = obs.read_shop_cards(test_context, img, badge_costs=badges,
+                                    gold=gold, affordable=affordable)
+    assert slots is not None
+    got = [(s.kind, s.card.name if s.card else None,
+            badges.get(i + 1), affordable.get(i + 1),
+            bool(s.card.trial) if s.card else None)
+           for i, s in enumerate(slots)]
+    assert got == [tuple(e) for e in expected], f'{frame_name} 兜底逐槽读数'
+    fallback_msgs = [r.getMessage() for r in caplog.records
+                     if _LOG_MARK in r.getMessage() and '名字条兜底' in r.getMessage()]
+    assert len(fallback_msgs) == 5, f'五槽各留一条成功侧兜底日志,实际 {fallback_msgs}'
+    for i, e in enumerate(expected):
+        assert f'商店牌{i + 1} 名字条兜底:纠名={e[1]}' in fallback_msgs[i], fallback_msgs[i]
+
+
+def test_sift_hit_path_skips_name_band_fallback(
+        shop_open_flag, test_context, monkeypatch: pytest.MonkeyPatch) -> None:
+    """零回归门:SIFT 命中的槽不进名字条兜底(分流只放在 SIFT-miss 侧),
+    身份照旧走卡面比对出口。"""
+    templates: dict = {'x': None}   # 非 None 即进头像识别;identify_character 另行打桩恒命中
+    monkeypatch.setattr(obs, 'ensure_portrait_templates', lambda ctx: templates)
+    monkeypatch.setattr(obs, 'identify_character', lambda *a, **k: ('x', 99))
+    monkeypatch.setattr(obs, 'resolve_char_name', lambda _aid: '景元')
+
+    def _must_not_call(*_a, **_k) -> None:
+        raise AssertionError('SIFT 命中的槽不应走名字条兜底')
+
+    monkeypatch.setattr(obs, '_char_name_by_name_band', _must_not_call)
+    img = np.full((1080, 1920, 3), 100, dtype=np.uint8)
+    with offline_frame():
+        slots = obs.read_shop_cards(test_context, img, gold=9)
+    assert slots is not None
+    assert all(s.kind == 'content' and s.card.name == '景元' for s in slots), \
+        'SIFT 命中路径读数不受兜底插入影响'
+
+
+def test_name_band_below_threshold_stays_unknown(
+        shop_env, test_context, monkeypatch: pytest.MonkeyPatch,
+        caplog) -> None:
+    """纠名不过线维持 unknown 不猜:名字条读出的文本近不了任何 roster 名时,
+    该槽照旧 unknown + 合并留证行带「判unknown-SIFT未命中」。"""
+    monkeypatch.setattr(obs, '_read_shop_card_name',
+                        lambda *_a, **_k: '12345')   # 杂讯,与全部规范名零公共子序列
+    canvas = np.full((1080, 1920, 3), 90, dtype=np.uint8)
+    with caplog.at_level(logging.DEBUG), offline_frame():
+        slots = obs.read_shop_cards(test_context, canvas, gold=9)
+    assert slots is not None
+    assert all(s.kind == 'unknown' for s in slots), '纠名不过线的槽不猜'
+    merged = [r.getMessage() for r in _evidence_records(caplog)
+              if r.levelno == logging.INFO]
+    assert len(merged) == 1 and '同帧5槽unknown' in merged[0], merged
+    assert '判unknown-SIFT未命中' in merged[0], merged[0]
+    assert '名字条兜底' not in merged[0], merged[0]
