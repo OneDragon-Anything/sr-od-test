@@ -476,3 +476,26 @@ def test_label_overlap_frame_routes_to_find_door(
 
     assert result.status == DivUniRunAdventureRegion.STATUS_GO_FIND_START_LINE, (
         f'左面板两行认得出时应走对局探索分支:{result.status!r}')
+
+
+def test_challenge_running_by_remaining_time_or_round_text(
+    test_context: SrTestContext,
+) -> None:
+    """「挑战进行中」两条标志任一在即成立:「剩余时间」帧(倒计时制,
+    归档帧)与「第N轮」帧(轮次制,第十六轮躲避射线挑战进行中的实机帧
+    fixtures→screens challenge-round1)都成立;挑战没开始的探索帧不成立。"""
+    from sr_od.application.div_uni.operations.run.div_uni_run_adventure_region import (
+        is_challenge_running,
+    )
+
+    assert is_challenge_running(
+        test_context, test_context.load_screen('差分宇宙-探索', '挑战倒计时')), (
+        '倒计时帧应认出挑战进行中')
+    if not test_context.has_screen('差分宇宙-探索', 'challenge-round1'):
+        pytest.skip('存档截图缺失:screens/差分宇宙-探索/challenge-round1.webp')
+    round_frame = test_context.load_screen('差分宇宙-探索', 'challenge-round1')
+    assert is_challenge_running(test_context, round_frame), (
+        '「第N轮」帧应认出挑战进行中(轮次制挑战没有倒计时)')
+    assert not is_challenge_running(
+        test_context, test_context.load_screen('差分宇宙-探索', '默认')), (
+        '挑战没开始的探索帧不应认出挑战进行中')
