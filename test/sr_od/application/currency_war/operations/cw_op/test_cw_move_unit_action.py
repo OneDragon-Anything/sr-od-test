@@ -10,6 +10,10 @@
   发生,账未落)」段,正常记账帧不带;
 - 站位闸门(force=False 且源 / 目标槽上的角色前后台站位与目标排不符)= 构造
   op 时抛 ValueError 零拖拽(参数契约:跨排拖动必须显式传 force=True);
+- 上阵已满闸门(force=False 且对局状态里上阵占用数 ≥ 可上阵上限,两者都有观察
+  读数;开局种子的猜测值不算读数):备战席角色拖到场上空格 = 游戏放不进去 →
+  构造 op 时抛 ValueError 零拖拽(要换人拖到场上角色身上对调,force=True 跳过);
+  起点在场上、终点有角色(对调)、读数没就绪 → 不拦;
 - sim 形态(port 关闭)机械零调用,自上报照走;
 - 起点或终点是未知格(有东西但认不出;从场上拖到场上、终点是未知格的也算)→ 构造 op 时抛
   ValueError、零拖拽;带 ``force_unknown=True`` 照常执行,状态文案以「强制执行(目标是未知格);」
@@ -443,5 +447,136 @@ def test_unknown_slot_forced_runs(move_ctx, monkeypatch, src, dst,
 
     assert result.is_success, result.status
     assert (result.status or '').startswith('强制执行(目标是未知格);')
+    assert len(controller.recorded_drags) == 1
+
+
+# ============================================================ 上阵已满闸门
+
+
+def _observe_full_board(move_ctx, monkeypatch) -> GameState:
+    """上阵已满的对局状态:场上 3 人(前排 2 + 后排 1)= 观察到的上限 3,备战席 1 人,
+    前排 3/4 格空;``deploy_cap`` 显式观察——开局种子(cap=3/level=3)来源是
+    logic_rand 猜测值,不算读数。"""
+    gs = _attach_match_gs(
+        move_ctx, monkeypatch,
+        bench_slots=[BenchSlot(kind='unit', unit=_unit('克拉拉'))]
+        + [BenchSlot(kind='empty')] * 8)
+    gs.observe(gs.deploy_cap, 3, sig=_OBS)
+    gs.observe(gs.deployed, DeployedView(
+        front_slots=[_unit('刃'), _unit('克拉拉'), None, None],
+        back_slots=[_unit('银狼')] + [None] * 5), sig=_OBS)
+    return gs
+
+
+def test_deploy_full_bench_to_empty_slot_rejected(move_ctx, monkeypatch) -> None:
+    """上阵已满(占用数 ≥ 上限,两者都有观察读数)时,备战席角色拖到场上空格:
+    构造 op 时抛 ValueError 零拖拽(游戏只允许和场上角色对调);文案写明原因、
+    对调指引与 force=True 出口;前排空格与后排空格两个方向都拦。"""
+    gs = _observe_full_board(move_ctx, monkeypatch)
+    controller = move_ctx.controller
+    for dst_domain, dst_slot in (('front', 3), ('back', 2)):
+        param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                                      dst_domain=dst_domain, dst_slot=dst_slot,
+                                      back_slot_count=6)
+        with pytest.raises(ValueError) as exc_info:
+            CwActionMoveUnitOp(move_ctx, param)
+        message = str(exc_info.value)
+        assert '上阵已满' in message
+        assert '对调' in message
+        assert 'force=True' in message
+        assert controller.recorded_drags == [] \
+            and controller.recorded_mouse_moves == []
+    assert gs.bench.value.slots[0].kind == 'unit'
+    assert gs.deployed.value.front_slots[2] is None
+    assert gs.deployed.value.back_slots[1] is None
+
+
+def test_deploy_full_bench_to_empty_slot_forced_runs(move_ctx, monkeypatch) -> None:
+    """同一拦置参数带 force=True:构造放行,拖拽照发并记账(读数异常时的逃生门)。"""
+    _observe_full_board(move_ctx, monkeypatch)
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                                  dst_domain='front', dst_slot=3, force=True)
+    op, controller = _make_op(move_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success, result.status
+    assert len(controller.recorded_drags) == 1
+
+
+def test_deploy_not_full_bench_to_empty_slot_passes(move_ctx, monkeypatch) -> None:
+    """上阵未满(占用 2 < 上限 3,上限有观察读数):备战席拖到场上空格照常。"""
+    gs = _attach_match_gs(
+        move_ctx, monkeypatch,
+        bench_slots=[BenchSlot(kind='unit', unit=_unit('克拉拉'))]
+        + [BenchSlot(kind='empty')] * 8,
+        front_slots=[_unit('刃'), _unit('银狼'), None, None])
+    gs.observe(gs.deploy_cap, 3, sig=_OBS)
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                                  dst_domain='front', dst_slot=3)
+    op, controller = _make_op(move_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success, result.status
+    assert len(controller.recorded_drags) == 1
+
+
+def test_deploy_full_field_to_field_empty_slot_passes(move_ctx, monkeypatch) -> None:
+    """上阵已满但起点在场上(场上角色挪到场上空格,上阵人数不变):不拦,照常拖。"""
+    _observe_full_board(move_ctx, monkeypatch)
+    param = CwActionMoveUnitParam(src_domain='front', src_slot=1,
+                                  dst_domain='front', dst_slot=3)
+    op, controller = _make_op(move_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success, result.status
+    assert len(controller.recorded_drags) == 1
+
+
+def test_deploy_full_bench_to_occupied_slot_swap_passes(move_ctx, monkeypatch) -> None:
+    """上阵已满但终点有角色(对调,上阵人数不变):不拦,照常拖。"""
+    _observe_full_board(move_ctx, monkeypatch)
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                                  dst_domain='back', dst_slot=1,
+                                  back_slot_count=6)
+    op, controller = _make_op(move_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success, result.status
+    assert len(controller.recorded_drags) == 1
+
+
+def test_deploy_full_gate_skipped_when_cap_unread(move_ctx, monkeypatch) -> None:
+    """上限读数没就绪(cap/level 只有开局种子、来源 logic_rand,不算读数):
+    即使对局状态里上阵占用数已达种子上限,也不拦——留给运行那一步。"""
+    gs = _attach_match_gs(
+        move_ctx, monkeypatch,
+        bench_slots=[BenchSlot(kind='unit', unit=_unit('克拉拉'))]
+        + [BenchSlot(kind='empty')] * 8)
+    gs.observe(gs.deployed, DeployedView(
+        front_slots=[_unit('刃'), _unit('克拉拉'), None, None],
+        back_slots=[_unit('银狼')] + [None] * 5), sig=_OBS)
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                                  dst_domain='front', dst_slot=3)
+    op, controller = _make_op(move_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success, result.status
+    assert len(controller.recorded_drags) == 1
+
+
+def test_deploy_full_gate_skipped_when_deployed_unread(move_ctx, monkeypatch) -> None:
+    """上阵人数读数没就绪(对局状态里上阵视图是空值,未种子未观察):不拦。"""
+    _attach_match(move_ctx, monkeypatch)
+    from sr_od.application.currency_war.kernel import cw_game_state
+    monkeypatch.setattr(
+        cw_game_state, 'game_state_of',
+        lambda session: cw_game_state.GameState(
+            schema_version=cw_game_state.GAME_STATE_SCHEMA_VERSION))
+    param = CwActionMoveUnitParam(src_domain='bench', src_slot=1,
+                                  dst_domain='front', dst_slot=3)
+    op, controller = _make_op(move_ctx, param)
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success, result.status
     assert len(controller.recorded_drags) == 1
 
