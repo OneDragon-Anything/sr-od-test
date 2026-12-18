@@ -105,10 +105,10 @@ def test_analyze_small_offline_frame_does_not_crash(test_context: SrTestContext)
 
 
 @pytest.mark.parametrize(('screen', 'state', 'expected'), [
-    pytest.param('货币战争-结算', '打赢后演出中', [],
-                 id='普通结算演出中帧不精准命中'),
-    pytest.param('货币战争-结算-终局', '轮败-点击空白加速', [],
-                 id='终局页演出中帧不精准命中'),
+    pytest.param('货币战争-结算-演出', '打赢后演出中', ['货币战争-结算-演出'],
+                 id='普通结算演出中帧只认演出页'),
+    pytest.param('货币战争-结算-演出', '轮败-点击空白加速', ['货币战争-结算-演出'],
+                 id='败局演出中帧只认演出页'),
     pytest.param('货币战争-结算-终局', '首领没杀光', ['货币战争-结算-终局'],
                  id='首领没杀光通关首屏只认终局'),
     pytest.param('货币战争-结算-通关-战果', '首领没杀光-评价B', ['货币战争-结算-通关-战果'],
@@ -117,7 +117,7 @@ def test_analyze_small_offline_frame_does_not_crash(test_context: SrTestContext)
 def test_settlement_frames_precise_match(
         test_context: SrTestContext, screen: str, state: str,
         expected: list[str]) -> None:
-    """结算关键帧的精准命中:演出中帧(「前往结算」按钮没出来)不精准命中任何画面;
+    """结算关键帧的精准命中:演出中帧(「前往结算」按钮没出来)只精准命中演出页;
     局终按钮帧与战果页各自只精准命中自己。不锁候选清单的排序。"""
     if not test_context.has_screen(screen, state):
         pytest.skip(f'存档截图缺失:screens/{screen}/{state}.webp')

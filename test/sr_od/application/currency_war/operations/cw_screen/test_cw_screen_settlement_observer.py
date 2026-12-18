@@ -7,9 +7,12 @@
 - 生命值没读到(置信度不够)时不写生命值,别的照写;什么都没读到的那一帧不写;
 - 三类结算画面(带「继续挑战」的那一页、败局页、团灭页)给 agent 的胜负三态和生命值是真帧上的真值;
 - 画面档里「挑战成功」「挑战结束」两个标题区域互斥(「挑战结束」的帧不得命中「挑战成功」区域);
-- 观察器调它一次,给 agent 的结果取自同一份读数;没有对局上下文、传图片路径读的历史图都不写,读数照样有。
+- 观察器调它一次,给 agent 的结果取自同一份读数;没有对局上下文、传图片路径读的历史图都不写,读数照样有;
+- 演出页(``货币战争-结算-演出``)的观察器只给 ``progress_delta`` 一个键、恒不写状态,回执原因
+  带画面自己的那一句;没有对局上下文是通用的那一句。
 
-读法全部打桩(读法自己的用例在 ``obs/test_cw_settlement_obs.py``),只有三态与终局页两条用真帧。
+读法全部打桩(读法自己的用例在 ``obs/test_cw_settlement_obs.py`` 和
+``obs/cw_settlement_obs/test_read_settle_anim_progress_delta.py``),三态、终局页与演出页用真帧。
 """
 from __future__ import annotations
 
@@ -21,6 +24,7 @@ from test.conftest import SrTestContext
 from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
 from sr_od.application.currency_war.obs.cw_settlement_obs import (
     CHALLENGE_FAILED_SCREEN,
+    SETTLEMENT_ANIM_SCREEN,
     SETTLEMENT_SCREEN,
     SettlementFrameReading,
 )
@@ -32,7 +36,9 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
     OFFLINE_FRAME_REASON,
 )
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_settlement_observer import (
+    ANIM_NOT_IN_STATE_REASON,
     NOTHING_READ_REASON,
+    SettlementAnimObserver,
     SettlementFinalObserver,
     SettlementObservation,
     SettlementObserver,
@@ -226,3 +232,37 @@ def test_final_observer_six_keys_on_real_frames(
     else:
         assert receipt['extras']['progress_delta'] is None
         assert receipt['extras']['plane'] == 3 and receipt['extras']['round'] == 7
+
+
+def test_anim_observer_on_real_frame_reads_one_key_and_writes_nothing(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """演出页真帧(进度 +2):给 agent 的键集 = 字段说明的键集 = {progress_delta}、值是帧上真值;
+    有对局上下文的实时帧也不写状态(最新一条结算记录、生命值、金币都不变),回执原因带画面自己的那一句。"""
+    if not test_context.has_screen(SETTLEMENT_ANIM_SCREEN, '进度加2'):
+        pytest.skip(f'存档截图缺失:screens/{SETTLEMENT_ANIM_SCREEN}/进度加2.webp')
+    img = test_context.load_screen(SETTLEMENT_ANIM_SCREEN, '进度加2')
+    match = _match(test_context, monkeypatch)
+    before = (match.gs.hp.value, match.gs.gold.value)
+
+    receipt = SettlementAnimObserver().observe(test_context, img.copy(), None)
+
+    assert set(receipt['extras']) == set(SettlementAnimObserver.extras_doc) == {'progress_delta'}
+    assert receipt['extras']['progress_delta'] == 2
+    assert receipt['written'] is False
+    assert receipt['reason'] == ANIM_NOT_IN_STATE_REASON
+    assert match.gs.settlement.value is None, '演出页的读数不写进对局状态'
+    assert (match.gs.hp.value, match.gs.gold.value) == before
+
+
+def test_anim_observer_without_match_gives_generic_reason(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """演出页真帧、没有对局上下文:回执原因是通用的那一句(不是画面自己的),读数照样给。"""
+    if not test_context.has_screen(SETTLEMENT_ANIM_SCREEN, '进度加2'):
+        pytest.skip(f'存档截图缺失:screens/{SETTLEMENT_ANIM_SCREEN}/进度加2.webp')
+    img = test_context.load_screen(SETTLEMENT_ANIM_SCREEN, '进度加2')
+    monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
+
+    receipt = SettlementAnimObserver().observe(test_context, img.copy(), None)
+
+    assert receipt['written'] is False and receipt['reason'] == NO_MANUAL_MATCH_REASON
+    assert 'progress_delta' in receipt['extras']

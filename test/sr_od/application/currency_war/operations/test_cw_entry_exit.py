@@ -23,9 +23,12 @@
 5. 茶歇锁定(无出战钮的备战形态)走「备战退局发起」:屏名在 A 类名单里、浮层门
    通过时不点右上 X、不落委托(画面与浮层判定都是桩,锁的是路由这一层)。
 6. 终局链:合并画面「货币战争-结算-终局」与通关战果页在路由表里有去处,通关/战败
-   两条链都回大厅;结算演出中帧(认不出画面、读得到「点击空白加速」)只等不点右上 X
+   两条链都回大厅;结算演出中帧(认不出画面、读得到「点击空白加速」)只等不点右上 X,
+   名单认出「货币战争-结算-演出」的轮只等不委托、不点击、不调对局循环
    (TestSettlementFinalChain)。
 """
+
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -40,6 +43,9 @@ from test.harness.fixture_controller import (
 import sr_od.application.currency_war.operations.cw_entry.cw_entry_exit as cw_entry_exit_module
 from sr_od.application.currency_war.cw_screen_state import (
     PREP_DIRECT_EXIT_SCREENS,
+)
+from sr_od.application.currency_war.obs.cw_settlement_obs import (
+    SETTLEMENT_ANIM_SCREEN,
 )
 from sr_od.application.currency_war.operations.cw_entry.cw_entry_exit import (
     BATTLE_STREAK_ENTER,
@@ -649,21 +655,28 @@ class TestSettlementFinalChain:
     """终局链:合并画面与通关战果页在路由表里有去处,两条链都回大厅。
 
     通关链从「结算演出中」起跑,多锁一件事:演出中帧认不出画面、但读得到普通结算页的
-    「点击空白加速」,路由只等不点右上 X,等按钮帧出现再继续。识别和点击都是桩,按
-    转移表推进;通关链的演出中各轮多桩 ``round_by_find_area``(只有它问提示)。
+    「点击空白加速」,路由只等不点右上 X,等按钮帧出现再继续;演出页建档以后,名单认出
+    「货币战争-结算-演出」的轮走路由开头的只等分支——不委托、不点击、不计入「认不出」。
+    识别和点击都是桩,按转移表推进;通关链的演出中各轮多桩 ``round_by_find_area``
+    (只有它问提示)。
     """
 
     @staticmethod
     def _run_chain(test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
                    state: dict, transitions: dict[tuple[str, str], str],
                    clicks: list[tuple[str, str]], node_trace: list[str],
-                   hint_rounds: int = 0) -> None:
+                   hint_rounds: int = 0, anim_rounds: int = 0,
+                   loop_spy: MagicMock | None = None) -> None:
         """装桩跑完整条链:识别按状态机应答,点击驱动转移;``hint_rounds`` > 0 时,
-        前这么多轮对局中名单识别一律认不出、且提示区域应答成功(结算演出中形态)。"""
+        前这么多轮对局中名单识别一律认不出、且提示区域应答成功(结算演出中形态);
+        ``anim_rounds`` > 0 时,前这么多轮名单识别答「货币战争-结算-演出」(只等形态);
+        ``loop_spy`` 给了 = 把 CwLoop 打桩成记录调用的替身。"""
         calls = {'in_match': 0}
 
         def _fake_in_match(ctx, screen):
             calls['in_match'] += 1
+            if anim_rounds > 0 and calls['in_match'] <= anim_rounds:
+                return SETTLEMENT_ANIM_SCREEN
             if calls['in_match'] <= hint_rounds:
                 return None
             s = state['screen']
@@ -693,6 +706,8 @@ class TestSettlementFinalChain:
             cw_entry_exit_module, 'get_match_screen_name', _fake_match)
         if hint_rounds > 0:
             monkeypatch.setattr(CwEntryExit, 'round_by_find_area', _fake_find_area)
+        if loop_spy is not None:
+            monkeypatch.setattr(cw_entry_exit_module, 'CwLoop', loop_spy)
         monkeypatch.setattr(
             CwEntryExit, 'round_by_find_and_click_area', _fake_find_and_click)
         # 控制器替身固定给一张全黑帧(真实运行每轮先截屏,帧恒在):替身残留
@@ -732,6 +747,32 @@ class TestSettlementFinalChain:
         assert ('货币战争-战斗', '按钮-右上X') not in clicks, (
             f'演出中不该点右上X,点击序列:{clicks}')
         assert clicks == list(_FINAL_WIN_TRANSITIONS.keys()), f'点击序列漂移:{clicks}'
+
+    def test_anim_screen_recognized_waits_without_delegating(
+        self,
+        test_context: SrTestContext,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """名单前 6 轮认出「货币战争-结算-演出」(多于连续认不出的门槛 4),之后是终局按钮页:
+        只等分支不委托(委托的对局循环会点空白加速)、演出页上不点任何东西、不走第⑥步的
+        读提示(不桩它——全黑帧上读不到提示,走到必转战斗中);等按钮帧出现走完原来到大厅;
+        对局循环一次都没被调。"""
+        state = {'screen': '货币战争-结算-终局'}
+        clicks: list[tuple[str, str]] = []
+        node_trace: list[str] = []
+        loop_spy = MagicMock(name='CwLoop')
+
+        result = self._run_chain(test_context, monkeypatch, state,
+                                 _FINAL_WIN_TRANSITIONS, clicks, node_trace,
+                                 anim_rounds=_SETTLE_ANIM_ROUNDS,
+                                 loop_spy=loop_spy)
+
+        assert result.success, f'应 success(终点=大厅确认),status={result.status}'
+        assert result.status == CwEntryExit.STATUS_AT_LOBBY
+        assert '委托对局循环' not in node_trace, f'演出页不该落委托:{node_trace}'
+        assert '战斗中点右上X' not in node_trace, f'演出页不该转战斗中:{node_trace}'
+        assert clicks == list(_FINAL_WIN_TRANSITIONS.keys()), f'演出页上不该点击:{clicks}'
+        assert loop_spy.call_count == 0, '演出页上对局循环一次都不该被调'
 
     def test_loss_chain_routes_and_clicks(
         self,

@@ -27,6 +27,7 @@ from sr_od.application.currency_war.obs.cw_plane_detail_obs import (
 )
 from sr_od.application.currency_war.obs.cw_settlement_obs import (
     CHALLENGE_FAILED_SCREEN,
+    SETTLEMENT_ANIM_SCREEN,
     SETTLEMENT_FINAL_SCREEN,
     SETTLEMENT_SCREEN,
 )
@@ -101,7 +102,7 @@ def test_scan_import_failure_goes_to_failures_without_raising(
 def test_unified_screens_have_observer(
         mock_ctx: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
     """对真实代码包扫:统一成画面观察器的画面都在登记表里。
-    清单 = 备战家族四个画面 + 开商店画面 + 开拓商店画面 + 简报 + 投资环境 + 投资策略 + 结算三个画面
+    清单 = 备战家族四个画面 + 开商店画面 + 开拓商店画面 + 简报 + 投资环境 + 投资策略 + 结算四个画面
     + 位面详情。
 
     期望表现(画面观察器的扫描与注册):这些画面的读数由观察器给,写对局状态也归观察器,
@@ -116,4 +117,4 @@ def test_unified_screens_have_observer(
                              | {SHOP_SCREEN_NAME, PIONEER_SHOP_SCREEN_NAME, BRIEFING_SCREEN,
                                 INVEST_ENV_SCREEN, INVEST_STRATEGY_SCREEN, SETTLEMENT_SCREEN,
                                 SETTLEMENT_FINAL_SCREEN, CHALLENGE_FAILED_SCREEN,
-                                PLANE_DETAIL_SCREEN_NAME})
+                                SETTLEMENT_ANIM_SCREEN, PLANE_DETAIL_SCREEN_NAME})

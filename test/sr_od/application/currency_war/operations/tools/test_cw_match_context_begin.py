@@ -143,14 +143,17 @@ def _gold_marks(rows: list[dict], run_id: str | None) -> list:
 @pytest.mark.parametrize(
     'frame',
     [('货币战争-难度确认', 'a5'), ('货币战争-模式选择', 'default'),
-     ('货币战争-简报', 'default'), ('货币战争-备战', 'deployed_2star')],
-    ids=['难度确认', '模式选择', '简报', '对局中态画面(备战)'])
+     ('货币战争-简报', 'default'), ('货币战争-备战', 'deployed_2star'),
+     ('货币战争-结算-演出', '进度加2')],
+    ids=['难度确认', '模式选择', '简报', '对局中态画面(备战)', '对局中态画面(演出页)'])
 def test_accepts_new_match_and_in_match_screens(
     manual_env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
     test_context: SrTestContext, frame: tuple[str, str],
 ) -> None:
     """三张新局画面与对局中态画面的归档帧(全真识别)→ 受理:建手动局容器
-    (manual 真、takeover),运行记录号经 data 返回,生产接线做一次。"""
+    (manual 真、takeover),运行记录号经 data 返回,生产接线做一次。
+    演出页也在对局中态名单里(建档即入名单):在它上面调会丢掉已有的对局状态,不可撤回,
+    这条锁的是受理事实,不是使用建议。"""
     _require_screens(test_context, [frame])
     ctx = manual_env.ctx
 
