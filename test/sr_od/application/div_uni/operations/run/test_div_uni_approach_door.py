@@ -15,7 +15,8 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 往前走时门板下沿连续 2 步上缩(对准的是高处的东西):放弃这个朝向直接
   接着扫描(不朝它直走),扫描停在与放弃朝向差 20 度以内时认出的门板一律不算;
 - 门板框高到占满搜索区(上下被边界截断,中心不能信):不转向只往前走,
-  走满 5 步仍无提示失败「门还睡着,或站在门的背面」;
+  走满 5 步仍无提示失败「门还睡着,或站在门的背面」;没看到门板的轮次
+  把贴门步数清零(人离开门又回来时从头数,不让旧计数提前报失败);
 - 后退横移让开别的交互点以后不再按当前朝向直走,直接扫描找门板;
 - 提示是别的字(如实机见过的「调查」):后退+横移让开(横移时长随次数
   加大,前两次同方向、第三次换方向,让开后不再前进),满 3 次让不开失败;
@@ -759,3 +760,39 @@ def test_against_door_walks_cap_steps_then_fails(
         f'门板框占满高度时不应转向:{fixture_controller.recorded_turns}')
     assert not any(m[0] in ('a', 'd', 's') for m in fixture_controller.recorded_moves), (
         f'贴门往前走时不应横移后退:{fixture_controller.recorded_moves}')
+
+
+def test_against_door_counter_resets_when_door_lost(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """贴门走了一步后有一轮没看到门板(投影不再算门板后这类轮次更多):
+    贴门步数清零,再次贴门时 5 步从头数——总共贴门走 6 步才报「贴到门板上」;
+    若不清零,旧计数会让它走 5 步就报,说的步数和实际不符。"""
+    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
+
+    tall = DoorTarget(930, 115, 1050, 790)  # 高 675,占满搜索区(贴门线 574 之上)
+    calls: list[int] = []
+
+    def fake_find_pink_door(ctx, screen) -> DoorTarget | None:
+        calls.append(1)
+        return tall if len(calls) != 2 else None  # 第 2 轮有一轮没看到门板
+
+    monkeypatch.setattr(mod, 'find_pink_door', fake_find_pink_door)
+    _require_screens(test_context, [_EXPLORE_NO_DOOR])
+    fixture_controller.set_phases([{'frame': _EXPLORE_NO_DOOR}])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'贴门走满步数应失败:status={result.status!r}'
+    assert '贴到门板上' in (result.status or ''), (
+        f'失败状态应写明贴到门板上:status={result.status!r}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    # 第 1 轮贴门走 1 步 + 没看到门板那轮的 1 步直走 + 清零后重新贴门走满 5 步
+    assert len(forward_moves) == 1 + 1 + DivUniApproachDoor.MAX_AGAINST_DOOR_STEPS, (
+        f'清零后应重新走满 5 步(共贴门 6 步):{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_turns == [], (
+        f'贴门与直走都不该转镜头:{fixture_controller.recorded_turns}')
