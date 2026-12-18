@@ -348,10 +348,12 @@ def test_equip_unknown_cell_default_reject_and_forced_skips_account(
 
 def test_same_cell_boundary_37_rejects_38_passes(tool_ctx, monkeypatch
                                                  ) -> None:
-    """实机同格判边界:源点离目标格名义格心横、纵各 37 像素(格距一半)= 构造
-    op 拒;38 像素 = 放行(邻格源点至少差 48,容差内不会误判邻格)。"""
+    """实机同格判边界:源点离目标格名义格心横或纵 37 像素(格距一半)= 构造
+    op 拒(dx、dy 各自判,同一容差常量);38 像素 = 放行(邻格源点至少差 48,
+    容差内不会误判邻格)。"""
     gs = _attach_match_gs(tool_ctx, monkeypatch,
-                          xy={'冶金炉': [(1880, 472), (1881, 472)],
+                          xy={'冶金炉': [(1880, 472), (1881, 472),
+                                         (1843, 509), (1843, 510)],
                               '量产型装甲': [(1843, 472)]},
                           owned=['冶金炉', '量产型装甲'],
                           cells=[_cell(7, '量产型装甲', 1843, 472)])
@@ -359,6 +361,9 @@ def test_same_cell_boundary_37_rejects_38_passes(tool_ctx, monkeypatch
     with pytest.raises(ValueError, match='同格'):
         CwActionToolUseOp(tool_ctx, CwActionFurnaceUseParam(
             target_kind='equip', tool_cx=1880, tool_cy=472, slot=7))
+    with pytest.raises(ValueError, match='同格'):
+        CwActionToolUseOp(tool_ctx, CwActionFurnaceUseParam(
+            target_kind='equip', tool_cx=1843, tool_cy=509, slot=7))
     assert controller.recorded_drags == []
 
     op, controller = _make_op(tool_ctx, CwActionFurnaceUseParam(
@@ -368,6 +373,14 @@ def test_same_cell_boundary_37_rejects_38_passes(tool_ctx, monkeypatch
     assert result.is_success
     assert controller.recorded_drags == [((1881, 472), (1843, 472))]
     assert '量产型装甲' not in (gs.equips.value or [])   # 记账落账
+
+    op, controller = _make_op(tool_ctx, CwActionFurnaceUseParam(
+        target_kind='equip', tool_cx=1843, tool_cy=510, slot=7))
+    with fast_sleep(op):
+        result = op.run()
+    assert result.is_success
+    assert controller.recorded_drags == [((1881, 472), (1843, 472)),
+                                         ((1843, 510), (1843, 472))]
 
 
 def test_live_char_drag_resolves_archive_point(tool_ctx, monkeypatch) -> None:
