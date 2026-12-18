@@ -224,6 +224,51 @@ def test_field_to_bench_strips_corner_equip() -> None:
         '装备库存不动(只清空,不写库存;本测试未观察库存域,有写就会现值)'
 
 
+def test_bench_to_field_swap_strips_displaced_corner_equip() -> None:
+    """备战席角色拖到场上被占槽(交换换人):被挤下场的场上角色写回备战席源槽时
+    ``corner_equip`` 清空(离开上场位的第三形,同下场/被换下两形;装备库存不动);
+    银狼变换窗同分支共存:上场那只照变换,下场那只照清空,互不覆盖。"""
+    wearer = Unit(char_id='姬子', star=2, equips=['和平手枪'],
+                  corner_equip='病毒防火墙')
+
+    def _gs(front_occupant: Unit) -> GameState:
+        gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+        gs.observe(gs.bench, BenchView(
+            slots=[BenchSlot(kind='unit', unit=front_occupant)] + [_E] * 8,
+            capacity=9), sig=_OBS)
+        gs.observe(gs.deployed, DeployedView(
+            front_slots=[wearer, None, None, None],
+            back_slots=[None] * 6), sig=_OBS)
+        consume_defect_sink()
+        return gs
+
+    # 普通换人:备战席刃★2 拖到前排 1(姬子带着左上角件站着),姬子被挤回备战席 1
+    gs = _gs(Unit(char_id='刃', star=2))
+    outcome = report_action_move_unit_param(gs, _move(
+        src_domain='bench', src_slot=1, dst_domain='front', dst_slot=1), _SIG)
+    assert outcome.applied is True
+    up = gs.deployed.value.front_slots[0]
+    assert up is not None and up.char_id == '刃', '备战席角色上场'
+    bench_unit = gs.bench.value.slots[0].unit
+    assert bench_unit is not None and bench_unit.char_id == '姬子'
+    assert bench_unit.corner_equip is None, '被挤下场:左上角件清空'
+    assert bench_unit.equips == ['和平手枪'], '下面的装备跟着角色走'
+    assert gs.equips.value is None, \
+        '装备库存不动(只清空,不写库存;本测试未观察库存域,有写就会现值)'
+
+    # 变换共存:备战席银狼LV.999★3 拖到前排 1,上场后落下一档★1,姬子左上角件照样清空
+    gs = _gs(Unit(char_id='银狼LV.999', star=3))
+    outcome = report_action_move_unit_param(gs, _move(
+        src_domain='bench', src_slot=1, dst_domain='front', dst_slot=1), _SIG)
+    assert outcome.applied is True
+    transformed = gs.deployed.value.front_slots[0]
+    assert transformed is not None and transformed.star == 1, \
+        '上场变换照常(不被下场清空写覆盖)'
+    bench_unit = gs.bench.value.slots[0].unit
+    assert bench_unit is not None and bench_unit.char_id == '姬子'
+    assert bench_unit.corner_equip is None, '下场清空照常(不覆盖上场变换)'
+
+
 def test_field_to_field_keeps_corner_equip() -> None:
     """场上换排/换位:左上角件跟着角色走(她还在上场位,不清空)。"""
     gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
