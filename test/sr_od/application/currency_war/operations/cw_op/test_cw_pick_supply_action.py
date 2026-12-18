@@ -173,7 +173,8 @@ def test_manual_match_rejects_unreadable_column_at_construction(
 def test_manual_match_force_unknown_picks_unreadable_column(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """手动局带 force_unknown=True:构造放行、照常点卡与确认(落点 = 状态坐标域)、上报照常
-    (受理、内容未解析出口);状态文案写明强制执行;角色记不了账。"""
+    (受理、内容未解析出口);状态文案写明强制执行与没记的账
+    (认不出的角色不入账,以下一次读屏为准)。"""
     ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
     _swap_second_column_unreadable(gs)
     monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
@@ -187,7 +188,9 @@ def test_manual_match_force_unknown_picks_unreadable_column(
     confirm = area_center(test_context, _CONFIRM_AREA, _SCREEN)
     assert _click_xy(ctrl) == [_XY[1], (confirm.x, confirm.y)], ctrl.recorded_clicks
     assert result.status == ('强制执行(目标是未知格);'
-                             '补给选择确认链已发(结果已即时上报)'), result.status
+                             '补给选择确认链已发(结果已即时上报);'
+                             '没记的账:forced_unknown:char_not_recorded'
+                             '(以下一次读屏为准)'), result.status
     assert _bench_chars(gs) == [], '内容全未读出的列,角色记不了账'
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1 and receipts[0]['detail'] == 'slot=2', receipts

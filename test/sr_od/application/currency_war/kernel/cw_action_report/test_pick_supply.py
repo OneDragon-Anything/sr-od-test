@@ -120,6 +120,21 @@ def test_pick_supply_content_unresolved_only_when_option_empty() -> None:
     assert outcome.applied and outcome.reason == 'content_unresolved'
 
 
+def test_pick_supply_forced_unresolved_marks_char_not_recorded() -> None:
+    """带 force_unknown 选内容未解析的列 → reason = forced_unknown:char_not_recorded
+    (动作 op 把这笔没记的账穿进状态文案,下一帧读备战席补上);同一出口不带
+    强制参数仍是 content_unresolved(自动局策略兜底路径)。"""
+    gs = _make_gs()
+    opts = (SupplyOption(slot=1, char='', equip=''),)
+    gs.observe(gs.supply, SupplyPayload(options=opts), sig=_SIG_OBS)
+
+    outcome = report_action_pick_supply_param(
+        gs, CwActionPickSupplyParam(slot=1, force_unknown=True), _SIG_LOGIC)
+
+    assert outcome.applied
+    assert outcome.reason == 'forced_unknown:char_not_recorded'
+
+
 @pytest.mark.parametrize('supply,slot', [
     (None, 1),
     (SupplyPayload(options=()), 1),
