@@ -389,10 +389,15 @@ _DOOR16_FRAMES: list[tuple[str, bool]] = [
     ('door16-back-spawn.webp', True),       # 出生点远处醒着的门
     ('door16-at-door-front.webp', True),    # 门前正视(框占满搜索区高度)
     ('door16-near-door-side.webp', True),   # 门前斜看(右缘被 1640 截)
-    ('door16-st06-at-door.webp', True),     # 第 6 站门跟前
+    ('door16-st06-at-door.webp', False),    # 第 6 站走到门前失败后镜头转回的画面:
+                                            # 没有门,只有红色感叹号投影
+    ('proj-red-cordon-side.webp', False),   # 投影,从侧面看(原始填充 0.076)
+    ('proj-red-cordon-far.webp', False),    # 投影,远处的小投影(原始填充 0.089)
     ('door16-st10-spawn.webp', True),       # 第 10 站出生点睡着的门(最窄 94)
     ('door16-st10-at-door.webp', True),     # 第 10 站到位后(旧判据只认亮边)
     ('door16-sleep-near-0deg.webp', True),  # 游乐园图睡着的门(旧判据认不出)
+    ('door-low-fill-38deg.webp', True),     # 原始填充低的真门(0.174,亮场景睡门,
+                                            # 防门槛被调高把真门挡掉)
     ('door16-nodoor-sleep-far-46deg.webp', False),   # 训练图清单写明画面里没有门
     ('door16-nodoor-sleep-near-41deg.webp', False),  # 同上(横扁块由宽高比门槛拦)
 ]
@@ -401,7 +406,9 @@ _DOOR16_FRAMES: list[tuple[str, bool]] = [
 def test_new_door_criteria_on_round16_frames(test_context: SrTestContext) -> None:
     """第十六轮实机帧上新找门判据的结果与设计核对结论一致:该认出的认出
     (门板框都是整块板面,不再是只咬亮边的窄条),写明没有门的不认出
-    (负样本:训练图清单写明画面里没有门的两张)。"""
+    (负样本:训练图清单写明画面里没有门的两张、红色感叹号警告投影三张
+    ——投影线条加点阵拼的,靠外接框内原始颜色命中占比门槛挡掉);
+    原始填充比例低的真门(亮场景 38 度睡门)仍要认出。"""
     for name, expect_door in _DOOR16_FRAMES:
         door = find_pink_door_in_region(
             _load_full_frame(test_context, name), *SEARCH_ORIGIN)
