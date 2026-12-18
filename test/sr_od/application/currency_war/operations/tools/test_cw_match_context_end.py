@@ -2,9 +2,11 @@
 
 锁的设计约定:
 
-- 入口判画面:win / loss 只在结算家族画面和大厅受理;stopped 在货币战争的任何画面受理;
-  别的画面拒绝,不动任何状态。受理名单由生产代码按前缀现算,受理与拒绝都用归档帧走
-  真识别——前缀拼错,对应用例就认不出画面。
+- 入口判画面:win / loss 只在局终以后才会到的六张画面(终局结算、通关战果、对局详情、
+  战报、挑战失败、大厅)受理;局中的普通结算页(货币战争-结算)不受理——局中每打完一场
+  都会到它,在这里收局会截断还没打完的局;stopped 在货币战争的任何画面受理;别的画面
+  拒绝,不动任何状态。win、loss 的名单是生产代码里写明的画面名,stopped 的名单按对局中
+  前缀现算;受理与拒绝都用归档帧走真识别——画面名写错,对应用例就认不出画面。
 - 四步收尾:局终行落盘(类型 = 参数,位面/轮次/血量取对局状态,来源名带 ``@mcp`` 后缀);
   运行记录收尾(缓冲里的行全部写盘);对局档案装配出来;对局上下文被丢掉。
 - 先停后续:第一段以 stopped 收尾,第二段以 win 收尾,两段并成一个档案,结果取最后一段。
@@ -272,6 +274,28 @@ def test_win_is_rejected_outside_settlement_and_lobby(
     assert match.gs.match_final.value is None
 
 
+@pytest.mark.parametrize('result', ['win', 'loss'], ids=['win', 'loss'])
+def test_plain_settlement_rejects_win_and_loss(
+        manual_env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+        result: str) -> None:
+    """局中的普通结算页(货币战争-结算)上 win、loss 不受理:回未执行、文案写明当前画面;
+    对局上下文还在、运行记录还开着、没写局终行。"""
+    run_id = _begin_match(manual_env, monkeypatch)
+    match = manual_env.ctx.cw_match
+
+    op_result = _run_op(manual_env, monkeypatch,
+                        lambda ctx: _WatchedEnd(ctx, result),
+                        screen_name='货币战争-结算')
+
+    assert not op_result.success
+    assert '未执行' in (op_result.status or '')
+    assert '货币战争-结算' in (op_result.status or '')
+    assert manual_env.ctx.cw_match is match, '拒绝时不得动对局上下文'
+    assert cw_state.close_open_run('abandoned', '测试') is True, '运行记录还开着'
+    assert _final_rows_on_disk(manual_env, run_id) == []
+    assert match.gs.match_final.value is None
+
+
 def test_rejects_without_manual_match_context(
         manual_env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
     """三种拒绝:本进程还没有运行记录 → 文案让先调开局原语;收尾成功以后再调 →
@@ -317,19 +341,28 @@ def test_rejects_without_manual_match_context(
 @pytest.mark.parametrize(
     ('frame', 'result', 'accepted'),
     [(('货币战争-结算-终局', 'default'), 'win', True),
+     (('货币战争-结算-通关-战果', 'default'), 'win', True),
+     (('货币战争-结算-对局详情', 'default'), 'win', True),
+     (('货币战争-结算-战报', 'default'), 'win', True),
      (('货币战争-挑战失败', 'failed'), 'loss', True),
-     (('货币战争-大厅', 'lobby'), 'stopped', True),
+     (('货币战争-大厅', 'lobby'), 'win', True),
+     (('货币战争-结算', 'win'), 'stopped', True),
+     (('货币战争-结算', 'win'), 'win', False),
+     (('货币战争-结算', 'ended'), 'loss', False),
      (('货币战争-备战', 'deployed_2star'), 'stopped', True),
      (('货币战争-备战', 'deployed_2star'), 'win', False),
      (('大世界', '普通'), 'stopped', False)],
-    ids=['终局结算画面+win', '挑战失败画面+loss', '大厅+stopped', '备战+stopped',
-         '备战+win', '货币战争以外的画面+stopped'])
+    ids=['终局结算画面+win', '通关战果画面+win', '对局详情画面+win', '战报画面+win',
+         '挑战失败画面+loss', '大厅+win', '普通结算画面+stopped',
+         '普通结算画面+win', '普通结算画面+loss', '备战+stopped', '备战+win',
+         '货币战争以外的画面+stopped'])
 def test_accepts_recorded_screens_by_result(
         manual_env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
         test_context: SrTestContext, frame: tuple[str, str], result: str,
         accepted: bool) -> None:
-    """归档帧走真识别:结算家族与大厅按 win 受理;货币战争的任何画面按 stopped 受理;
-    备战不按 win 受理;货币战争以外的画面不受理。受理时容器被丢掉,拒绝时容器还在。"""
+    """归档帧走真识别:局终以后才会到的六张画面按 win、loss 受理;局中的普通结算页
+    不按 win、loss 受理;货币战争的任何画面按 stopped 受理;备战不按 win 受理;
+    货币战争以外的画面不受理。受理时容器被丢掉,拒绝时容器还在。"""
     if not test_context.has_screen(*frame):
         pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
     _begin_match(manual_env, monkeypatch)
