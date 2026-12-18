@@ -8,6 +8,7 @@
 - 装备类别常量 = 注册表类别集 = 名录类别集(原 test_cw_equipment_categories);
 - 投资/光环效果文本无字面 \n 残留 + 条数稳定(原 test_cw_invest_data);
 - 道具注册表一致 + 来源与投资注册表互恰(原 test_cw_item_data);
+- 统一名字查询口:比对键归一、两表索引完备、返回契约、两本表撞名守卫(新增);
 - 数据文件缺失/损坏时报错且不建目录(新增,设计明确处理的边界)。
 """
 from __future__ import annotations
@@ -16,7 +17,10 @@ import re
 
 from one_dragon.utils.file_utils import get_project_root
 from sr_od.services.currency_war import currency_war_def as cw_def
-from sr_od.services.currency_war.currency_war_service import CurrencyWarService
+from sr_od.services.currency_war.currency_war_service import (
+    CurrencyWarService,
+    registry_name_key,
+)
 
 _SVC = CurrencyWarService()
 
@@ -183,8 +187,6 @@ def test_basic_names_consistent_with_registry_and_badges() -> None:
     basic_names = {t for e in _SVC.equipments.values() for t in e.basic_names}
     assert basic_names <= set(_SVC.equip_basic_names)
     assert {e.category for e in _SVC.equipments.values()} <= set(_SVC.category_basic_names)
-    # 别名和装备名撞了,按这个名字查就会查到别的装备
-    assert not (set(_SVC.equip_aliases) & set(_SVC.equipments))
     assert _SVC.get_equip('管理员手套').name == '管理员手⬛？！'
     corner = get_project_root() / _TEMPLATE / 'cw_equip_corner'
     for basic_name in _SVC.equip_basic_names.values():
@@ -247,20 +249,20 @@ def test_registry_counts_and_keys_stable() -> None:
 
 # ===== 道具(原 test_cw_item_data) =====
 
-_CATEGORIES: frozenset[str] = frozenset({'消耗品', '武装箱', '邀请函', '聘用书', '秘典'})
 _SCOPES: frozenset[str] = frozenset({'通用', '仅【开拓银轨】角色', '仅阿哈装备'})
 
 
 def test_item_registry_consistency() -> None:
-    """规范名唯一、别名不撞规范名、字段值在全集内、来源名可在投资注册表反查。"""
+    """规范名唯一、别名不撞规范名、字段值在全集内、来源名可在投资注册表反查;道具类别常量 = 注册表类别全集。"""
     items = _SVC.items
     names = {it.name for it in items}
     assert len(items) == len(names), '规范名重复'
+    assert {it.category for it in items} == cw_def.ITEM_CATEGORIES, '道具类别常量与注册表类别全集不一致'
 
     augment_names = {a.name for a in _SVC.plaza_augments}
     portal_names = {p.name for p in _SVC.plaza_portals}
     for it in items:
-        assert it.category in _CATEGORIES, (it.name, it.category)
+        assert it.category in cw_def.ITEM_CATEGORIES, (it.name, it.category)
         assert it.scope in _SCOPES, (it.name, it.scope)
         for alias in it.aliases:
             assert alias not in names, (it.name, alias, '别名与规范名重复')
@@ -303,6 +305,91 @@ def test_item_sources_match_invest_registry() -> None:
         expected = {f'{kind}「{name}」' for kind, name, effect in entries if _mentions(effect, it)}
         actual = {s for s in it.sources if not s.startswith('羁绊「')}
         assert actual == expected, (it.name, sorted(expected - actual), sorted(actual - expected))
+
+
+# ===== 统一名字查询口(出处 = currency_war_service 的 registry_name_key / get_equip_or_item / is_consumable / get_equip 契约) =====
+
+#: 文字识别会把间隔号「·」读成的圆点变体,加间隔号本体共五种(与生产 _NAME_DOT_CHARS 同组)。
+_DOT_VARIANTS: tuple[str, ...] = ('·', '•', '‧', '∙', '・')
+
+
+def test_registry_name_key_strips_dots_and_spaces() -> None:
+    """比对键 = 去掉五种圆点变体和空格(半角/全角);不是字符串、或去掉以后是空的输入返回空串(空串查不到任何条目)。"""
+    for dot in _DOT_VARIANTS:
+        assert registry_name_key(f'阿哈{dot}冶金炉') == '阿哈冶金炉', dot
+    assert registry_name_key('武器 大师') == registry_name_key('武器\u3000大师') == '武器大师'
+    for not_str in (None, 123, 1.5, ['冶金炉'], ('冶金炉',)):
+        assert registry_name_key(not_str) == '', repr(not_str)
+    for empty in ('', ' ', '\u3000', '·', '•　∙'):
+        assert registry_name_key(empty) == '', repr(empty)
+
+
+def test_registry_name_index_covers_both_registries() -> None:
+    """两本表的每条规范名和每个别名都经统一口查得到,查回的就是那条条目(类型跟着表走:装备名回 Equipment、道具名回 Item)。"""
+    for equipment in _SVC.equipments.values():
+        assert isinstance(_SVC.get_equip_or_item(equipment.name), cw_def.Equipment), equipment.name
+        assert _SVC.get_equip_or_item(equipment.name) is equipment
+        for alias in equipment.aliases:
+            assert _SVC.get_equip_or_item(alias) is equipment, alias
+    for item in _SVC.items:
+        assert isinstance(_SVC.get_equip_or_item(item.name), cw_def.Item), item.name
+        assert _SVC.get_equip_or_item(item.name) is item
+        for alias in item.aliases:
+            assert _SVC.get_equip_or_item(alias) is item, alias
+
+
+def test_unified_lookup_contract() -> None:
+    """统一口返回契约:装备名/别名 → Equipment;消耗品及其别名、圆点变体写法 → Item 且 is_consumable 真;
+    别的类别的道具不是消耗品;未登记名、空键(含只有圆点空格)、非字符串一律「没有」。get_equip 是装备侧投影,道具一律 None。"""
+    eq = _SVC.equipments
+    items = {it.name: it for it in _SVC.items}
+
+    assert _SVC.get_equip_or_item('量产型装甲') is eq['量产型装甲']
+    assert _SVC.get_equip('量产型装甲') is eq['量产型装甲']
+    assert _SVC.is_consumable('量产型装甲') is False
+
+    assert _SVC.get_equip('管理员手套') is eq['管理员手⬛？！']
+    assert _SVC.is_consumable('管理员手套') is False
+
+    assert _SVC.get_equip_or_item('冶金炉') is items['冶金炉']
+    assert _SVC.is_consumable('冶金炉') is True
+    assert _SVC.get_equip('冶金炉') is None
+    assert _SVC.get_equip_or_item('千星·特权赋予卡') is items['千星特权卡']
+    assert _SVC.is_consumable('千星·特权赋予卡') is True
+    assert _SVC.get_equip_or_item('开拓·员工投影仪') is items['开拓•员工投影仪']
+    assert _SVC.get_equip_or_item('阿哈·冶金炉') is items['阿哈•冶金炉']
+
+    assert _SVC.get_equip_or_item('简易武装箱') is items['简易武装箱']
+    assert _SVC.is_consumable('简易武装箱') is False
+    assert _SVC.get_equip('简易武装箱') is None
+
+    for absent in ('不存在的名字', '', '·', '　 ', None, 123):
+        assert _SVC.get_equip_or_item(absent) is None, repr(absent)
+        assert _SVC.is_consumable(absent) is False, repr(absent)
+        assert _SVC.get_equip(absent) is None, repr(absent)
+
+    # get_equip 与统一口同一套名字规则:圆点、空格写法不同也命中(改基后的行为,别退回原样比对)
+    assert _SVC.get_equip('武器大师•特权') is eq['武器大师·特权']
+    assert _SVC.get_equip('量产 型装甲') is eq['量产型装甲']
+
+
+def test_two_registries_no_name_collisions() -> None:
+    """一个名字或别名只许属于一条条目,装备内、道具内、跨表都算;圆点、空格写法不同算同一个名字。
+
+    按条目算不按名字算:同一条自己的名字和别名比对键相同不算撞。比对键口径盖住原样口径
+    (原样相同 → 比对键相同)。撞了以后按名字会查到别的条目,判据全错。
+    """
+    owner: dict[str, tuple[str, str]] = {}
+    dupes: list[str] = []
+    groups = [(('装备表', e.name), e.name, e.aliases) for e in _SVC.equipments.values()]
+    groups += [(('道具表', it.name), it.name, it.aliases) for it in _SVC.items]
+    for entry_id, name, aliases in groups:
+        for raw in (name, *aliases):
+            key = registry_name_key(raw)
+            if key in owner and owner[key] != entry_id:
+                dupes.append(f'{raw!r}: {owner[key]} 与 {entry_id}')
+            owner.setdefault(key, entry_id)
+    assert dupes == []
 
 
 # ===== 数据文件缺失/损坏报错(新增;锁 load_game_data 边界) =====
