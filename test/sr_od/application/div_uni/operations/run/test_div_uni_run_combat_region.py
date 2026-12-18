@@ -13,7 +13,9 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),画�
   的走到门前 op 带检查回调(认攻击框),路上认到敌人子 op 原地停下,
   先调战斗子 op 打完再回来找门;
 - 右下角出「随意门」交互提示:按交互键,「楼层类型」消失(下一站加载
-  动画)即以「已进入下一站」成功收场;
+  动画)即以「已进入下一站」成功收场;消失后先认通关结算页,认出
+  「分析报告」页签以「已通关,停在结算页」收场,不再按交互键、不点
+  结算页上的任何按钮;
 - 门前提示是别的字(如实机见过的「调查」):不当失败,继续往前走;
 - 走满 12 步还没出提示:交 DivUniApproachDoor 接手找入口;
 - 找入口失败:回一次出生点(DivUniReturnToSpawn)再找一遍;再失败本 op
@@ -45,6 +47,22 @@ _EXPLORE_DOOR: tuple[str, str] = ('差分宇宙-探索', '战后')
 _EXPLORE_DOOR_HINT: tuple[str, str] = ('差分宇宙-探索', '门口F提示')
 _EXPLORE_NO_DOOR: tuple[str, str] = ('差分宇宙-探索', '事件站')
 _NEXT_STATION: tuple[str, str] = ('差分宇宙-选择下一站', '未选')
+_SETTLE_PAGE: tuple[str, str] = ('差分宇宙-结算', 'settle-success')
+
+
+def _load_label_overlap_frame():
+    """读测试仓 fixtures/div_uni 下的「立体地名牌压住楼层文字」整帧。"""
+    from pathlib import Path
+
+    from one_dragon.utils import cv2_utils
+
+    base = Path(__file__).resolve().parent
+    for _ in range(8):
+        cand = base / 'fixtures' / 'div_uni' / 'explore-label-overlap.webp'
+        if cand.exists():
+            return cv2_utils.read_image(str(cand))
+        base = base.parent
+    pytest.skip('fixture 缺失:fixtures/div_uni/explore-label-overlap.webp')
 
 
 class _WatchedDivUniRunCombatRegion(WatchdogOperationMixin, DivUniRunCombatRegion):
@@ -494,3 +512,54 @@ def test_approach_stopped_by_enemy_fights_then_enters(
         f'应推进到下一站画面:phase_idx={fixture_controller.phase_idx}')
     assert op._watchdog_round_count <= _WatchedDivUniRunCombatRegion.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_settle_page_after_door_press_succeeds(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """第 13 站按完最后一扇门,画面是通关结算页:进门节点认出「分析报告」
+    页签,以「已通关,停在结算页」成功收场;不再按交互键、不点结算页上的
+    任何按钮。"""
+    _require_screens(test_context, [_EXPLORE_DOOR, _SETTLE_PAGE])
+    _stub_init(test_context, monkeypatch)
+    monkeypatch.setattr(test_context, 'yolo_detector',
+                        _StubDetector([([], False)], fixture_controller))
+    approach_calls = _stub_approach_door(
+        monkeypatch, fixture_controller, [(True, '已站在随意门正前方')])
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_DOOR},
+        {'frame': _SETTLE_PAGE},
+    ])
+    op = _WatchedDivUniRunCombatRegion(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'认出结算页应成功收场:status={result.status!r}'
+    assert result.status == DivUniRunCombatRegion.STATUS_SETTLED, (
+        f'收场状态应为「已通关,停在结算页」:status={result.status!r}')
+    assert len(approach_calls) == 1, f'应调一次找入口子 op:{approach_calls}'
+    assert fixture_controller.recorded_btn_taps == [], (
+        f'结算页上不应再按交互键:{fixture_controller.recorded_btn_taps}')
+    assert fixture_controller.recorded_moves == [], (
+        f'结算页上不应有任何走动:{fixture_controller.recorded_moves}')
+    assert op._watchdog_round_count <= _WatchedDivUniRunCombatRegion.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_check_screen_on_label_overlap_frame_stays_explore(
+    test_context: SrTestContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """铸造站立体地名牌压住左上角楼层文字的实机帧:「楼层类型」认不出,
+    画面识别靠左面板两行兜住,仍判在对局探索(不误路由进战斗子 op)。"""
+    _stub_init(test_context, monkeypatch)
+    op = _WatchedDivUniRunCombatRegion(test_context)
+    op.last_screenshot = _load_label_overlap_frame()
+
+    result = op.check_screen()
+
+    assert result.status == DivUniRunCombatRegion.STATUS_ON_EXPLORE, (
+        f'左面板两行认得出时应判在对局探索:{result.status!r}')

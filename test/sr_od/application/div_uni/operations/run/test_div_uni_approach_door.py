@@ -14,8 +14,10 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
   往前走,走满 15 步仍无提示失败「可能在门的背面」,全程不横移;
 - 往前走时门板下沿连续 2 步上缩(对准的是高处的东西):放弃这个朝向直接
   接着扫描(不朝它直走),扫描停在与放弃朝向差 20 度以内时认出的门板一律不算;
-- 提示是别的字(如实机见过的「调查」):后退+横移+前进让开,左右交替,
-  满 3 次让不开失败。
+- 提示是别的字(如实机见过的「调查」):后退+横移让开(横移时长随次数
+  加大,前两次同方向、第三次换方向,让开后不再前进),满 3 次让不开失败;
+- 每轮动身前认「还在对局探索」:楼层文字被压住时左面板两行兜住
+  (is_in_explore),两样都认不出连等 2 轮失败。
 - 传入 stop_check 检查回调:每轮动身(转向/走步/扫描)前调一次(键帽与
   文字判断之后),返回非空即以该状态成功收场、那一轮不再有任何动作;
   一直返回 None 与不传走完全一样的路。
@@ -313,8 +315,8 @@ def test_sidestep_capped_fails_with_seen_text(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """交互提示是别的字(实机见过的「调查」,键帽帧上按实机读数打桩):
-    每次先后退、再横移(左右交替)、再往前走,3 次让不开后失败,
-    状态带上看到的字。"""
+    每次先后退、再横移(前两次同方向、第三次换方向,时长随次数加大,
+    让开后不再前进),3 次让不开后失败,状态带上看到的字。"""
     from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
 
     monkeypatch.setattr(mod, 'read_area_text', lambda ctx, screen, s, a: '调查')
@@ -339,12 +341,53 @@ def test_sidestep_capped_fails_with_seen_text(
         f'每次让开应先后退,共 {DivUniApproachDoor.MAX_SIDESTEPS} 次:{back_moves}')
     assert all(m[1] == DivUniApproachDoor.SIDESTEP_BACK_SECONDS for m in back_moves), (
         f'后退应按 {DivUniApproachDoor.SIDESTEP_BACK_SECONDS} 秒:{back_moves}')
-    assert [m[0] for m in side_moves] == ['a', 'd', 'a'], (
-        f'横移应左右交替:{side_moves}')
-    assert all(m[1] == DivUniApproachDoor.SIDESTEP_SIDE_SECONDS for m in side_moves), (
-        f'横移应按 {DivUniApproachDoor.SIDESTEP_SIDE_SECONDS} 秒:{side_moves}')
-    assert len(forward_moves) == DivUniApproachDoor.MAX_SIDESTEPS, (
-        f'每次让开后应再往前走一步:{forward_moves}')
+    assert [m[0] for m in side_moves] == ['a', 'a', 'd'], (
+        f'横移应前两次同方向、第三次换方向:{side_moves}')
+    assert ([m[1] for m in side_moves]
+            == list(DivUniApproachDoor.SIDESTEP_SIDE_SECONDS)), (
+        f'横移应依次按 {DivUniApproachDoor.SIDESTEP_SIDE_SECONDS} 秒:{side_moves}')
+    assert forward_moves == [], (
+        f'让开以后不应再前进(主循环重新对准门板再走):{forward_moves}')
+    assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_sidestep_twice_then_door_hint_arrives(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """踩到别的交互点两次(「调查」)、第三次让开以后出「随意门」提示:
+    以「已站在随意门正前方」成功收场,不再有任何走动。"""
+    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
+
+    readings: list[str] = ['调查', '调查', '随意门']
+    calls: list[int] = []
+
+    def stub_read(ctx, screen, s, a) -> str:
+        idx = min(len(readings) - 1, len(calls))
+        calls.append(1)
+        return readings[idx]
+
+    monkeypatch.setattr(mod, 'read_area_text', stub_read)
+    _require_screens(test_context, [_EXPLORE_DOOR_HINT])
+    fixture_controller.set_phases([{'frame': _EXPLORE_DOOR_HINT}])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'第三次出随意门提示应成功:status={result.status!r}'
+    assert result.status == DivUniApproachDoor.STATUS_AT_DOOR, (
+        f'收场状态应为「已站在随意门正前方」:status={result.status!r}')
+    side_moves = [m for m in fixture_controller.recorded_moves if m[0] in ('a', 'd')]
+    assert [m[0] for m in side_moves] == ['a', 'a'], (
+        f'两次让开应都往同一方向横移:{side_moves}')
+    assert ([m[1] for m in side_moves]
+            == list(DivUniApproachDoor.SIDESTEP_SIDE_SECONDS[:2])), (
+        f'前两次横移应按 {DivUniApproachDoor.SIDESTEP_SIDE_SECONDS[:2]} 秒:{side_moves}')
+    assert not any(m[0] == 'w' for m in fixture_controller.recorded_moves), (
+        f'让开以后不应前进:{fixture_controller.recorded_moves}')
     assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
 
@@ -566,5 +609,69 @@ def test_stop_check_always_none_walks_same_as_without(
         f'应与不带回调一样只直走 3 步:{fixture_controller.recorded_moves}')
     assert fixture_controller.recorded_turns == [], (
         f'直走主路不应转镜头:{fixture_controller.recorded_turns}')
+    assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_label_overlap_frame_keeps_loop_alive(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """铸造站立体地名牌压住左上角楼层文字的实机帧(fixtures
+    explore-label-overlap):左面板两行兜住,is_in_explore 仍判在对局探索,
+    循环继续走(动身前回调照常被问),不走「不在对局探索画面」的失败路。"""
+    _install_fixture_frames(
+        test_context, monkeypatch, {'飘字压楼层': 'explore-label-overlap.webp'})
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_NO_DOOR, 'exit': ('on_polls', 2)},
+        {'frame': ('差分宇宙-探索', '飘字压楼层')},
+    ])
+    stop_calls: list[str | None] = []
+
+    def stop_check(screen) -> str | None:
+        stop_calls.append('认到攻击框' if len(stop_calls) >= 1 else None)
+        return stop_calls[-1]
+
+    op = _WatchedDivUniApproachDoor(test_context, stop_check=stop_check)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert result.success, f'楼层文字被压住时循环应继续:status={result.status!r}'
+    assert result.status == '认到攻击框', (
+        f'收场状态应为回调返回的那句:status={result.status!r}')
+    assert len(stop_calls) == 2, (
+        f'回调应在被压帧的那一轮动身前被问(画面判定已通过):{stop_calls}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(forward_moves) == 1, (
+        f'被压住前只应有第 1 轮直走的一步:{fixture_controller.recorded_moves}')
+    assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_foreign_screen_fails_after_two_miss_rounds(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """画面被非对局探索的窗口盖住(选择下一站帧):楼层文字与左面板两行
+    都认不出,照旧连等 2 轮后失败「不在对局探索画面」。"""
+    _require_screens(test_context, [_EXPLORE_NO_DOOR, _OTHER])
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_NO_DOOR, 'exit': ('on_polls', 2)},
+        {'frame': _OTHER},
+    ])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'对局外画面应有界失败:status={result.status!r}'
+    assert '不在对局探索画面' in (result.status or ''), (
+        f'失败状态应写明不在对局探索画面:status={result.status!r}')
+    forward_moves = [m for m in fixture_controller.recorded_moves if m[0] == 'w']
+    assert len(forward_moves) == 1, (
+        f'盖上前只应有第 1 轮直走的一步:{fixture_controller.recorded_moves}')
     assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')

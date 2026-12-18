@@ -447,3 +447,32 @@ def test_challenge_wait_timeout_fails(
         f'等挑战期间不应点击:{fixture_controller.recorded_clicks}')
     assert op._watchdog_round_count <= _WatchedDivUniRunAdventureRegion.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_label_overlap_frame_routes_to_find_door(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """铸造站立体地名牌压住左上角楼层文字的实机帧:左面板两行兜住
+    (is_in_explore),看站点状态仍走「对局探索」分支(去找门),
+    不落到「不认识的画面」的连等失败路。"""
+    from pathlib import Path
+
+    from one_dragon.utils import cv2_utils
+
+    base = Path(__file__).resolve().parent
+    for _ in range(8):
+        cand = base / 'fixtures' / 'div_uni' / 'explore-label-overlap.webp'
+        if cand.exists():
+            break
+        base = base.parent
+    else:
+        pytest.skip('fixture 缺失:fixtures/div_uni/explore-label-overlap.webp')
+    op = _WatchedDivUniRunAdventureRegion(test_context)
+    op.last_screenshot = cv2_utils.read_image(str(cand))
+
+    result = op.check_station_state()
+
+    assert result.status == DivUniRunAdventureRegion.STATUS_GO_FIND_START_LINE, (
+        f'左面板两行认得出时应走对局探索分支:{result.status!r}')
