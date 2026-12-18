@@ -7,7 +7,7 @@ details/action-ops.md §2.6(联合类型的 ``param`` 经字典传来要带 ``__
 是胶囊形按钮,确认步 = 画面档「按钮-确认」中心的微距拖拽;模拟局点击段跳过、确认步按已发出
 簿记)。通用契约在 ``test_action_registry`` 的选择族参数化用例里,本文件只锁本 op 特有的
 部分:两类参数的字典构造、点卡落点、确认微距拖拽的起点与方向、上报效果、坐标域缺席、模拟局、
-投资策略分组形态整组入账。
+投资策略分组形态整组入账、认不出的格的构造期整组拒绝与强制放行。
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from test.harness.fixture_controller import fast_sleep
 
 import sr_od.application.currency_war.kernel.cw_game_state as cw_game_state
 from sr_od.application.currency_war.kernel.cw_game_state import (
+    CANDIDATE_UNKNOWN,
     ChannelSig,
     game_state_of,
 )
@@ -247,3 +248,58 @@ def test_all_unknown_without_points_fails_before_click_even_forced(
     assert not result.is_success, result.status
     assert '坐标未就绪' in result.status
     assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []
+
+
+def test_manual_match_rejects_unknown_strategy_group_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局里目标格所在的「两个都带走」组带认不出的格:构造 op 时整组拒绝(零点击零回执),
+    报错列出整组的格号(格 3 不是目标格,出现在报错里 = 闸按整组展开后取的交集);
+    点了组里任意一张整组一起生效,组里有认不出的就拦,目标格自己认得出也拦。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    gs.observe(gs.invest_strategy_opts,
+               ['特战资金', CANDIDATE_UNKNOWN, CANDIDATE_UNKNOWN], sig=_OBS)
+    gs.observe(gs.invest_strategy_groups,
+               (('选择一个', (1,)), ('两个都带走', (2, 3))), sig=_OBS)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+
+    with pytest.raises(ValueError) as exc_info:
+        mod.CwActionPickInvestOp(
+            test_context, mod.CwActionPickInvestStrategyParam(slot=2))
+
+    assert '第 2、3 张卡认不出' in str(exc_info.value)
+    assert 'force_unknown=True' in str(exc_info.value)
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+
+
+def test_manual_match_force_unknown_picks_group_but_skips_strategy_bookkeeping(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局同场景带 force_unknown=True:构造放行、照常点卡(点目标格第 2 张);
+    上报受理但组里的卡认不出、active_strategies 不写,状态文案写明强制执行、没记的账、
+    之后会跟着错什么;落一行语义申报。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    gs.observe(gs.invest_strategy_opts,
+               ['特战资金', CANDIDATE_UNKNOWN, CANDIDATE_UNKNOWN], sig=_OBS)
+    gs.observe(gs.invest_strategy_groups,
+               (('选择一个', (1,)), ('两个都带走', (2, 3))), sig=_OBS)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+    sink: list[dict] = []
+    monkeypatch.setattr(cw_game_state, '_DEFECT_SINK', sink.append)
+    strategies_before = gs.active_strategies.value
+    op = mod.CwActionPickInvestOp(
+        test_context,
+        mod.CwActionPickInvestStrategyParam(slot=2, force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert [(p.x, p.y) for p in ctrl.recorded_clicks] == [_XY[1]]
+    assert gs.active_strategies.value == strategies_before
+    assert result.status.startswith('强制执行(目标是未知格);')
+    assert 'slot=2 name=unknown|unknown' in result.status
+    assert 'forced_unknown:active_strategies_not_recorded' in result.status
+    assert '以下一次读屏为准' in result.status and '告警到局终' in result.status
+    assert [r['kind'] for r in sink] == ['forced_unknown_pick']
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and 'name=unknown|unknown' in receipts[0]['detail']
