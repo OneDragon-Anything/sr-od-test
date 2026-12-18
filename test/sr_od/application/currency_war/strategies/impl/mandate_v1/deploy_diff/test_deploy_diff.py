@@ -31,6 +31,24 @@ from sr_od.application.currency_war.strategies.impl.mandate_v1.deploy_diff impor
 _OBS = ChannelSig(family='obs', actor='test')
 
 
+def _bench_gs(bench_units: list[str], front_slots: list,
+              back_slots: list, deploy_cap: int | None) -> GameState:
+    """测试种子:备战席按名序放单位、板面两排按槽放单位;
+    ``deploy_cap`` None = 不观察(读数未就绪形态)。"""
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    slots = [BenchSlot(kind='unit', unit=Unit(char_id=n, star=1, equips=[]))
+             for n in bench_units]
+    slots += [BenchSlot(kind='empty')] * (9 - len(slots))
+    gs.observe(gs.bench, BenchView(slots=slots,
+                                   capacity=BENCH_CAPACITY_DEFAULT),
+               sig=_OBS)
+    gs.observe(gs.deployed, DeployedView(front_slots=front_slots,
+                                         back_slots=back_slots), sig=_OBS)
+    if deploy_cap is not None:
+        gs.observe(gs.deploy_cap, deploy_cap, sig=_OBS)
+    return gs
+
+
 def _seed_gs(back_layout: int | None) -> GameState:
     """测试种子:bench 首槽有单位、板面全空 → place_missing 产一条
     bench→front 拖动(与观察链同写入口 gs.observe;back_layout None =
@@ -194,3 +212,127 @@ def test_position_conflict_place_and_misrow_skipped() -> None:
                + [None] * 5)
     assert deploy_diff_actions(_seed_luanpo_gs(*on_back),
                                {'乱破': ('front', 1, None)}) == []
+
+
+# ===== 上阵已满前置(板满时不产「满员往空格拖」,留多余者下场腾位)=====
+
+def test_place_defers_to_disembark_when_deploy_full() -> None:
+    """板满(占用 = 上限,有观察读数)∧ 缺位者在备战席 ∧ 目标排有空格:
+    不产「满员往空格拖」(统一拖动 op 构造期拒绝,发出去 = 每次访问失败、
+    连败停机);先产多余者下场腾位再上场——动作序 = 下场 → 上场。"""
+    gs = _bench_gs(['克拉拉'],
+                   [Unit(char_id='银狼', star=1, equips=[]),
+                    Unit(char_id='刃', star=1, equips=[]), None, None],
+                   [Unit(char_id='卡芙卡', star=1, equips=[])] + [None] * 5,
+                   deploy_cap=3)
+    actions = deploy_diff_actions(gs, {'银狼': ('front', 1, None),
+                                       '刃': ('front', 1, None),
+                                       '克拉拉': ('front', 1, None)})
+    assert [a.reason for a in actions] == ['deploy_diff_disembark',
+                                           'deploy_diff_place']
+    assert actions[0].src_domain == 'back' and actions[0].src_slot == 1
+    assert actions[0].dst_domain == 'bench' and actions[0].dst_slot == 2
+    assert actions[1].src_domain == 'bench' and actions[1].src_slot == 1
+    assert actions[1].dst_domain == 'front' and actions[1].dst_slot == 3
+
+
+def test_place_swap_still_emitted_when_deploy_full() -> None:
+    """板满且目标排无空格:与场上角色的对调不受前置影响,照常产出
+    (对调不改变上阵人数,统一拖动 op 对它不拦);随后多余者下场。"""
+    gs = _bench_gs(['克拉拉'],
+                   [Unit(char_id='银狼', star=1, equips=[]),
+                    Unit(char_id='刃', star=1, equips=[]),
+                    Unit(char_id='卡芙卡', star=1, equips=[]),
+                    Unit(char_id='花火', star=1, equips=[])],
+                   [None] * 6,
+                   deploy_cap=3)
+    actions = deploy_diff_actions(gs, {'银狼': ('front', 1, None),
+                                       '刃': ('front', 1, None),
+                                       '克拉拉': ('front', 1, None)})
+    assert [a.reason for a in actions] == ['deploy_diff_place',
+                                           'deploy_diff_disembark']
+    assert actions[0].src_domain == 'bench' and actions[0].src_slot == 1
+    assert actions[0].dst_domain == 'front' and actions[0].dst_slot == 3
+
+
+def test_place_full_guard_skipped_when_cap_unread() -> None:
+    """上限读数没就绪(deploy_cap 无观察读数):板满前置不拦,照常产上场帧
+    ——判据与统一拖动 op 的上阵已满闸一致,没读数留给运行那一步。"""
+    gs = _bench_gs(['克拉拉'],
+                   [Unit(char_id='银狼', star=1, equips=[]),
+                    Unit(char_id='刃', star=1, equips=[]), None, None],
+                   [Unit(char_id='卡芙卡', star=1, equips=[])] + [None] * 5,
+                   deploy_cap=None)
+    actions = deploy_diff_actions(gs, {'银狼': ('front', 1, None),
+                                       '刃': ('front', 1, None),
+                                       '克拉拉': ('front', 1, None)})
+    assert actions[0].reason == 'deploy_diff_place'
+
+
+def test_second_place_waits_for_disembark_when_cap_reached() -> None:
+    """同一动作序内占用逐动作推进:第一缺位者占掉最后一个空位后,第二缺位者
+    不再产「满员往空格拖」,先等多余者下场腾位再上场——动作序 =
+    上场 → 下场 → 上场。"""
+    gs = _bench_gs(['佩拉', '三月七'],
+                   [Unit(char_id='银狼', star=1, equips=[]),
+                    Unit(char_id='刃', star=1, equips=[]),
+                    Unit(char_id='卡芙卡', star=1, equips=[]), None],
+                   [Unit(char_id='克拉拉', star=1, equips=[]),
+                    Unit(char_id='停云', star=1, equips=[]),
+                    Unit(char_id='花火', star=1, equips=[]),
+                    None, None, None],
+                   deploy_cap=7)
+    actions = deploy_diff_actions(gs, {'银狼': ('front', 1, None),
+                                       '刃': ('front', 1, None),
+                                       '卡芙卡': ('front', 1, None),
+                                       '克拉拉': ('back', 1, None),
+                                       '停云': ('back', 1, None),
+                                       '佩拉': ('front', 1, None),
+                                       '三月七': ('back', 1, None)})
+    assert [a.reason for a in actions] == ['deploy_diff_place',
+                                           'deploy_diff_disembark',
+                                           'deploy_diff_place']
+
+
+def test_place_skipped_when_aura_occupancy_full() -> None:
+    """光环形态(板面人数未到物理格数,但持有者额外占用使规模占用 = 上限):
+    缺位者不产「满员往空格拖」,整帧零动作(解限/腾位归其他步)。"""
+    gs = _bench_gs(['佩拉'],
+                   [Unit(char_id='银狼', star=1, equips=[]),
+                    Unit(char_id='刃', star=1, equips=[]),
+                    Unit(char_id='卡芙卡', star=1, equips=[]), None],
+                   [Unit(char_id='克拉拉', star=1, equips=[]),
+                    Unit(char_id='停云', star=1, equips=[]),
+                    None, None, None, None],
+                   deploy_cap=6)
+    gs.observe(gs.chosen_aura, '高傲巨人', sig=_OBS)
+    gs.observe(gs.aura_slot, 1, sig=_OBS)
+    actions = deploy_diff_actions(gs, {'银狼': ('front', 1, None),
+                                       '刃': ('front', 1, None),
+                                       '卡芙卡': ('front', 1, None),
+                                       '克拉拉': ('back', 1, None),
+                                       '停云': ('back', 1, None),
+                                       '佩拉': ('front', 1, None)})
+    assert actions == []
+
+
+def test_disembark_skips_unknown_bench_slot() -> None:
+    """备战席占席但身份未知的格(未知格/占位件)不算空位:多余者下场只落
+    真空槽,不指到未知格上(动作 op 对未知格是构造期拒绝)。"""
+    gs = GameState(schema_version=GAME_STATE_SCHEMA_VERSION)
+    slots = [BenchSlot(kind='unknown')] + [BenchSlot(kind='empty')] * 8
+    gs.observe(gs.bench, BenchView(slots=slots,
+                                   capacity=BENCH_CAPACITY_DEFAULT),
+               sig=_OBS)
+    gs.observe(gs.deployed,
+               DeployedView(front_slots=[Unit(char_id='银狼', star=1,
+                                              equips=[]),
+                                         Unit(char_id='卡芙卡', star=1,
+                                              equips=[]),
+                                         None, None],
+                            back_slots=[None] * 6),
+               sig=_OBS)
+    actions = deploy_diff_actions(gs, {'银狼': ('front', 1, None)})
+    assert len(actions) == 1
+    assert actions[0].src_domain == 'front' and actions[0].src_slot == 2
+    assert actions[0].dst_domain == 'bench' and actions[0].dst_slot == 2
