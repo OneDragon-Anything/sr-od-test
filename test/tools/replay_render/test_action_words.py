@@ -27,6 +27,7 @@ def test_action_words_cover_param_class_names_that_write_receipts():
         'CwActionPickStarTomeParam': '秘典选卡',
         'CwActionPickAuraParam': '选主角光环',
         'CwActionRefreshChimeraParam': '刷新奇美拉候选',
+        'CwActionPickHireLetterParam': '聘用书选卡',
         # 开拓商店
         'CwActionBuyTrainShopCardParam': '开拓商店买商品',
         'CwActionRefreshTrainShopParam': '开拓商店刷新',
