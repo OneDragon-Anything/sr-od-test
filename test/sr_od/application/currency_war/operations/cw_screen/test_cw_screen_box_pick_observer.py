@@ -10,8 +10,8 @@
 - 一张卡名都没读到:写「全部认不出」,同样不给坐标;
 - 上一帧已知的名字被这一帧认不出盖掉:照盖(一帧覆盖),并落一行证据(留证助手);
 - 画面档缺卡名行或装备卡区(配置问题):名单没有格可写,状态一步不动,回执带缺档原因;
-- 观察器调它一次,给 agent 的结果取自同一份读数(卡名是画面上的写法);没有对局上下文、
-  传历史图:都不写,回执原因写明,读数照样有。
+- 观察器调它一次,给 agent 的结果取自同一份读数(对得上的格给名单规范名、认不出的格给原样写法);
+  没有对局上下文、传历史图:都不写,回执原因写明,读数照样有。
 
 读法全部打桩(读法自己的用例在 ``obs/test_cw_box_pick_obs.py``),这里只锁编排和写入。
 """
@@ -27,6 +27,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     game_state_of,
 )
 from sr_od.application.currency_war.kernel.cw_obs_core import (
+    SLOT_APPROX,
     SLOT_EXACT,
     SLOT_UNKNOWN,
     SlotResolve,
@@ -119,12 +120,12 @@ def test_unknown_slot_writes_marker_and_withholds_all_points(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """读到了字、但有一格对不上名单:那一格写标记、其它格照写(不再整帧不写);
     认不出的格点击点待实机验证,这一帧点击坐标整份不给(xy 域写 None),
-    给 agent 的读数照列四张卡、名字给原样名、不带坐标;回执 written 为真、
-    认不出的格号在 ``unknown_slots.options``。"""
+    给 agent 的读数照列四张卡:对得上的格给名单规范名(近似纠回的格也给规范名、不给画面原文),
+    认不出的格给原样名;不带坐标;回执 written 为真、认不出的格号在 ``unknown_slots.options``。"""
     match = _match(test_context, monkeypatch)
     resolved = _resolved([('行星钻地弹', SLOT_EXACT), (CANDIDATE_UNKNOWN, SLOT_UNKNOWN),
-                          ('电磁弹射器', SLOT_EXACT), ('很硬的甲', SLOT_EXACT)],
-                         raws=['行星钻地弹', '不存在的装备', '电磁弹射器', '很硬的甲'])
+                          ('电磁弹射器', SLOT_APPROX), ('很硬的甲', SLOT_EXACT)],
+                         raws=['行星钻地弹', '不存在的装备', '电磁弹射器·改', '很硬的甲'])
     monkeypatch.setattr(omod, 'read_box_pick_frame',
                         lambda ctx, screen: _reading(resolved=resolved))
 
@@ -142,7 +143,7 @@ def test_unknown_slot_writes_marker_and_withholds_all_points(
         {'slot': 2, 'name': '不存在的装备'},
         {'slot': 3, 'name': '电磁弹射器'},
         {'slot': 4, 'name': '很硬的甲'},
-    ], '这一帧不给坐标,读数里没有 cx/cy'
+    ], '这一帧不给坐标,读数里没有 cx/cy;第3格是近似纠回:名字给名单规范名,不是画面原文「电磁弹射器·改」'
 
 
 def test_all_slots_unread_writes_all_unknown(
@@ -215,11 +216,13 @@ def test_unknown_overwrites_previous_known_and_notes_evidence(
     assert omod.observe_box_pick_screen(
         test_context, object(), session=match.session).reported is True
     assert _state(match.gs)[0] == _CANON_NAMES
+    assert _state(match.gs)[1] == _points(), '上一帧全认得出:坐标随名单一起写进状态'
     assert conflicts == [] and log_spy.calls == []
 
     obs2 = omod.observe_box_pick_screen(test_context, object(), session=match.session)
     assert _state(match.gs)[0] == ['行星钻地弹', CANDIDATE_UNKNOWN,
                                    CANDIDATE_UNKNOWN, CANDIDATE_UNKNOWN]
+    assert _state(match.gs)[1] is None, '认不出帧把上一帧的坐标清掉(从非 None 覆盖成 None)'
     obs3 = omod.observe_box_pick_screen(test_context, object(), session=match.session)
 
     assert obs2.names_unlisted and obs3.names_unlisted

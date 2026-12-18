@@ -157,7 +157,7 @@ def test_resolve_aura_name_three_tiers() -> None:
     assert (exact.canon, exact.tier, exact.raw) == ('富翁的梦泡', SLOT_EXACT, '富翁的梦泡')
     assert resolve_aura_name(' 富翁的梦泡 ').tier == SLOT_EXACT
     approx = resolve_aura_name('富翁的梦')
-    assert approx.tier in (SLOT_APPROX, SLOT_UNKNOWN)
+    assert (approx.tier, approx.canon) == (SLOT_APPROX, '富翁的梦泡')
     assert approx.raw == '富翁的梦'
     unknown = resolve_aura_name('完全不存在的光环名')
     assert (unknown.canon, unknown.tier, unknown.raw) == \

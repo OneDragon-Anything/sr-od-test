@@ -170,7 +170,7 @@ def test_manual_match_rejects_unknown_slot_at_construction(
     """手动局里目标格认不出:构造 op 时拒绝(零点击零回执),报错写明哪一格、
     让换卡重读或带 force_unknown=True 重调。"""
     ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
-    gs.observe(gs.invest_env_opts, ['特权阶级', 'unknown', '过剩经费'], sig=_OBS)
+    gs.observe(gs.invest_env_opts, ['特权阶级', CANDIDATE_UNKNOWN, '过剩经费'], sig=_OBS)
     monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
 
     with pytest.raises(ValueError) as exc_info:
@@ -187,7 +187,7 @@ def test_manual_match_force_unknown_picks_but_skips_env_bookkeeping(
     """手动局带 force_unknown=True:构造放行、照常点卡;上报受理但选了哪个环境不记账
     (active_env 不写),状态文案写明强制执行、没记的账、之后会跟着错什么;落一行语义申报。"""
     ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
-    gs.observe(gs.invest_env_opts, ['特权阶级', 'unknown', '过剩经费'], sig=_OBS)
+    gs.observe(gs.invest_env_opts, ['特权阶级', CANDIDATE_UNKNOWN, '过剩经费'], sig=_OBS)
     monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
     sink: list[dict] = []
     monkeypatch.setattr(cw_game_state, '_DEFECT_SINK', sink.append)
@@ -216,7 +216,7 @@ def test_auto_match_unknown_slot_passes_gate_then_report_rejects(
     """自动局(不装手动局读取函数):构造期的闸不生效;点击已发出后,上报期最后一道守卫
     拒单(对所有调用方生效),动作 op 以「记账拒单」失败、不补点,active_env 不写。"""
     ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
-    gs.observe(gs.invest_env_opts, ['特权阶级', 'unknown', '过剩经费'], sig=_OBS)
+    gs.observe(gs.invest_env_opts, ['特权阶级', CANDIDATE_UNKNOWN, '过剩经费'], sig=_OBS)
     monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
     env_before = gs.active_env.value
     op = mod.CwActionPickInvestOp(test_context, mod.CwActionPickInvestEnvParam(slot=2))
@@ -237,7 +237,7 @@ def test_all_unknown_without_points_fails_before_click_even_forced(
     """名单全部认不出(观察器此时坐标域写空):自动局里构造闸不生效,但 run 入口按
     「坐标未就绪」失败、零点击——强制参数只放开「目标是认不出的卡」,不放开坐标。"""
     ctrl, gs = _attach(test_context, monkeypatch, with_xy=False)
-    gs.observe(gs.invest_env_opts, ['unknown'] * 3, sig=_OBS)
+    gs.observe(gs.invest_env_opts, [CANDIDATE_UNKNOWN] * 3, sig=_OBS)
     monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
     op = mod.CwActionPickInvestOp(
         test_context, mod.CwActionPickInvestEnvParam(slot=1, force_unknown=True))
