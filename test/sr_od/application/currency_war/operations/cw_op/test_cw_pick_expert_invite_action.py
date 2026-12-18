@@ -16,6 +16,7 @@ from test.conftest import SrTestContext
 from test.harness.cw_fixture_controller import CwFixtureController
 from test.harness.fixture_controller import fast_sleep
 
+import sr_od.application.currency_war.kernel.cw_game_state as cw_game_state
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     ExpertInvitePayload,
@@ -110,3 +111,65 @@ def test_point_unread_live_fails_before_click(
     assert '坐标未就绪' in (result.status or ''), result.status
     assert ctrl.recorded_clicks == [] and ctrl.recorded_mouse_moves == []
     assert list(gs.receipts.value or []) == []
+
+
+# ===== 候选卡羁绊没读出(认不出)的默认拒绝(只在手动局)与强制参数 =====
+
+def test_manual_match_rejects_unreadable_card_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局里目标卡的羁绊没读出(现役挂载里第 3 卡羁绊为 None):构造 op 时拒绝
+    (零点击零回执),报错写明哪一张、让换卡重读或带 force_unknown=True 重调;
+    现金为王(slot=0)不涉及,同一名单下照常构造。"""
+    ctrl, gs = _attach(test_context, monkeypatch)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+
+    with pytest.raises(ValueError) as exc_info:
+        mod.CwActionPickExpertInviteOp(
+            test_context, CwActionPickExpertInviteParam(slot=3))
+
+    assert '第 3 张卡认不出' in str(exc_info.value)
+    assert 'force_unknown=True' in str(exc_info.value)
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+
+    op = mod.CwActionPickExpertInviteOp(
+        test_context, CwActionPickExpertInviteParam(slot=0))
+    assert op.param.slot == 0, '现金为王不涉及候选卡认不出的拒绝'
+
+
+def test_manual_match_force_unknown_clicks_unreadable_card(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局带 force_unknown=True:构造放行、照常点卡(落点 = 卡位坐标域)、上报照常
+    (专家名本来就不记账,没有没记的账);状态文案写明强制执行。"""
+    ctrl, gs = _attach(test_context, monkeypatch)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+    op = mod.CwActionPickExpertInviteOp(
+        test_context, CwActionPickExpertInviteParam(slot=3, force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert _click_xy(ctrl) == [_CARD_POINTS[2]], ctrl.recorded_clicks
+    assert result.status == '强制执行(目标是未知格);邀请函选卡点击已发', result.status
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and receipts[0]['detail'] == 'slot=3 name=slot3', receipts
+
+
+def test_auto_match_unreadable_card_passes_gate(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """自动局(不装手动局读取函数):构造期的闸不生效,照常点卡、照常上报——
+    一条龙的局里动作 op 的行为和现在完全一样。"""
+    ctrl, gs = _attach(test_context, monkeypatch)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
+    op = mod.CwActionPickExpertInviteOp(
+        test_context, CwActionPickExpertInviteParam(slot=3))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert result.status == '邀请函选卡点击已发', '没带强制参数,状态文案不带强制标记'
+    assert _click_xy(ctrl) == [_CARD_POINTS[2]], ctrl.recorded_clicks
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and receipts[0]['detail'] == 'slot=3 name=slot3', receipts

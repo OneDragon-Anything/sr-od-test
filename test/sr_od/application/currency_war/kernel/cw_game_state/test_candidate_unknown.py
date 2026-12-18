@@ -8,20 +8,25 @@
   专家邀请函看羁绊是不是 None、开拓商店看条目的 kind 键;离屏(None)与不认识的形状 = 空元组;
 - ``candidate_default_reject_on`` = 手动局才拦(供给槽缺席 = 假 = 不拦);
 - ``candidate_replaced_known`` 判「这一帧的认不出盖掉上一帧已知的名字」:卡位固定的画面按
-  格号比,自由排布(格号按读到的顺序数,不能按格号比)按「已知名字集合缩水」比。
+  格号比,自由排布(格号按读到的顺序数,不能按格号比)按「已知名字集合缩水」比;
+- ``supply_unreadable_slots`` = 补给动作侧自己的判据:一列三条同时成立(卡名行认不出、
+  无角色名、无装备文字)才算,武装箱组合卡和有装备文字的列都不算。
 """
 from __future__ import annotations
 
 import sr_od.application.currency_war.kernel.cw_game_state as cw_game_state
+from sr_od.application.currency_war.kernel.cw_events import SupplyOption
 from sr_od.application.currency_war.kernel.cw_game_state import (
     CANDIDATE_UNKNOWN,
     ExpertInvitePayload,
     ShopPayload,
     ShopSlot,
+    SupplyPayload,
     candidate_default_reject_on,
     candidate_is_unknown,
     candidate_replaced_known,
     candidate_unknown_slots,
+    supply_unreadable_slots,
 )
 
 
@@ -94,3 +99,25 @@ def test_replaced_known_by_name_set() -> None:
         ['a', 'b'], ['c', CANDIDATE_UNKNOWN], by_slot=False) is True
     assert candidate_replaced_known(
         ['a'], ['a'], by_slot=False) is False
+
+
+def test_supply_unreadable_slots_requires_all_three_conditions() -> None:
+    """补给判法:卡名行认不出 + 无角色名 + 无装备文字,三条同时成立才算——
+    什么都没读出来的列算;武装箱组合卡(类型 supply_box,角色名空是规则值)不算;
+    有装备文字(含附加装备)的列不算;认出角色或类型的列不算。"""
+    assert supply_unreadable_slots(None) == ()
+    assert supply_unreadable_slots(SupplyPayload(options=[])) == ()
+    assert supply_unreadable_slots(SupplyPayload(options=[
+        SupplyOption(slot=1, char='青雀', equip='蓄能帆'),
+        SupplyOption(slot=2, kind='unknown', char='', equip='', anchor_text='?'),
+    ])) == (2,)
+    # 武装箱组合卡:类型认得出,角色名空是规则值,不算。
+    assert supply_unreadable_slots(SupplyPayload(options=[
+        SupplyOption(slot=1, kind='supply_box', char='', equip=''),
+    ])) == ()
+    # 有装备文字的不算:主装备位或附加装备位读到字都算有内容。
+    assert supply_unreadable_slots(SupplyPayload(options=[
+        SupplyOption(slot=1, kind='unknown', char='', equip='蓄能帆'),
+        SupplyOption(slot=2, kind='unknown', char='', equip='',
+                     extra_equips=('深海防线',)),
+    ])) == ()

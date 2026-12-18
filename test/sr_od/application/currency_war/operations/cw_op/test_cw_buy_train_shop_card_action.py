@@ -133,6 +133,36 @@ def test_invalid_slot_asserts_without_clicking(
         assert list(gs.receipts.value or []) == []
 
 
+def test_unknown_slot_force_unknown_buys_and_marks_status(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """认不出的槽(4)带 force_unknown=True:构造放行(认不出的拒绝对所有调用方生效,
+    与手动局无关)、照常点卡(落点 = 画面档「商品卡-4」中心)、上报零字段写;状态文案
+    写明强制执行,回执 ``detail`` 名字位置写 ``unknown``。「全部刷新」卡(2)不在
+    强制放行之列,带 force_unknown 仍拒。"""
+    param = coerce_params(CwActionBuyTrainShopCard,
+                          {'param': {'slot': 4, 'force_unknown': True}})['param']
+    assert isinstance(param, CwActionBuyTrainShopCardParam) and param.force_unknown
+    ctrl, gs, _journal = _make(test_context, monkeypatch)
+    op = CwActionBuyTrainShopCard(test_context, param)
+
+    with pytest.raises(ValueError, match='不是可买的商品'):
+        CwActionBuyTrainShopCard(
+            test_context, CwActionBuyTrainShopCardParam(slot=2, force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert [(int(p.x), int(p.y)) for p in ctrl.recorded_clicks] == [
+        _card_center(test_context, 4)]
+    assert result.status == ('强制执行(目标是未知格);'
+                             '买开拓商店商品 slot=4 name=unknown'), result.status
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1, receipts
+    assert receipts[0]['detail'] == '买开拓商店商品 slot=4 name=unknown', receipts
+    assert gs.train_shop_cards.value == _CARDS, '上报零字段写(商品池原样)'
+
+
 def test_cards_absent_fails_with_reason_without_clicking(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """商品池没写进对局状态(展示卡形态,或还没读屏):带原因失败、零点击零回执。"""

@@ -17,6 +17,7 @@ from test.conftest import SrTestContext
 from test.harness.cw_fixture_controller import CwFixtureController
 from test.harness.fixture_controller import fast_sleep
 
+import sr_od.application.currency_war.kernel.cw_game_state as cw_game_state
 from sr_od.application.currency_war.kernel.cw_events import SupplyOption
 from sr_od.application.currency_war.kernel.cw_game_state import (
     BenchSlot,
@@ -24,6 +25,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     SupplyPayload,
     game_state_of,
+    supply_unreadable_slots,
 )
 from sr_od.application.currency_war.kernel.cw_obs_core import area_center
 from sr_od.application.currency_war.kernel.cw_vocab import (
@@ -32,6 +34,9 @@ from sr_od.application.currency_war.kernel.cw_vocab import (
 from sr_od.application.currency_war.operations.cw_op import cw_pick_supply_action as mod
 from sr_od.application.currency_war.operations.cw_screen import _overlay_confirm
 from sr_od.application.currency_war.sim import cw_sim_ports
+from sr_od.application.currency_war.strategies.impl.mandate_v1 import (
+    supply as supply_strategy,
+)
 from sr_od.backend.operation_registry import coerce_params
 
 _OBS = ChannelSig(family='obs', actor='test')
@@ -131,3 +136,103 @@ def test_sim_skips_clicks_but_still_reports_and_notes_receipt(
     receipts = list(gs.receipts.value or [])
     assert len(receipts) == 1, receipts
     assert receipts[0]['op'] == 'CwActionPickSupplyParam'
+
+
+# ===== 候选列认不出的默认拒绝(只在手动局)与强制参数 =====
+
+def _unreadable(slot: int, *, diamond: bool = False) -> SupplyOption:
+    """一列什么内容都没读出来的补给列(卡名行认不出、无角色名、无装备文字)。"""
+    return SupplyOption(slot=slot, kind='unknown', char='', equip='',
+                        has_diamond=diamond)
+
+
+def _swap_second_column_unreadable(gs) -> None:
+    """把第 2 列换成内容全未读出的列(第 1 列照旧是青雀)。"""
+    gs.observe(gs.supply, SupplyPayload(options=[
+        SupplyOption(slot=1, char='青雀', equip=''),
+        _unreadable(2)]), sig=_OBS)
+
+
+def test_manual_match_rejects_unreadable_column_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局里目标列什么内容都没读出:构造 op 时拒绝(零点击零回执),报错写明哪一列、
+    让换列重读或带 force_unknown=True 重调。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    _swap_second_column_unreadable(gs)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+
+    with pytest.raises(ValueError) as exc_info:
+        mod.CwActionPickSupplyOp(test_context, CwActionPickSupplyParam(slot=2))
+
+    assert '第 2 张卡认不出' in str(exc_info.value)
+    assert 'force_unknown=True' in str(exc_info.value)
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+
+
+def test_manual_match_force_unknown_picks_unreadable_column(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局带 force_unknown=True:构造放行、照常点卡与确认(落点 = 状态坐标域)、上报照常
+    (受理、内容未解析出口);状态文案写明强制执行;角色记不了账。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    _swap_second_column_unreadable(gs)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+    op = mod.CwActionPickSupplyOp(
+        test_context, CwActionPickSupplyParam(slot=2, force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    confirm = area_center(test_context, _CONFIRM_AREA, _SCREEN)
+    assert _click_xy(ctrl) == [_XY[1], (confirm.x, confirm.y)], ctrl.recorded_clicks
+    assert result.status == ('强制执行(目标是未知格);'
+                             '补给选择确认链已发(结果已即时上报)'), result.status
+    assert _bench_chars(gs) == [], '内容全未读出的列,角色记不了账'
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and receipts[0]['detail'] == 'slot=2', receipts
+
+
+def test_auto_match_unreadable_column_passes_gate(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """自动局(不装手动局读取函数):构造期的闸不生效,照常点卡、照常上报——
+    一条龙的局里动作 op 的行为和现在完全一样。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    _swap_second_column_unreadable(gs)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
+    op = mod.CwActionPickSupplyOp(test_context, CwActionPickSupplyParam(slot=2))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert result.status == '补给选择确认链已发(结果已即时上报)', \
+        '没带强制参数,状态文案不带强制标记'
+    confirm = area_center(test_context, _CONFIRM_AREA, _SCREEN)
+    assert _click_xy(ctrl) == [_XY[1], (confirm.x, confirm.y)], ctrl.recorded_clicks
+
+
+def test_one_dragon_fallback_columns_not_rejected(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """一条龙的补给兜底不被拦:不装手动局读取函数,策略三条路选出的列——带钻的列、
+    装备级第一列、名字全空的列——都是内容未读出的列,构造动作 op 都不被拒。"""
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    cases: dict[str, list[SupplyOption]] = {
+        # 只有这一列带钻时策略选它,不看名字读没读出来。
+        '带钻的列': [_unreadable(1, diamond=True),
+                     SupplyOption(slot=2, char='青雀', equip='')],
+        # 没有角色可用、装备全是 0 档时落回装备级选第一列。
+        '装备级第一列': [_unreadable(1), _unreadable(2)],
+        # 装备级按装备名打分,名字全空也照样返回一个槽位。
+        '名字全空的列': [_unreadable(1), _unreadable(2), _unreadable(3)],
+    }
+    for label, options in cases.items():
+        gs.observe(gs.supply, SupplyPayload(options=options), sig=_OBS)
+        decision = supply_strategy.decide(list(options), gs, None, False)
+        unread = supply_unreadable_slots(SupplyPayload(options=options))
+        assert decision.slot in unread, \
+            f'{label}:兜底路选中的列应是内容未读出的列(slot={decision.slot})'
+        op = mod.CwActionPickSupplyOp(
+            test_context, CwActionPickSupplyParam(slot=decision.slot))
+        assert op.param.slot == decision.slot, label

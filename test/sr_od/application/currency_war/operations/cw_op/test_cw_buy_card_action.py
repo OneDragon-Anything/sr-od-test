@@ -142,21 +142,45 @@ def test_buys_by_slot_and_writes_one_receipt_with_full_card(
             if r.get('field') == 'receipts'] == ['CwActionBuyCardOp']
 
 
+@pytest.mark.parametrize(('slot', 'word'), [
+    (3, '是空槽,没有可买的牌'),
+    (0, '槽位越界:slot=0'),
+    (6, '槽位越界:slot=6'),
+], ids=['空槽3', '越界0', '越界6'])
 def test_empty_or_out_of_range_slot_rejected_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+        slot: int, word: str) -> None:
+    """空槽(3)、越界(0、6):构造 op 时抛 ValueError(拒绝文案按原因分句),零点击、
+    不写回执、不上报。"""
+    ctrl, gs, match, journal = _make(
+        test_context, monkeypatch,
+        shop_cards=[ShopSlot(kind='content',
+                             card=ShopCard(name='桂乃芬', cost=1))]
+        + [ShopSlot(kind='empty')] * 4)
+    journal.clear()
+    with pytest.raises(ValueError, match=word):
+        _op(test_context, match, gs, CwActionBuyCardParam(slot=slot))
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+    assert [r for r in journal if r.get('row') == 'write'] == []
+
+
+def test_unknown_slot_rejected_at_construction_without_force_param(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """空槽(3)、越界(0、6):构造 op 时抛 ValueError,零点击、不写回执、不上报。"""
-    for slot in (3, 0, 6):
-        ctrl, gs, match, journal = _make(
-            test_context, monkeypatch,
-            shop_cards=[ShopSlot(kind='content',
-                                 card=ShopCard(name='桂乃芬', cost=1))]
-            + [ShopSlot(kind='empty')] * 4)
-        journal.clear()
-        with pytest.raises(ValueError, match='没有可买的牌'):
-            _op(test_context, match, gs, CwActionBuyCardParam(slot=slot))
-        assert ctrl.recorded_clicks == []
-        assert list(gs.receipts.value or []) == []
-        assert [r for r in journal if r.get('row') == 'write'] == []
+    """认不出的槽(2):构造 op 时抛 ValueError,文案写明买牌没有强制参数;零点击、
+    不写回执、不上报。"""
+    ctrl, gs, match, journal = _make(
+        test_context, monkeypatch,
+        shop_cards=[ShopSlot(kind='content',
+                             card=ShopCard(name='桂乃芬', cost=1)),
+                    ShopSlot(kind='unknown'), ShopSlot(kind='empty'),
+                    ShopSlot(kind='empty'), ShopSlot(kind='empty')])
+    journal.clear()
+    with pytest.raises(ValueError, match='的牌认不出.*买牌没有强制参数'):
+        _op(test_context, match, gs, CwActionBuyCardParam(slot=2))
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+    assert [r for r in journal if r.get('row') == 'write'] == []
 
 
 def test_shop_cards_not_loaded_fails_with_reason_only_on_direct_call(
