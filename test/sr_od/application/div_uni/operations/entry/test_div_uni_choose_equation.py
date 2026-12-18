@@ -10,7 +10,9 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 位面首领后连出两页:每页选卡点确认后认出「又是选择方程」自动接着选
   (状态「又出一页选择方程」),选完落在选择祝福,成功「停在选择祝福页」;
 - 连出页数超过封顶(MAX_CONSECUTIVE_PAGES=4)有界失败,状态写明连续了几页;
-- 落点判定顺序:对局探索楼层类型先于两张选择页的画面级判定。
+- 落点判定顺序:对局探索楼层类型先于两张选择页的画面级判定;
+- back_to_event=True(事件里调用):确认后落回事件选项页时,以「方程选完、
+  已回事件页」成功收场。
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ _EQ_SCREEN: str = '差分宇宙-选择方程'
 _BLESS_BOSS: tuple[str, str] = ('差分宇宙-选择祝福', '首领后-未选')
 _BLESS_OTHER: tuple[str, str] = ('差分宇宙-选择祝福', '战后-未选')
 _EXPLORE: tuple[str, str] = ('差分宇宙-探索', '默认')
+_EVENT_OPTIONS: tuple[str, str] = ('差分宇宙-事件选项', '3个选项')
 
 
 class _WatchedDivUniChooseEquation(WatchdogOperationMixin, DivUniChooseEquation):
@@ -178,4 +181,42 @@ def test_too_many_pages_bounded_fail(
     assert f'连续出现 {DivUniChooseEquation.MAX_CONSECUTIVE_PAGES + 1} 页' in (result.status or ''), (
         f'失败状态应写明连续了几页:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniChooseEquation.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+class _WatchedBackToEventEquation(WatchdogOperationMixin, DivUniChooseEquation):
+    """带看门狗、开 back_to_event 的被测 op(事件里调用的形态)。"""
+
+    watchdog_max_rounds: int = 80
+
+    def __init__(self, ctx: SrTestContext) -> None:
+        DivUniChooseEquation.__init__(self, ctx, equation_slot=1, back_to_event=True)
+        self.need_check_game_win = False  # 测试无游戏窗口,execute 期才读
+
+
+def test_back_to_event_succeeds_on_event_options_page(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """back_to_event=True(事件里调用):确认后落回事件选项页时,
+    以「方程选完、已回事件页」成功收场。"""
+    frames = [_EQ_P1, _EVENT_OPTIONS]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _EQ_P1, 'exit': ('on_click_in', _EQ_SCREEN, '按钮-确认')},
+        {'frame': _EVENT_OPTIONS},
+    ])
+    op = _WatchedBackToEventEquation(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert fixture_controller.click_hit_area(_EQ_SCREEN, '方程-1'), '未点方程卡'
+    assert fixture_controller.click_hit_area(_EQ_SCREEN, '按钮-确认'), '未点确认'
+    assert fixture_controller.phase_idx == 1, (
+        f'应推进到事件选项帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'落回事件选项页应成功收场:status={result.status!r}'
+    assert result.status == DivUniChooseEquation.STATUS_BACK_EVENT, (
+        f'收场状态应为「方程选完、已回事件页」:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedBackToEventEquation.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')

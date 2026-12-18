@@ -27,14 +27,19 @@ from test.conftest import SrTestContext
 from one_dragon.utils import cv2_utils
 from sr_od.application.div_uni.operations.run.div_uni_run_utils import (
     AREA_CARD_GRID,
+    AREA_CONFIRM_BTN,
     AREA_SEARCH_REGION,
+    AREA_STAR_MARK,
     CARD_SCREEN,
     EXPLORE_SCREEN,
+    OPTIONS_SCREEN,
     SCAN_STEP_ANGLE,
     find_cards_in_grid,
     find_cards_in_grid_band,
+    find_event_options,
     find_pink_door_in_region,
     find_station_cards_in_band,
+    find_text_center,
     is_door_bottom_shrinking,
     read_area_text,
     scan_turn_angle,
@@ -251,3 +256,61 @@ def test_find_cards_in_grid_on_variant_layout(
         assert card.x1 <= card.click_x <= card.x2 and card.y1 <= card.click_y <= card.y2, (
             f'第 {i + 1} 张的点击应落在自己外接框的中心:{card}')
     assert cards[0].x2 <= cards[1].x1, f'两张卡应从左往右排:{cards[0]} / {cards[1]}'
+
+
+# (样本 state, 图上实际选项个数;取样见标定口径——样本覆盖 1/2/3/4 个选项,
+# 「首个不可选」那张的第 1 个星标是暗色的,漏认会选错行)
+_EVENT_OPTION_SAMPLES: list[tuple[str, int]] = [
+    ('1个选项', 1),
+    ('2个选项', 2),
+    ('3个选项', 3),
+    ('3个选项-已选第1个', 3),
+    ('4个选项', 4),
+    ('4个选项-首个不可选', 4),
+]
+
+
+def _load_sample_screen(test_context: SrTestContext, screen_name: str, state: str) -> MatLike:
+    if not test_context.has_screen(screen_name, state):
+        pytest.skip(f'存档截图缺失:screens/{screen_name}/{state}.webp')
+    return test_context.load_screen(screen_name, state)
+
+
+def test_find_event_options_counts_on_real_frames(
+    test_context: SrTestContext,
+) -> None:
+    """「标志-选项星标」现数选项个数:1/2/3/4 个选项的归档帧都数得对
+    (含 4 个选项首个不可选的暗色星标);星标从上往下排、横坐标都在星标
+    竖条里。"""
+    area = test_context.screen_loader.get_area(OPTIONS_SCREEN, AREA_STAR_MARK)
+    if area is None:
+        pytest.skip(f'画面档缺少区域 ({OPTIONS_SCREEN}, {AREA_STAR_MARK})')
+    for state, expect in _EVENT_OPTION_SAMPLES:
+        screen = _load_sample_screen(test_context, OPTIONS_SCREEN, state)
+        options = find_event_options(test_context, screen)
+        assert len(options) == expect, (
+            f'{state} 应现数出 {expect} 个选项,实际 {len(options)}:{options}')
+        for i, point in enumerate(options):
+            assert area.rect.x1 <= point.x <= area.rect.x2, (
+                f'{state} 第 {i + 1} 个星标横坐标应在竖条里:{point}')
+            if i > 0:
+                assert options[i - 1].y < point.y, (
+                    f'{state} 星标应从上往下排:{options}')
+
+
+def test_find_text_center_of_confirm_on_real_frames(
+    test_context: SrTestContext,
+) -> None:
+    """「按钮-确定」找文字中心:选中帧(3 个选项已选第 1 个)认出,中心落
+    在第 1 个星标和第 2 个星标之间(第 1 行);没选的帧零命中返回 None。"""
+    selected = _load_sample_screen(test_context, OPTIONS_SCREEN, '3个选项-已选第1个')
+    options = find_event_options(test_context, selected)
+    assert len(options) == 3, f'前置:选中帧应数出 3 个选项:{options}'
+    center = find_text_center(test_context, selected, OPTIONS_SCREEN, AREA_CONFIRM_BTN)
+    assert center is not None, '选中帧应认出「确定」'
+    assert options[0].y <= center.y < options[1].y, (
+        f'「确定」中心应落在第 1 行(第 1/2 颗星标之间):{center} vs {options}')
+    unselected = _load_sample_screen(test_context, OPTIONS_SCREEN, '3个选项')
+    assert find_text_center(
+        test_context, unselected, OPTIONS_SCREEN, AREA_CONFIRM_BTN) is None, (
+        '没选中的帧不应认出「确定」')

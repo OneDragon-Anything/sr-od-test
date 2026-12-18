@@ -19,6 +19,8 @@ fixture 剧本驱动 ``execute()``(假控制器 + 测试仓归档样本图),识�
 - 祝福页确认后弹出「选择奇物」:交给子 op
   DivUniChooseCurio 选掉,回对局探索后以「祝福领完、奇物选完、已回对局
   探索」成功收场。
+- back_to_event=True(事件里调用):确认后落回事件对话页时,以「祝福领完、
+  已回事件页」成功收场,不再按「换页动画中」走重试预算。
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ _POPUP: tuple[str, str] = ('差分宇宙-说明弹窗', '获得站点卡')
 _EXPLORE: tuple[str, str] = ('差分宇宙-探索', '默认')
 _CURIO_UNSELECTED: tuple[str, str] = ('差分宇宙-选择奇物', '未选')
 _CURIO_SELECTED: tuple[str, str] = ('差分宇宙-选择奇物', '已选')
+_EVENT_DIALOG: tuple[str, str] = ('差分宇宙-事件对话', '对话中')
 
 
 class _WatchedDivUniClaimBless(WatchdogOperationMixin, DivUniClaimBless):
@@ -374,4 +377,50 @@ def test_confirm_then_curio_page_handled_by_sub_op(
     assert result.status == DivUniClaimBless.STATUS_BLESS_CURIO_DONE, (
         f'收场状态应为「祝福领完、奇物选完、已回对局探索」:status={result.status!r}')
     assert op._watchdog_round_count <= _WatchedDivUniClaimBless.watchdog_max_rounds, (
+        '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+class _WatchedBackToEventClaimBless(WatchdogOperationMixin, DivUniClaimBless):
+    """带看门狗、开 back_to_event 的被测 op(事件里调用的形态)。"""
+
+    watchdog_max_rounds: int = 60
+
+    def __init__(self, ctx: SrTestContext) -> None:
+        DivUniClaimBless.__init__(self, ctx, slot=2, back_to_event=True)
+        self.need_check_game_win = False  # 测试无游戏窗口,execute 期才读
+
+
+def test_back_to_event_succeeds_on_event_page(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """back_to_event=True(事件里调用):确认后落回事件对话页时,
+    以「祝福领完、已回事件页」成功收场。"""
+    frames = [_UNSELECTED, _SELECTED, _EVENT_DIALOG]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _UNSELECTED, 'exit': ('on_click_in', '差分宇宙-选择祝福', '祝福卡-2')},
+        {'frame': _SELECTED, 'exit': ('on_click_in', '差分宇宙-选择祝福', '按钮-确认')},
+        {'frame': _EVENT_DIALOG},
+    ])
+    op = _WatchedBackToEventClaimBless(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    assert fixture_controller.click_hit_area('差分宇宙-选择祝福', '祝福卡-2'), (
+        '未点祝福卡-2')
+    assert fixture_controller.click_hit_area('差分宇宙-选择祝福', '按钮-确认'), (
+        '未点确认')
+    assert fixture_controller.phase_idx == 2, (
+        f'应推进到事件对话帧:phase_idx={fixture_controller.phase_idx}')
+    assert result.success, f'落回事件页应成功收场:status={result.status!r}'
+    assert result.status == DivUniClaimBless.STATUS_BACK_EVENT, (
+        f'收场状态应为「祝福领完、已回事件页」:status={result.status!r}')
+    assert op._watchdog_round_count <= _WatchedBackToEventClaimBless.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
