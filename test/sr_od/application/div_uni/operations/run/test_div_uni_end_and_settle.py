@@ -9,7 +9,10 @@ fixture 剧本驱动完整 ``execute()``(假控制器 + 测试仓归档样本图
   until_not_find_all 禁止同传,框架两组是「任一满足」语义);
 - 点确认后等结算页加载不花重试预算(自己数轮数连等);
 - 点「返回主界面」以前读一次结算页的奖励读数,成功收尾状态带读到的数,
-  形如「已回到差分宇宙入口(结算:拟合值 50,解锁材料 5,宇宙碎片 207)」。
+  形如「已回到差分宇宙入口(结算:拟合值 50,解锁材料 5,宇宙碎片 207)」;
+- 通关结算页点「返回主界面」会弹「确认退出」提示,点「确认」后直接回
+  大世界-普通,以「已回到大世界」收尾;全程只有该两次点击,
+  结算页上的「记录本次存档」永不点击。
 前半段(对局探索 → 打开暂停菜单)不写:起点画面「差分宇宙-探索」的样本图
 未归档进测试仓,无法驱动。
 """
@@ -34,6 +37,9 @@ _PAUSE_FRAME: tuple[str, str] = ('差分宇宙-暂停菜单', '默认')
 _CONFIRM_FRAME: tuple[str, str] = ('差分宇宙-结束并结算确认', '有进度奖励')
 _SETTLE_FRAME: tuple[str, str] = ('差分宇宙-结算', '探索中断')
 _ENTRY_FRAME: tuple[str, str] = ('差分宇宙', '入口')
+_SETTLE_SUCCESS_FRAME: tuple[str, str] = ('差分宇宙-结算', 'settle-success')
+_CONFIRM_EXIT_FRAME: tuple[str, str] = ('差分宇宙-确认退出', 'confirm-exit-default')
+_WORLD_FRAME: tuple[str, str] = ('大世界-普通', '普通')
 
 
 class _WatchedDivUniEndSettle(WatchdogOperationMixin, DivUniEndAndSettle):
@@ -166,3 +172,50 @@ def test_settle_page_slow_load_does_not_burn_retries(
         '「返回主界面」点击缺失')
     assert fixture_controller.phase_idx == 4, (
         f'应推进到入口帧:phase_idx={fixture_controller.phase_idx}')
+
+
+def test_settle_success_via_confirm_exit_to_world(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+) -> None:
+    """从通关结算页发起:点「返回主界面」→ 弹「确认退出」点「确认」→
+    直接回大世界-普通,以「已回到大世界」收尾,全程只有这两次点击。"""
+    frames = [_SETTLE_SUCCESS_FRAME, _CONFIRM_EXIT_FRAME, _WORLD_FRAME]
+    _require_screens(test_context, frames)
+    fixture_controller.set_phases([
+        {'frame': _SETTLE_SUCCESS_FRAME,
+         'exit': ('on_click_in', '差分宇宙-结算', '按钮-返回主界面')},
+        {'frame': _CONFIRM_EXIT_FRAME,
+         'exit': ('on_click_in', '差分宇宙-确认退出', '按钮-确认')},
+        {'frame': _WORLD_FRAME},
+    ])
+    op = _WatchedDivUniEndSettle(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    enter_running_state(test_context)
+    try:
+        with fast_sleep(op):
+            result = op.execute()
+    finally:
+        reset_running_state(test_context, op)
+
+    assert result.success, (
+        f'通关结算未成功:status={result.status!r} '
+        f'phase_idx={fixture_controller.phase_idx} '
+        f'clicks={fixture_controller.recorded_clicks}')
+    # 通关结算页没有积分行,成功状态带读到的奖励(通关样本:拟合值 1000、
+    # 解锁材料 100、宇宙碎片 909,真实 OCR 读出)
+    assert (result.status or '').startswith(DivUniEndAndSettle.STATUS_BACK_WORLD), (
+        f'应以「已回到大世界」收尾:status={result.status!r}')
+    for reading in ('拟合值 1000', '解锁材料 100', '宇宙碎片 909'):
+        assert reading in (result.status or ''), (
+            f'成功状态应带读数「{reading}」:status={result.status!r}')
+    assert fixture_controller.click_hit_area('差分宇宙-结算', '按钮-返回主界面'), (
+        '「返回主界面」点击缺失')
+    assert fixture_controller.click_hit_area('差分宇宙-确认退出', '按钮-确认'), (
+        '确认退出提示「确认」点击缺失')
+    assert len(fixture_controller.recorded_clicks) == 2, (
+        f'全程应只有两次点击(不碰「记录本次存档」):'
+        f'clicks={fixture_controller.recorded_clicks}')
+    assert fixture_controller.phase_idx == 2, (
+        f'应推进到大世界帧:phase_idx={fixture_controller.phase_idx}')
