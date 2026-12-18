@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from test.conftest import SrTestContext
 
@@ -16,6 +18,9 @@ from sr_od.application.treasures_lightward.obs.recognizers.tl_as_axiom_recognize
 )
 
 _SCREEN = '末日幻影-终焉公理'
+
+#: 黑帧占位图:裁片切片要可索引数组,识别全靠 OCR 替身
+_BLANK_IMAGE = np.zeros((1080, 1920, 3), dtype=np.uint8)
 
 
 @pytest.fixture(scope='module')
@@ -67,3 +72,17 @@ def test_last_period_node1(views: Callable[[str], dict]) -> None:
     assert [(b['name'], b['equipped']) for b in v['buffs']] == [
         ('魔法时间', True), ('望风瓦解', False), ('可乘之隙', False)]
     assert not v['buffs'][2]['desc'].startswith('田')
+
+
+def test_blank_frame_desc_maps_to_none() -> None:
+    """整帧一无所读:三条增益的 desc 是 null 不是空字符串,name 是 null、equipped 是 false。"""
+    class _EmptyOcrService:
+        def get_ocr_result_list(self, **kwargs: object) -> list:
+            return []
+
+    ctx = SimpleNamespace(ocr_service=_EmptyOcrService())
+    v = TlAsAxiomRecognizer().recognize(ctx, _BLANK_IMAGE, None)
+    assert v['node_no'] is None
+    assert v['boss_name'] is None
+    assert [b['desc'] for b in v['buffs']] == [None, None, None]
+    assert all(b['name'] is None and b['equipped'] is False for b in v['buffs'])
