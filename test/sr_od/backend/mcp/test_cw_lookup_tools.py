@@ -9,9 +9,10 @@
   内容本身归 test_cw_char_base_skills):列清单与模糊多命中为空、来源抛异常时为空且
   其余信息照常、空列表的几种来路只写在工具说明正文;
 - 羁绊域:精确(欢愉逐档效果)、计数方式特例(千星商会 STAR3)、阵营过滤 list_all;
-- 装备域:精确(配方拼接)、星徽类效果文本、分类过滤 list_all、多命中 ambiguous;
+- 装备域:精确(配方拼接)、星徽类效果文本、分类过滤 list_all、多命中 ambiguous、
+  统一比对键(圆点变体写法归对件、去掉后为空串的查询词两域皆查无、道具名不串进装备工具);
 - 道具域:精确命中透传注册表条目(效果原文与注册表一致)、别名与圆点写法归一
-  (「千星·特权赋予卡」认到「千星特权卡」;·/• 同键)、「投影仪」多命中 ambiguous、
+  (「千星·特权赋予卡」认到「千星特权卡」;圆点变体同键)、「投影仪」多命中 ambiguous、
   分类过滤 list_all 与注册表该类条数一致、not_found;
 - 投资域:精确命中带种类与稀有度(策略有/环境无)、同名重条(群攻概念股
   1015/2208)全部返回靠 id 区分、「爆晶矿」多命中 ambiguous(银/金/彩)、
@@ -491,3 +492,18 @@ def test_equip_alias_resolves_to_the_equipment() -> None:
 
     by_name = lookup_cw_equip('管理员手⬛？！')
     assert by_name.status == 'success' and by_name.matches[0].aliases == ['管理员手套']
+
+
+def test_equip_dot_variants_empty_key_and_item_separation() -> None:
+    """批 5 统一比对键锁:圆点变体写法查装备归到对的那件;查询词去掉圆点变体和空格
+    之后是空串的两个工具都查不到;道具名串进装备查询工具照旧查无。"""
+    dot_variant = lookup_cw_equip('武器大师•特权')
+    assert dot_variant.status == 'success'
+    assert dot_variant.matches[0].name == '武器大师·特权'
+
+    assert lookup_cw_equip('·').status == 'not_found'
+    assert lookup_cw_equip('・ ').status == 'not_found'
+    assert lookup_cw_item('·').status == 'not_found'
+    assert lookup_cw_item('\u3000 ').status == 'not_found'
+
+    assert lookup_cw_equip('冶金炉').status == 'not_found'

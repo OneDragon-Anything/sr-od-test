@@ -63,3 +63,14 @@ def test_no_refresh_when_left_null_or_zero() -> None:
     out0 = encounter_pick.decide(_opts(), _gs(refresh_left=0), StrategyState())
     assert isinstance(out0, encounter_pick.EncounterPickDecision), out0
     assert out0.slot == 1
+
+
+def test_reward_tier_consumables_and_bench_items_stay_last_tier() -> None:
+    """消耗品名与占席道具名都落末档,和没映射的文字同一档:装备档只含装备注册表的
+    条目(道具不在装备注册表),防有人按旧说明的「含工具」把消耗品划进装备档。"""
+    baseline = encounter_pick.reward_tier('随便一段没映射的奖励文字')
+    assert baseline == encounter_pick._REWARD_TIER_UNMAPPED
+    consumables = ('冶金炉', '员工投影仪', '特权赋予卡')
+    bench_items = ('简易武装箱', '专家邀请函', '聘用书', '星徽秘典')
+    for name in (*consumables, *bench_items):
+        assert encounter_pick.reward_tier(name) == baseline, name
