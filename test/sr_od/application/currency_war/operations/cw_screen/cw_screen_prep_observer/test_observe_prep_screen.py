@@ -233,6 +233,41 @@ def test_shop_open_observe_preserves_occluded_game_state(
     assert gs.bench.value.slots[0].unit.char_id == '卡芙卡', '备战席照常更新'
 
 
+def test_owned_cells_domain_unready_keeps_current(monkeypatch: pytest.MonkeyPatch) -> None:
+    """装备逐格伴随读数的域缺席(产物无键 = 识别域未就绪):``owned_equip_cells`` 不写保现值,
+    装备名单和坐标伴随域照写(三个写端各自判,名单写端不拦)。"""
+    session = types.SimpleNamespace()
+    gs = game_state_of(session)
+    sig = ChannelSig(family='obs', actor='CwScreenPrep', screen='货币战争-备战', mode='read')
+    stale = [{'slot': 4, 'name': '旧件', 'cx': 1843, 'cy': 247}]
+    gs.observe(gs.equips, ['旧件'], sig=sig)
+    gs.observe(gs.owned_equip_cells, stale, sig=sig)
+    light = full_mod.PrepFrameLight(ores_raw=[], shop_open=False, event_overlay=None,
+                                    front_occupied=frozenset(), back_occupied=frozenset())
+    reading = full_mod.PrepFrameReading(
+        light=light,
+        read_receipt=GameStateReadReceipt(gold=20, gold_readable=True, level=5, plane=1, round_num=4),
+        portraits_loaded=True,
+        front_hits=[], back_hits=[], bench_hits=[], bench_view=None,
+        back_layout_slots=None,
+        owned_hits=[('新件', (1843, 247), 50, '', ())],
+        owned_cells=[], owned_equip_xy={'新件': [(1843, 247)]},
+        owned_equip_cells=None,
+        occupied_equips=None, node_slots=None,
+        substate={'node_seq': False, 'shop_cards': False},
+    )
+    monkeypatch.setattr(full_mod, 'read_prep_frame_light', lambda *_a, **_k: light)
+    monkeypatch.setattr(full_mod, 'read_prep_frame', lambda *_a, **_k: reading)
+
+    pmod.observe_prep_screen(
+        types.SimpleNamespace(), object(), heavy=True, session=session,
+        find_area=lambda *_a: False)
+
+    assert gs.equips.value == ['新件'], '装备名单照写'
+    assert gs.owned_equip_xy.value == {'新件': [(1843, 247)]}, '坐标伴随域照写'
+    assert gs.owned_equip_cells.value == stale, '逐格伴随读数缺席不写保现值'
+
+
 def test_shop_screen_light_flip_still_skips_rows(
         manual_env: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
     """入口画面判定命中开商店、轻段重判翻转成 False 的帧:读链仍按商店帧走——上阵两排不读不写、

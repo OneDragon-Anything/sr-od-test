@@ -645,6 +645,38 @@ def test_fixed_grids() -> None:
     assert (shifted_tools, shifted) == ce._EQUIP_GRID_TRACKING
 
 
+def _grid_slot_points(grid: ce.EquipGrid) -> dict[int, tuple[int, int]]:
+    """网格常量 → ``{槽位号: 名义格心}``(材料带槽 1..3、装备区槽 4..15,填充序与识别一致)。"""
+    points: dict[int, tuple[int, int]] = {}
+    for slots, start in zip(grid, (1, 4), strict=True):
+        for offset, (_row, _col, cx, cy) in enumerate(slots):
+            points[start + offset] = (cx, cy)
+    return points
+
+
+@pytest.mark.parametrize('sample, used', [
+    ('deployed_2star', {'生命之花', '轮滑鞋', '量产型装甲'}),
+    ('owned_bar_tracking_label_avatars', {'和平手枪'}),
+], ids=['原位网格', '追踪下移网格'])
+def test_owned_bar_cells_carry_grid_points(test_context: SrTestContext,
+                                           equip_templates: dict[str, object],
+                                           sample: str, used: set[str]) -> None:
+    """逐格读数带名义格心:每个格子元素的 ``grid_cx/grid_cy`` 精确等于网格常量给这一格定的格心
+    (追踪网格含「装备追踪中」标签的下移量),``cx/cy`` 仍是模板峰心(峰心随匹配位移浮,
+    读链自己容纳 ±~20 像素格心抖动,这里按同一容差锁它没串到隔壁格——格距 75)。
+    对局状态 ``owned_equip_cells`` 的动作落点取名义格心,这里锁它与网格常量一致。"""
+    img = _load(sample)
+    if img is None:
+        pytest.skip(f'样本缺失 {sample}')
+    grid = ce.equip_grid_of(test_context, img)
+    cells = ce.read_equip_cells_cached(test_context, img, _narrowed(equip_templates, used))
+    assert cells, sample
+    slot_points = _grid_slot_points(grid)
+    for c in cells:
+        assert (c.grid_cx, c.grid_cy) == slot_points[c.slot], sample
+        assert abs(c.cx - c.grid_cx) <= 20 and abs(c.cy - c.grid_cy) <= 20, sample
+
+
 def test_owned_bar_read_once_per_frame(test_context: SrTestContext, equip_templates: dict[str, object],
                                        monkeypatch: pytest.MonkeyPatch) -> None:
     """同一张图、同一份模板读两次只识别一次（同一帧被读两次时第二次走缓存）；换了图要重新识别；

@@ -111,6 +111,7 @@ def _fake_reading(shop_open: bool = False) -> full_mod.PrepFrameReading:
         light=light, read_receipt=receipt, portraits_loaded=True,
         front_hits=[(1, Unit('绯英', star=2))], back_hits=[], bench_hits=[],
         bench_view=BenchView(), back_layout_slots=6, owned_hits=[], owned_equip_xy={},
+        owned_equip_cells=[],
         occupied_equips={}, node_slots=[], substate={'node_seq': True, 'shop_cards': shop_open},
         bench_overflow=False, overflow_card='', armory_boxes=[], aura_slot=None,
         synthesis_overlay_state=None, synthesis_overlay_reading=None, merge_effect=False,

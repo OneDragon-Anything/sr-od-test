@@ -13,7 +13,7 @@
 - **给 agent 看的结果**（``prep_extras_of``）：键集和字段说明一致；开商店画面省掉的键不出现；合成确认浮层
   读不准时那个键不出现；羁绊计数用这一帧的上阵行现算；左侧面板两个商店状态都给。佩佩帧的全槽行、
   特权箱帧的武装箱分型 = 归档帧上人工核过的值。
-- **装备栏双键**：名单和坐标从同一次识别派生；识别用的模板没加载 → None。
+- **装备栏三键**：名单、坐标、逐格伴随读数从同一次识别派生；逐格读数里认不出的格名字是空串（读数那份仍是 unknown）；识别用的模板没加载 → None。
 
 真帧用例读链全真（模板匹配 / 文字识别都不打桩），按历史图跑（不睡、不截图、不落留证图），
 登记在慢速集。
@@ -174,8 +174,12 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     monkeypatch.setattr(mod, 'read_node_sequence', rec.stub('node', [{'idx': 0}]))
     monkeypatch.setattr(mod, 'find_giftbox_sight', lambda *_a: (3,))
     owned_cells = [
-        cw_equipment.EquipCell(row=1, col=2, cx=1740, cy=210, name='和平手枪', score=0.50, slot=4),
-        cw_equipment.EquipCell(row=2, col=2, cx=1700, cy=300, name='和平手枪', score=0.48, badge='欢愉', slot=5),
+        cw_equipment.EquipCell(row=1, col=2, cx=1740, cy=210, name='和平手枪', score=0.50, slot=4,
+                               grid_cx=1843, grid_cy=247),
+        cw_equipment.EquipCell(row=2, col=2, cx=1700, cy=300, name='和平手枪', score=0.48, badge='欢愉', slot=5,
+                               grid_cx=1843, grid_cy=322),
+        cw_equipment.EquipCell(row=3, col=2, cx=1760, cy=350, name=cw_equipment.EQUIP_UNKNOWN, score=0.37,
+                               badge='月牙', slot=6, grid_cx=1843, grid_cy=397),
     ]
     owned_hits = cw_equipment._hits(owned_cells)
     monkeypatch.setattr(mod, 'read_equip_cells_cached', rec.stub('owned', owned_cells))
@@ -234,9 +238,18 @@ def test_read_prep_frame_reads_once_and_hands_results_out(monkeypatch: pytest.Mo
     assert back_worn[1] == (layout['prefix'], layout['n']), '认后排穿戴装备用的档和格数取自同一份'
     assert reading.back_layout_slots == layout['n'], '交给写状态的格数也取自同一份'
     # 右侧装备栏:名单和坐标是同一次识别的读数(同名两件按识别命中序);刷新原语用的
-    # read_owned_equips_dual_key 走的是同一份派生(见下面「装备栏双键」的用例)。
+    # read_owned_equips_keys 走的是同一份派生(见下面「装备栏三键」的用例)。
     assert reading.owned_hits == owned_hits
     assert reading.owned_equip_xy == {'和平手枪': [(1740, 210), (1700, 300)]}
+    # 对局状态的逐格伴随读数从同一份 EquipCell 派生:slot 与名义格心逐格对应(坐标是名义格心,
+    # 不是读数的峰心);认不出的格名字在这一份是空串、在读数那份 owned_hits 里仍是 unknown
+    # (unknown 换空串只发生在派生入口,这条断言就是那道护栏)。
+    assert reading.owned_equip_cells == [
+        {'slot': 4, 'name': '和平手枪', 'cx': 1843, 'cy': 247},
+        {'slot': 5, 'name': '和平手枪', 'cx': 1843, 'cy': 322},
+        {'slot': 6, 'name': '', 'cx': 1843, 'cy': 397},
+    ]
+    assert [c.name for c in reading.owned_cells if c.slot == 6] == [cw_equipment.EQUIP_UNKNOWN]
     assert reading.substate == {'node_seq': True, 'shop_cards': False}
     assert reading.light.front_occupied == frozenset({1}) and reading.light.back_occupied == frozenset({1})
     assert reading.aura_slot == 3 and reading.synthesis_overlay_state == mod.STATE_ABSENT
@@ -694,20 +707,25 @@ def test_extras_shop_open_keys_come_from_receipt() -> None:
     assert mod.shop_open_extras_of(_reading())['shop_cards'] is None, '商店关着读不到牌'
 
 
-# ===== 装备栏双键（MCP 直调刷新原语的消费面）=====
+# ===== 装备栏三键（MCP 直调刷新原语的消费面）=====
 
-def test_owned_dual_key_derived_from_one_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    """同一次 read_equips_cached 派生双键：名单 + 坐标（同名两件两坐标，序 = 识别命中序）。
-    读数里的角标不进这两样（它只给 agent 看）；认不出名字的装备（只有角标）没有名字，不进名单和坐标。"""
+def test_owned_keys_derived_from_one_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一次 read_equips_cached 派生三键：名单 + 坐标（同名两件两坐标，序 = 识别命中序）+ 逐格伴随读数。
+    读数里的角标不进这三样（它只给 agent 看）；认不出名字的装备（只有角标）没有名字，
+    不进名单和坐标，在逐格伴随读数里名字是空串、坐标 = 名义格心。"""
     monkeypatch.setattr(mod, 'ensure_equip_sift_templates', lambda _ctx: object())
     monkeypatch.setattr(mod, 'ensure_tool_band_templates', lambda _ctx: None)
     monkeypatch.setattr(mod, '_area_rect', lambda *_a, **_k: SimpleNamespace(x1=1620, y1=90, x2=1918, y2=710))
     reads: list = []
     cells = [
-        cw_equipment.EquipCell(row=1, col=2, cx=1740, cy=210, name='量产型装甲', score=0.50, slot=4),
-        cw_equipment.EquipCell(row=2, col=2, cx=1700, cy=300, name='量产型装甲', score=0.48, badge='欢愉', slot=5),
-        cw_equipment.EquipCell(row=3, col=2, cx=1760, cy=350, name=cw_equipment.EQUIP_UNKNOWN, score=0.37, badge='月牙', slot=6),
-        cw_equipment.EquipCell(row=4, col=2, cx=1760, cy=400, name='折叠小刀', score=0.47, slot=7),
+        cw_equipment.EquipCell(row=1, col=2, cx=1740, cy=210, name='量产型装甲', score=0.50, slot=4,
+                               grid_cx=1843, grid_cy=247),
+        cw_equipment.EquipCell(row=2, col=2, cx=1700, cy=300, name='量产型装甲', score=0.48, badge='欢愉', slot=5,
+                               grid_cx=1843, grid_cy=322),
+        cw_equipment.EquipCell(row=3, col=2, cx=1760, cy=350, name=cw_equipment.EQUIP_UNKNOWN, score=0.37, badge='月牙', slot=6,
+                               grid_cx=1843, grid_cy=397),
+        cw_equipment.EquipCell(row=4, col=2, cx=1760, cy=400, name='折叠小刀', score=0.47, slot=7,
+                               grid_cx=1843, grid_cy=472),
     ]
     hits = cw_equipment._hits(cells)
 
@@ -716,9 +734,15 @@ def test_owned_dual_key_derived_from_one_read(monkeypatch: pytest.MonkeyPatch) -
         return cells
 
     monkeypatch.setattr(mod, 'read_equip_cells_cached', fake_read)
-    names, xy = mod.read_owned_equips_dual_key(None, object())
+    names, xy, cells_state = mod.read_owned_equips_keys(None, object())
     assert names == ['量产型装甲', '量产型装甲', '折叠小刀']
     assert xy == {'量产型装甲': [(1740, 210), (1700, 300)], '折叠小刀': [(1760, 400)]}
+    assert cells_state == [
+        {'slot': 4, 'name': '量产型装甲', 'cx': 1843, 'cy': 247},
+        {'slot': 5, 'name': '量产型装甲', 'cx': 1843, 'cy': 322},
+        {'slot': 6, 'name': '', 'cx': 1843, 'cy': 397},
+        {'slot': 7, 'name': '折叠小刀', 'cx': 1843, 'cy': 472},
+    ]
     assert mod.owned_names_of(hits) == names
     assert reads == [1]
 
@@ -731,7 +755,7 @@ def test_owned_not_ready_gives_none(monkeypatch: pytest.MonkeyPatch, sift_ready:
     calls: list = []
     monkeypatch.setattr(mod, 'read_equip_cells_cached', lambda *_a: calls.append(1))
 
-    assert mod.read_owned_equips_dual_key(None, object()) is None
+    assert mod.read_owned_equips_keys(None, object()) is None
     assert calls == []
 
 
