@@ -105,6 +105,8 @@ _DEBRIS_H_AT_SCALE2: int = 58
     pytest.param(
         {('side', 1, 'red'): [('8', 30)]}, None, id='字高不够的不算'),
     pytest.param(
+        {('side', 1, 'red'): [('-18', 86)]}, -18, id='红路读到自带负号的词照取、符号弃用'),
+    pytest.param(
         {('under', 1, 'none'): [('-41', 60)]}, -41, id='右边没有下面读到-41给-41'),
 ])
 def test_read_rules_on_stubbed_ocr(script: dict, expected: int | None) -> None:
