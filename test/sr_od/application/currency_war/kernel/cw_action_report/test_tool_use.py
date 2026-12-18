@@ -26,8 +26,6 @@
 
 import random
 
-import pytest
-
 from sr_od.application.currency_war.kernel.cw_action_report.tool_use import (
     report_action_furnace_use_param,
     report_action_lucky_token_use_param,
@@ -430,6 +428,19 @@ def test_privilege_card_resolve_miss_rejects() -> None:
     assert outcome2.applied is False
     assert outcome2.reason == 'tool_xy_unresolved'
     assert gs2.equips.value == ['特权赋予卡', '武器大师']
+
+
+def test_privilege_card_inventory_missing_rejects() -> None:
+    """禁消费窗口违反(特权卡):目标件反查得到、名单缺条目 → 存在性检查
+    拒单 ``tool_target_xy_unresolved`` 零写(全替换口径不摘除,防静默空
+    变换 → 拒单交回执,不抛异常)。"""
+    gs = _seed_gs(owned=['特权赋予卡', '折叠小刀'],
+                  xy={'特权赋予卡': [_TOOL_XY], '武器大师': [_TGT_XY]},
+                  front_units=[Unit(char_id='罗刹', star=2, equips=[])])
+    outcome = report_action_privilege_card_use_param(gs, _priv_equip(), _SIG)
+    assert outcome.applied is False
+    assert outcome.reason == 'tool_target_xy_unresolved'
+    assert gs.equips.value == ['特权赋予卡', '折叠小刀']   # 零写
 
 
 def test_privilege_char_branch_fail_closed_unchanged() -> None:
