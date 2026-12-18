@@ -44,8 +44,9 @@ def test_analyze_result_pc_alt_defaults_false() -> None:
 
 
 def test_analyze_result_state_sync_converts_and_defaults_none() -> None:
-    """state_sync:有值时嵌套的数据类跟着转成输出模型 StateSyncOut;unknown_slots 转模型后三个键都在、
-    值里的 None 原样保留——agent 靠 null 分清「这一排这一帧没写进状态」和「没有未知格」;
+    """state_sync:有值时嵌套的数据类跟着转成输出模型 StateSyncOut;unknown_slots 转模型后各键都在、
+    值里的 None 原样保留——agent 靠 null 分清「这一排/这一帧名单没写进状态」和「没有未知格」;
+    候选名单画面的 options 键(名单里认不出的卡位)原样透传;
     不传时数据类与输出模型都是 None(这一次不适用的形态)。"""
     usable = AnalyzeScreenResult(ocr_texts=[], state_sync=StateSync(written=True))
     assert AnalyzeScreenOut.from_backend(usable).state_sync == StateSyncOut(written=True)
@@ -55,6 +56,11 @@ def test_analyze_result_state_sync_converts_and_defaults_none() -> None:
     converted = AnalyzeScreenOut.from_backend(partly).state_sync
     assert type(converted) is StateSyncOut
     assert converted.unknown_slots == {'bench': [6], 'front': None, 'back': []}
+
+    options = AnalyzeScreenResult(ocr_texts=[], state_sync=StateSync(
+        written=True, unknown_slots={'options': [2, 3]}))
+    converted = AnalyzeScreenOut.from_backend(options).state_sync
+    assert converted.unknown_slots == {'options': [2, 3]}
 
     blank = AnalyzeScreenResult(ocr_texts=[])
     assert blank.state_sync is None

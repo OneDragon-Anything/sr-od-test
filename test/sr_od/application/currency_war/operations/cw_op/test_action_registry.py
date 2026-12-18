@@ -380,14 +380,14 @@ def _seed_invest_env(gs: GameState) -> str:
     gs.observe(gs.invest_env_opts, ['特权阶级', '二手市场', '过剩经费'], sig=_OBS)
     gs.observe(gs.invest_env_opts_xy,
                [(300, 500), (700, 500), (1100, 500)], sig=_OBS)
-    return 'slot=2 name=二手市场'
+    return '投资选择确认链已发(结果已即时上报) slot=2 name=二手市场'
 
 
 def _seed_invest_strategy(gs: GameState) -> str:
     gs.observe(gs.invest_strategy_opts, ['特战资金', '经验到账', '免费午餐'], sig=_OBS)
     gs.observe(gs.invest_strategy_opts_xy,
                [(300, 500), (700, 500), (1100, 500)], sig=_OBS)
-    return 'slot=1 name=特战资金'
+    return '投资选择确认链已发(结果已即时上报) slot=1 name=特战资金'
 
 
 def _seed_chimera(gs: GameState) -> str:

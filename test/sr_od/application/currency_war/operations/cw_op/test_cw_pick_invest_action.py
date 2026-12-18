@@ -18,6 +18,7 @@ from test.conftest import SrTestContext
 from test.harness.cw_fixture_controller import CwFixtureController
 from test.harness.fixture_controller import fast_sleep
 
+import sr_od.application.currency_war.kernel.cw_game_state as cw_game_state
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     game_state_of,
@@ -158,4 +159,91 @@ def test_grouped_strategy_pick_takes_the_whole_group_with_one_click(
     assert [(p.x, p.y) for p in ctrl.recorded_clicks] == [_XY[1]]
     assert gs.active_strategies.value == ['经验到账', '免费午餐']
     receipts = list(gs.receipts.value or [])
-    assert len(receipts) == 1 and receipts[0]['detail'] == 'slot=2 name=经验到账|免费午餐'
+    assert len(receipts) == 1
+    assert receipts[0]['detail'] == (
+        '投资选择确认链已发(结果已即时上报) slot=2 name=经验到账|免费午餐')
+
+
+def test_manual_match_rejects_unknown_slot_at_construction(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局里目标格认不出:构造 op 时拒绝(零点击零回执),报错写明哪一格、
+    让换卡重读或带 force_unknown=True 重调。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    gs.observe(gs.invest_env_opts, ['特权阶级', 'unknown', '过剩经费'], sig=_OBS)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+
+    with pytest.raises(ValueError) as exc_info:
+        mod.CwActionPickInvestOp(test_context, mod.CwActionPickInvestEnvParam(slot=2))
+
+    assert '第 2 张卡认不出' in str(exc_info.value)
+    assert 'force_unknown=True' in str(exc_info.value)
+    assert ctrl.recorded_clicks == []
+    assert list(gs.receipts.value or []) == []
+
+
+def test_manual_match_force_unknown_picks_but_skips_env_bookkeeping(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """手动局带 force_unknown=True:构造放行、照常点卡;上报受理但选了哪个环境不记账
+    (active_env 不写),状态文案写明强制执行、没记的账、之后会跟着错什么;落一行语义申报。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    gs.observe(gs.invest_env_opts, ['特权阶级', 'unknown', '过剩经费'], sig=_OBS)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', lambda: True)
+    sink: list[dict] = []
+    monkeypatch.setattr(cw_game_state, '_DEFECT_SINK', sink.append)
+    env_before = gs.active_env.value
+    op = mod.CwActionPickInvestOp(
+        test_context,
+        mod.CwActionPickInvestEnvParam(slot=2, force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert result.is_success, result.status
+    assert [(p.x, p.y) for p in ctrl.recorded_clicks] == [_XY[1]]
+    assert gs.active_env.value == env_before
+    assert result.status.startswith('强制执行(目标是未知格);')
+    assert 'slot=2 name=unknown' in result.status
+    assert 'forced_unknown:active_env_not_recorded' in result.status
+    assert '以下一次读屏为准' in result.status and '告警到局终' in result.status
+    assert [r['kind'] for r in sink] == ['forced_unknown_pick']
+    receipts = list(gs.receipts.value or [])
+    assert len(receipts) == 1 and 'name=unknown' in receipts[0]['detail']
+
+
+def test_auto_match_unknown_slot_passes_gate_then_report_rejects(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """自动局(不装手动局读取函数):构造期的闸不生效;点击已发出后,上报期最后一道守卫
+    拒单(对所有调用方生效),动作 op 以「记账拒单」失败、不补点,active_env 不写。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=True)
+    gs.observe(gs.invest_env_opts, ['特权阶级', 'unknown', '过剩经费'], sig=_OBS)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
+    env_before = gs.active_env.value
+    op = mod.CwActionPickInvestOp(test_context, mod.CwActionPickInvestEnvParam(slot=2))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success, result.status
+    assert '记账拒单' in result.status
+    assert 'target_unknown:invest_env_opts[2]' in result.status
+    assert [(p.x, p.y) for p in ctrl.recorded_clicks] == [_XY[1]]
+    assert gs.active_env.value == env_before
+    assert list(gs.receipts.value or []) == []
+
+
+def test_all_unknown_without_points_fails_before_click_even_forced(
+        test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
+    """名单全部认不出(观察器此时坐标域写空):自动局里构造闸不生效,但 run 入口按
+    「坐标未就绪」失败、零点击——强制参数只放开「目标是认不出的卡」,不放开坐标。"""
+    ctrl, gs = _attach(test_context, monkeypatch, with_xy=False)
+    gs.observe(gs.invest_env_opts, ['unknown'] * 3, sig=_OBS)
+    monkeypatch.setattr(cw_game_state, '_MATCH_IS_MANUAL_PROVIDER', None)
+    op = mod.CwActionPickInvestOp(
+        test_context, mod.CwActionPickInvestEnvParam(slot=1, force_unknown=True))
+
+    with fast_sleep(op):
+        result = op.run()
+
+    assert not result.is_success, result.status
+    assert '坐标未就绪' in result.status
+    assert ctrl.recorded_clicks == [] and ctrl.recorded_drags == []

@@ -1,6 +1,8 @@
 """cw_obs_core 测试:is_prep_like_frame 帧态门的合成确认浮层段、画面名名单参数,
 + lcs_resolve_strict 读到的名字比归到的名单名长时的判法,
-+ 未知格的过门(prep_frame_block_reason)与人数证据(false_candidates_by_count)。
++ 未知格的过门(prep_frame_block_reason)与人数证据(false_candidates_by_count),
++ 候选名单逐格归一的基础件(SlotResolve / resolve_slot_texts / place_by_area /
+demote_duplicate_slots)。
 
 is_prep_like_frame 的画面名名单(``prep_names`` / ``shop_names``):缺省名单只收普通
 备战与开商店两个画面名,缺省调用的结果逐类帧锁住、不随加参变化;传备战家族名单
@@ -19,13 +21,21 @@ from test.conftest import SrTestContext
 
 from one_dragon.base.screen import screen_utils
 from sr_od.application.currency_war.kernel import cw_obs_core
+from sr_od.application.currency_war.kernel.cw_game_state import CANDIDATE_UNKNOWN
 from sr_od.application.currency_war.kernel.cw_obs_core import (
     PREP_FAMILY_SCREENS,
+    SLOT_APPROX,
+    SLOT_EXACT,
+    SLOT_UNKNOWN,
+    SlotResolve,
     candidates_over_deploy_count,
+    demote_duplicate_slots,
     false_candidates_by_count,
     is_prep_like_frame,
     lcs_resolve_strict,
+    place_by_area,
     prep_frame_block_reason,
+    resolve_slot_texts,
 )
 from sr_od.application.currency_war.obs import cw_synthesis_overlay_obs as overlay_mod
 
@@ -302,3 +312,61 @@ def test_area_rect_missing_screen_or_area_is_none(test_context: SrTestContext) -
     assert cw_obs_core._area_rect(test_context, '按钮-出战', '货币战争-备战') is not None
     assert cw_obs_core._area_rect(test_context, '没有这个区域', '货币战争-备战') is None
     assert cw_obs_core._area_rect(test_context, '按钮-出战', '货币战争-没有这个画面') is None
+
+
+# ===== 候选名单逐格归一的基础件 =====
+
+def _resolve_exact(text: str) -> SlotResolve:
+    """测试用的单条归一:恰好是名单名(a/b/c,或整条传来的「连击邀请」)算精确命中,其余一律认不出。"""
+    if text in ('a', 'b', 'c', '连击邀请'):
+        return SlotResolve(canon=text, tier=SLOT_EXACT, raw=text)
+    return SlotResolve(canon=CANDIDATE_UNKNOWN, tier=SLOT_UNKNOWN, raw=text)
+
+
+def test_resolve_slot_texts_takes_first_passing_then_joined() -> None:
+    """一个卡位分到几条文字:逐条归一取第一条过得去的;都过不去而拼起来过得去才算拼名;
+    仍不中认不出、原文留最靠上的一条;一条文字都没有 = 认不出、原文空串。"""
+    r = resolve_slot_texts(['zzz', 'b'], _resolve_exact)
+    assert (r.canon, r.tier, r.raw) == ('b', SLOT_EXACT, 'b')
+
+    joined = resolve_slot_texts(['连击', '邀请'], _resolve_exact)
+    assert (joined.canon, joined.tier, joined.raw) == ('连击邀请', SLOT_EXACT, '连击邀请')
+
+    failed = resolve_slot_texts(['zzz', 'yyy'], _resolve_exact)
+    assert (failed.canon, failed.tier, failed.raw) == (CANDIDATE_UNKNOWN, SLOT_UNKNOWN, 'zzz')
+
+    empty = resolve_slot_texts([], _resolve_exact)
+    assert (empty.canon, empty.tier, empty.raw) == (CANDIDATE_UNKNOWN, SLOT_UNKNOWN, '')
+
+
+def test_place_by_area_assigns_each_text_to_nearest_slot() -> None:
+    """按卡区对位:每条文字归中心 x 离它最近的卡位,同卡位保持读入顺序;没分到文字的卡位
+    就是整格没读到字(空表);返回与卡区同长同序。"""
+    placed = place_by_area([('b1', 955), ('a1', 430), ('b2', 970)],
+                           [438, 960, 1480])
+    assert placed == [[('a1', 430)], [('b1', 955), ('b2', 970)], []]
+
+
+def test_demote_duplicate_slots_demotes_approx_first() -> None:
+    """同名冲突:相似命中的格先降成认不出,精确命中的留一格(原文保留在降级的格上)。"""
+    resolved = [SlotResolve(canon='a', tier=SLOT_EXACT, raw='a'),
+                SlotResolve(canon='a', tier=SLOT_APPROX, raw='A')]
+    out = demote_duplicate_slots(resolved)
+    assert (out[0].canon, out[0].tier, out[0].raw) == ('a', SLOT_EXACT, 'a')
+    assert (out[1].canon, out[1].tier, out[1].raw) == (CANDIDATE_UNKNOWN, SLOT_UNKNOWN, 'A')
+
+
+def test_demote_duplicate_slots_demotes_all_exact_when_tied() -> None:
+    """两格都精确命中同一个名字(分不出哪格读错):一起降成认不出。"""
+    resolved = [SlotResolve(canon='a', tier=SLOT_EXACT, raw='a'),
+                SlotResolve(canon='a', tier=SLOT_EXACT, raw='a')]
+    out = demote_duplicate_slots(resolved)
+    assert all(r.tier == SLOT_UNKNOWN and r.canon == CANDIDATE_UNKNOWN for r in out)
+
+
+def test_demote_duplicate_slots_leaves_distinct_names_untouched() -> None:
+    """不冲突(各归各的名字)、认不出的格:原样不动,输入输出同长同序。"""
+    resolved = [SlotResolve(canon='a', tier=SLOT_EXACT, raw='a'),
+                SlotResolve(canon=CANDIDATE_UNKNOWN, tier=SLOT_UNKNOWN, raw='zzz'),
+                SlotResolve(canon='c', tier=SLOT_APPROX, raw='C')]
+    assert demote_duplicate_slots(resolved) == resolved

@@ -14,8 +14,16 @@ import pytest
 from test.conftest import SrTestContext
 from test.harness.fixture_controller import FixtureController, fast_sleep
 
-from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
-from sr_od.application.currency_war.kernel.cw_obs_core import area_center
+from sr_od.application.currency_war.kernel.cw_game_state import (
+    CANDIDATE_UNKNOWN,
+    game_state_of,
+)
+from sr_od.application.currency_war.kernel.cw_obs_core import (
+    SLOT_EXACT,
+    SLOT_UNKNOWN,
+    SlotResolve,
+    area_center,
+)
 from sr_od.application.currency_war.kernel.cw_screen_report.invest_env import (
     CwScreenInvestEnvObs,
 )
@@ -67,23 +75,26 @@ _OK = SimpleNamespace(is_success=True)
 
 def _reading(**overrides) -> InvestEnvFrameReading:
     """一份投资环境读数(三张卡都在名单里,刷新剩 1 次);``overrides`` 换掉其中几项。"""
-    values = {'options': list(_OPTIONS), 'options_canonical': list(_OPTIONS),
+    values = {'options': list(_OPTIONS),
+              'resolved': [SlotResolve(canon=n, tier=SLOT_EXACT, raw=n)
+                           for n, _x in _OPTIONS],
               'refresh': (1, 769, 982)}
     values.update(overrides)
     return InvestEnvFrameReading(**values)
 
 
 def _install_bottom(monkeypatch: pytest.MonkeyPatch, ledger: list[str], **overrides) -> None:
-    """把底层函数换成记录桩:记一笔「读」,交回一份观察载体(卡名对不对得上名单由 ``overrides`` 定)。"""
+    """把底层函数换成记录桩:记一笔「读」,交回一份观察载体(名单里有没有认不出的格由 ``overrides`` 定)。"""
     reading = _reading(**overrides)
-    failed = reading.options_canonical is None
+    names = [r.canon for r in reading.resolved]
 
     def fake(ctx, screen, *, session):
         ledger.append('读')
         return InvestEnvObservation(
             reading=reading,
-            invest_env=None if failed else CwScreenInvestEnvObs(
-                hit=True, options=list(reading.options_canonical), refresh=reading.refresh))
+            invest_env=CwScreenInvestEnvObs(
+                hit=True, options=list(zip(names, [x for _n, x in reading.options],
+                                           strict=True)), refresh=reading.refresh))
 
     monkeypatch.setattr(op_mod, 'observe_invest_env_screen', fake)
 
@@ -103,14 +114,19 @@ def test_observe_reads_once_and_keeps_payload(env: list[str], test_context: SrTe
 
 def test_observe_unlisted_names_fail_without_keeping_payload(
         env: list[str], test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
-    """卡名对不上名单:这一轮失败,载荷不挂到 op 上(下一轮重新观察)。"""
-    _install_bottom(monkeypatch, env, options_canonical=None)
+    """名单里有认不出的格(对不上名单):这一轮失败交回重读,载荷不挂到 op 上
+    (下一轮重新观察;名单本身已由底层函数写进对局状态)。"""
+    _install_bottom(monkeypatch, env,
+                    resolved=[SlotResolve(canon='小小巨人邀请', tier=SLOT_EXACT, raw='小小巨人邀请'),
+                              SlotResolve(canon=CANDIDATE_UNKNOWN, tier=SLOT_UNKNOWN, raw='二手市埸'),
+                              SlotResolve(canon='过剩经费', tier=SLOT_EXACT, raw='过剩经费')])
     op = CwScreenInvestEnv(test_context)
 
     with fast_sleep(op):
         result = op.observe()
 
     assert not result.is_success
+    assert '认不出' in (result.status or '')
     assert env == ['读'] and op._obs is None
 
 
