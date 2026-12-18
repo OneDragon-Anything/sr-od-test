@@ -675,3 +675,46 @@ def test_foreign_screen_fails_after_two_miss_rounds(
         f'盖上前只应有第 1 轮直走的一步:{fixture_controller.recorded_moves}')
     assert op._watchdog_round_count <= _WatchedDivUniApproachDoor.watchdog_max_rounds, (
         '轮次应被封顶拦住,而不是烧到看门狗')
+
+
+def test_sidestep_then_scans_without_blind_walk(
+    test_context: SrTestContext,
+    fixture_controller: FixtureController,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """让开别的交互点以后看不到门板:直接进扫描(不再按当前朝向直走)——
+    让开后人退到门的侧面,「朝向正对门」的直走前提不成立
+    (实机:让开后连走 10 步没一步看到门板)。"""
+    from sr_od.application.div_uni.operations.run import div_uni_approach_door as mod
+
+    calls: list[int] = []
+
+    def stub_read(ctx, screen, s, a) -> str:
+        calls.append(1)
+        return '普通战利品' if len(calls) == 1 else ''
+
+    monkeypatch.setattr(mod, 'read_area_text', stub_read)
+    monkeypatch.setattr(mod, 'find_pink_door', lambda ctx, screen: None)
+    _require_screens(test_context, [_EXPLORE_DOOR_HINT, _EXPLORE_NO_DOOR])
+    fixture_controller.set_phases([
+        {'frame': _EXPLORE_DOOR_HINT, 'exit': ('on_polls', 2)},
+        {'frame': _EXPLORE_NO_DOOR},
+    ])
+    op = _WatchedDivUniApproachDoor(test_context)
+    op._init_watchdog()  # type: ignore[attr-defined]
+
+    result = _run_execute(test_context, op)
+
+    assert not result.success, f'扫描一圈没门应有界失败:status={result.status!r}'
+    assert '转了一圈没看到随意门' in (result.status or ''), (
+        f'让开后应直接扫描并走到封顶失败:status={result.status!r}')
+    assert not any(m[0] == 'w' for m in fixture_controller.recorded_moves), (
+        f'让开以后不应再直走(直接扫描):{fixture_controller.recorded_moves}')
+    back_moves = [m for m in fixture_controller.recorded_moves if m[0] == 's']
+    side_moves = [m for m in fixture_controller.recorded_moves if m[0] in ('a', 'd')]
+    assert len(back_moves) == 1 and len(side_moves) == 1, (
+        f'应只有一次让开(后退+横移):{fixture_controller.recorded_moves}')
+    assert fixture_controller.recorded_facings[:DivUniApproachDoor.MAX_SCAN_STEPS] == [
+        SCAN_STEP_ANGLE * step for step in range(1, DivUniApproachDoor.MAX_SCAN_STEPS + 1)
+    ], (f'让开后的下一轮应直接从扫描第 1 步(+30 度)开始:'
+        f'{fixture_controller.recorded_facings}')

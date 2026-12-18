@@ -36,9 +36,11 @@ from sr_od.application.div_uni.operations.run.div_uni_run_utils import (
     EXPLORE_SCREEN,
     OPTIONS_SCREEN,
     SCAN_STEP_ANGLE,
+    DoorTarget,
     find_cards_in_grid,
     find_cards_in_grid_band,
     find_event_options,
+    find_pink_door,
     find_pink_door_in_region,
     find_station_cards_in_band,
     find_text_center,
@@ -369,3 +371,71 @@ def test_is_event_options_page_by_bless_mark_and_stars(
         assert not is_event_options_page(
             test_context, test_context.load_screen(screen_name, state)), (
             f'{why},不应认成事件选项页')
+
+
+def _load_full_frame_raw(name: str) -> MatLike:
+    """读第十六轮整帧 fixture(不裁,供 find_pink_door 两片搜索区用)。"""
+    path = _fixtures_dir() / name
+    if not path.exists():
+        pytest.skip(f'fixture 缺失:fixtures/div_uni/{name}')
+    return cv2_utils.read_image(str(path))
+
+
+# 第十六轮实机帧的新判据结论(帧名 → 设计报告 §2.3 表核过的结论):
+#   True = 应认出门板,False = 不应认出(主区「区域-场景可寻」口径)
+_DOOR16_FRAMES: list[tuple[str, bool]] = [
+    ('door16-close-endpage.webp', True),    # 关结束页正对门:整块门板,宽 248
+    ('door16-after-sidestep.webp', True),   # 让开战利品箱后门在右侧(右缘被 1640 截)
+    ('door16-back-spawn.webp', True),       # 出生点远处醒着的门
+    ('door16-at-door-front.webp', True),    # 门前正视(框占满搜索区高度)
+    ('door16-near-door-side.webp', True),   # 门前斜看(右缘被 1640 截)
+    ('door16-st06-at-door.webp', True),     # 第 6 站门跟前
+    ('door16-st10-spawn.webp', True),       # 第 10 站出生点睡着的门(最窄 94)
+    ('door16-st10-at-door.webp', True),     # 第 10 站到位后(旧判据只认亮边)
+    ('door16-sleep-near-0deg.webp', True),  # 游乐园图睡着的门(旧判据认不出)
+    ('door16-nodoor-sleep-far-46deg.webp', False),   # 训练图清单写明画面里没有门
+    ('door16-nodoor-sleep-near-41deg.webp', False),  # 同上(横扁块由宽高比门槛拦)
+]
+
+
+def test_new_door_criteria_on_round16_frames(test_context: SrTestContext) -> None:
+    """第十六轮实机帧上新找门判据的结果与设计核对结论一致:该认出的认出
+    (门板框都是整块板面,不再是只咬亮边的窄条),写明没有门的不认出
+    (负样本:训练图清单写明画面里没有门的两张)。"""
+    for name, expect_door in _DOOR16_FRAMES:
+        door = find_pink_door_in_region(
+            _load_full_frame(test_context, name), *SEARCH_ORIGIN)
+        if expect_door:
+            assert door is not None, f'{name} 应认出门板'
+            assert door.area >= 5000, f'{name} 门板色块面积应过门槛:{door}'
+        else:
+            assert door is None, f'{name} 画面里没有门,不应认出:{door}'
+
+
+def test_find_pink_door_searches_left_bottom_region(
+    test_context: SrTestContext,
+) -> None:
+    """扫描转到侧面、门板落在画面左下的帧(door16-door-left-edge):门板
+    横坐标 20~390,「区域-场景可寻」的左边界 470 把它整个截掉(主区认不出);
+    find_pink_door 在「区域-场景可寻-左下」里补找,返回左下找到的那块。"""
+    path = _fixtures_dir() / 'door16-door-left-edge.webp'
+    if not path.exists():
+        pytest.skip('fixture 缺失:fixtures/div_uni/door16-door-left-edge.webp')
+    main_only = find_pink_door_in_region(
+        _load_full_frame(test_context, 'door16-door-left-edge.webp'), *SEARCH_ORIGIN)
+    assert main_only is None, '前置:该帧门板在主搜索区左边界之外,主区应认不出'
+    door = find_pink_door(test_context, _load_full_frame_raw('door16-door-left-edge.webp'))
+    assert door is not None, f'左下搜索区应找到门板:{door}'
+    assert door.x1 < 470, f'找到的门板应在画面左下(横坐标过 470 线左边):{door}'
+
+
+def test_door_target_carries_blob_area() -> None:
+    """DoorTarget 带色块面积(find_pink_door_in_region 传出),供两片搜索区
+    取大;手造的 DoorTarget 不传时面积按 0。"""
+    pink = (235, 120, 200)
+    region = np.zeros((675, 1170, 3), dtype=np.uint8)
+    region[200:390, 800:890] = pink  # 竖长:90×190
+    door = find_pink_door_in_region(region, *SEARCH_ORIGIN)
+    assert door is not None and door.area > 0, f'应带正的色块面积:{door}'
+    bare = DoorTarget(930, 115, 1050, 600)
+    assert bare.area == 0, '构造不传 area 时应为 0'
