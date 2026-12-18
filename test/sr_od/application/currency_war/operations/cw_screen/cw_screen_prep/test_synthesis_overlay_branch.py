@@ -599,7 +599,10 @@ def test_shop_open_frame_skips_overlay_branch(
     shop_frame = test_context.load_screen(*_SHOP_FRAME)
     real_read = overlay_mod.read_synthesis_overlay_of
     if with_overlay:
-        shop_frame = _paste_buttons(shop_frame, (1772, 374), (1657, 374))
+        # 取消钮贴在 x=1665:再往左会盖进开商店识别标志「按钮-商店锁定」的模板区
+        # (1602-1670),模板 miss 后本帧不再被认成商店帧、短路验不到;再往右出取消钮
+        # 搜索区、浮层配不成对。
+        shop_frame = _paste_buttons(shop_frame, (1772, 374), (1665, 374))
         assert real_read(test_context, shop_frame).state == overlay_mod.STATE_PRESENT, \
             '合成帧上浮层应确实在场(否则本用例验不到「商店开着时不识别」)'
     reads: list[int] = []
