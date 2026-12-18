@@ -483,7 +483,10 @@ def test_challenge_running_by_remaining_time_or_round_text(
 ) -> None:
     """「挑战进行中」两条标志任一在即成立:「剩余时间」帧(倒计时制,
     归档帧)与「第N轮」帧(轮次制,第十六轮躲避射线挑战进行中的实机帧
-    fixtures→screens challenge-round1)都成立;挑战没开始的探索帧不成立。"""
+    fixtures/div_uni challenge-round1)都成立;挑战没开始的探索帧不成立。"""
+    from pathlib import Path
+
+    from one_dragon.utils import cv2_utils
     from sr_od.application.div_uni.operations.run.div_uni_run_adventure_region import (
         is_challenge_running,
     )
@@ -491,9 +494,17 @@ def test_challenge_running_by_remaining_time_or_round_text(
     assert is_challenge_running(
         test_context, test_context.load_screen('差分宇宙-探索', '挑战倒计时')), (
         '倒计时帧应认出挑战进行中')
-    if not test_context.has_screen('差分宇宙-探索', 'challenge-round1'):
-        pytest.skip('存档截图缺失:screens/差分宇宙-探索/challenge-round1.webp')
-    round_frame = test_context.load_screen('差分宇宙-探索', 'challenge-round1')
+    # 放 fixtures 不放 screens/差分宇宙-探索:对局探索与大世界画面撞车,
+    # screens 下的样本会被 id_mark 全量测试当成探索样本认画面(豁免名单不扩)
+    base = Path(__file__).resolve().parent
+    for _ in range(8):
+        cand = base / 'fixtures' / 'div_uni' / 'challenge-round1.webp'
+        if cand.exists():
+            break
+        base = base.parent
+    else:
+        pytest.skip('fixture 缺失:fixtures/div_uni/challenge-round1.webp')
+    round_frame = cv2_utils.read_image(str(cand))
     assert is_challenge_running(test_context, round_frame), (
         '「第N轮」帧应认出挑战进行中(轮次制挑战没有倒计时)')
     assert not is_challenge_running(
