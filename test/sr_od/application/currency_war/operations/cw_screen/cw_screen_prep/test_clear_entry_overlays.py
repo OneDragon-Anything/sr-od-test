@@ -170,7 +170,7 @@ def test_adventure_intro_overlay_closed_before_heavy_observe(
         order.append('清场')
         return real_clear(self)
 
-    def _collapse(self) -> bool:
+    def _collapse(self) -> object | None:
         order.append('收店探针')
         return real_collapse(self)
 

@@ -248,7 +248,7 @@ def _spy_front_segments(monkeypatch: pytest.MonkeyPatch,
         order.append('清场')
         return real_clear(self)
 
-    def _collapse(self) -> bool:
+    def _collapse(self) -> object | None:
         order.append('收店探针')
         return real_collapse(self)
 
