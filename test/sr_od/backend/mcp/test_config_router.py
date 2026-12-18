@@ -206,6 +206,37 @@ class TestEchoOfWarRoute:
         finally:
             config.plan_list[0] = original_first  # 原位还原首项内存态
 
+    def test_prefer_cultivation_target_field(
+        self, test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """「优先养成目标」开关字段(真实 MCP handler,save 置 no-op 零落盘):
+        describe 的 set_fields 只有这一个字段、类型 bool、当前值真、说明带开关语义;
+        set_config 写假后便捷属性跟着变。"""
+        backend = MagicMock()
+        backend.ctx = test_context
+        backend.align_active_instance.return_value = None
+        describe, set_config = make_describe_config(backend), make_set_config(backend)
+
+        config = test_context.echo_of_war_config
+        monkeypatch.setattr(type(config), 'save', lambda self: None)
+        try:
+            config.update('prefer_cultivation_target', True, save=False)  # 归位缺省态
+            out = asyncio.run(describe(app_id='echo_of_war'))
+
+            assert [(f['name'], f['type']) for f in out.set_fields] == [
+                ('prefer_cultivation_target', 'bool'),
+            ], f'set_fields 应只有这一个字段:{out.set_fields}'
+            assert out.set_fields[0]['value'] is True, f'当前值应为真:{out.set_fields[0]}'
+            assert '优先养成目标' in out.set_fields[0]['desc'], f'说明应带开关语义:{out.set_fields[0]}'
+            assert '优先养成目标' in out.description, f'条目说明应点名这个开关:{out.description}'
+
+            asyncio.run(set_config(
+                app_id='echo_of_war', key='prefer_cultivation_target', value=False,
+            ))
+            assert config.prefer_cultivation_target is False, 'set 写假后便捷属性应为假'
+        finally:
+            config.update('prefer_cultivation_target', True, save=False)
+
 
 def _enum_values(enum_cls) -> list[str]:
     """枚举成员的存储值顺序(describe 的 options 与 set_config 校验共用这一口径)。"""
