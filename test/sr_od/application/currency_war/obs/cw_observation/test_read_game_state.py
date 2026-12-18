@@ -17,11 +17,21 @@ from types import SimpleNamespace
 import pytest
 
 import sr_od.application.currency_war.obs.cw_observation as mod
+from sr_od.application.currency_war.kernel import cw_game_state, cw_telemetry_exit
 from sr_od.application.currency_war.kernel.cw_game_state import (
     ChannelSig,
     DeployedView,
+    GameState,
+    NodeChain,
+    NodeKey,
+    TokenCell,
     Unit,
     game_state_of,
+    report_node_advance,
+)
+from sr_od.application.currency_war.kernel.cw_screen_report.boss_briefing import (
+    CwScreenBossBriefingObs,
+    report_screen_boss_briefing_obs,
 )
 from sr_od.context.frame_source import offline_frame
 
@@ -178,3 +188,169 @@ def test_historical_image_reads_but_writes_nothing(monkeypatch: pytest.MonkeyPat
 
     mod.read_game_state(ctx, object(), screen_name='货币战争-备战')
     assert (gs.team_size_used.value, gs.deploy_cap.value) == (5, 7), '实时帧照常写'
+
+
+#: 节点镜像用例里与断言无关的读数函数(位面轮次与节点标签由用例自控,不在此列)。
+_MIRROR_UNRELATED_READERS: tuple[str, ...] = (
+    'read_gold_settled', 'read_hp_opt', 'read_xp_progress',
+    'read_level_raw_opt', 'read_enemy_difficulty', 'read_level_up_cost',
+    'read_streak', 'read_shop_cards', 'read_refresh_probs',
+)
+
+
+def _stub_mirror_readers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """桩掉节点镜像用例的无关读数;冲突截图桩成不存(证据行照落账本)。"""
+    for name in _MIRROR_UNRELATED_READERS:
+        monkeypatch.setattr(mod, name, lambda *a, **k: None)
+    monkeypatch.setattr(mod, 'resolve_paddle_pair', lambda *a, **k: (None, None))
+    from sr_od.application.currency_war.kernel import cw_observe
+    monkeypatch.setattr(cw_observe, 'cw_shot_unique', lambda *a, **k: None)
+
+
+def _journal_harness(monkeypatch: pytest.MonkeyPatch,
+                     gs: GameState) -> list[dict]:
+    """接住观察事件行(状态流水 sink + run 归属 + 冲突行账本供给)并清空缺陷缓冲。"""
+    journal: list[dict] = []
+    monkeypatch.setattr(cw_game_state, '_STATE_JOURNAL_SINK', journal.append)
+    monkeypatch.setattr(cw_game_state, '_RUN_ID_PROVIDER',
+                        lambda: 'run_node_mirror_gate')
+    monkeypatch.setattr(cw_telemetry_exit, '_obs_event_board_provider',
+                        lambda: gs)
+    cw_game_state.consume_defect_sink()
+    return journal
+
+
+def _mirror_gs(prev: tuple[int, int], kind: str) -> tuple[GameState,
+                                                           SimpleNamespace]:
+    """对局状态起点:生效序位 = prev(观察态,推进的观察态门要求)+ 镜像同键同类型。
+    返回 (对局状态, session 对象)——漏斗 ctx 必须用同一 session 才写进同一容器。"""
+    session = SimpleNamespace()
+    gs = game_state_of(session)
+    sig = ChannelSig(family='obs', actor='test')
+    from sr_od.application.currency_war.kernel.cw_game_state import (
+        advance_node_effective,
+    )
+    advance_node_effective(gs, prev, actor='test', sig=sig, source='observation')
+    gs.observe(gs.node, NodeKey(plane=prev[0], round_num=prev[1], kind=kind),
+               sig=sig)
+    return gs, session
+
+
+def _node_defects() -> list[dict]:
+    """取走缺陷缓冲里的 node 行(观察覆盖 logic 失配)。"""
+    return [d for d in cw_game_state.consume_defect_sink()
+            if d.get('field') == 'node']
+
+
+def _node_gate_rows(journal: list[dict]) -> list[dict]:
+    return [r for r in journal if r.get('row') == 'obs_event'
+            and r.get('field') == 'node']
+
+
+def test_node_mirror_skipped_when_carried_behind_on_shop_frames(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """补给推进落账后连续两帧商店面板、位面轮次没读出:漏斗不把镜像写回旧节点
+    (镜像已是类型派生写的新节点时,沿用值会造「预期新节点、实读旧节点」反向失配),
+    每帧留一条观察事件行;类型派生照常落新节点。"""
+    _stub_mirror_readers(monkeypatch)
+    gs, session = _mirror_gs((1, 5), 'supply')
+    journal = _journal_harness(monkeypatch, gs)
+    gs.observe(gs.node_path, NodeChain(
+        plane=1, seq=[TokenCell(None, 'none')] * 5
+        + [TokenCell('battle', 'icon', 0.0)]
+        + [TokenCell(None, 'none')] * 3), sig=ChannelSig(family='obs', actor='test'))
+    out = report_node_advance(gs, trigger='pick_supply')
+    assert out.applied and cw_game_state.effective_node_pos(gs) == (1, 6)
+    journal.clear()
+    monkeypatch.setattr(mod, 'read_phase_round_detailed',
+                        lambda *a, **k: ((1, 5), False))
+    ctx = _ctx(SimpleNamespace(session=session))
+
+    mod.read_game_state(ctx, object(), phase=mod.PHASE_PREP_SHOP_OPEN,
+                        screen_name='货币战争-备战-开商店')
+    assert _node_defects() == [], '第一帧零失配'
+    first_rows = _node_gate_rows(journal)
+    assert len(first_rows) == 1, '第一帧留一条观察事件行'
+
+    mod.read_game_state(ctx, object(), phase=mod.PHASE_PREP_SHOP_OPEN,
+                        screen_name='货币战争-备战-开商店')
+    assert _node_defects() == [], '第二帧不再把镜像写回旧节点(反向失配零行)'
+    assert len(_node_gate_rows(journal)) == 2, '两帧各留一条观察事件行'
+    observed = _node_gate_rows(journal)[0].get('observed') or {}
+    assert observed.get('old') == '1-5' and observed.get('new') == '1-6', \
+        '行里写清沿用值与生效序位'
+    assert gs.node.value == NodeKey(plane=1, round_num=6, kind='battle'), \
+        '类型派生照常写新节点'
+
+
+def test_node_mirror_skipped_when_carried_behind_on_prep_frame(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """奖励节点结算确认、首领简报直定之后,再来一帧位面轮次没读出、节点标签读出的
+    干净备战帧:镜像不写(读到的类型分支同样过门),留观察事件行;镜像保持简报直定值。"""
+    _stub_mirror_readers(monkeypatch)
+    gs, session = _mirror_gs((1, 8), 'reward')
+    journal = _journal_harness(monkeypatch, gs)
+    out = report_node_advance(gs, trigger='settle_confirm')
+    assert out.applied and cw_game_state.effective_node_pos(gs) == (1, 9)
+    report_screen_boss_briefing_obs(gs, CwScreenBossBriefingObs(on_screen=True))
+    assert gs.node.value == NodeKey(plane=1, round_num=9, kind='boss')
+    assert _node_gate_rows(journal) == [], '前置写入不留门行'
+    journal.clear()
+    monkeypatch.setattr(mod, 'read_phase_round_detailed',
+                        lambda *a, **k: ((1, 8), False))
+    monkeypatch.setattr(mod, 'read_node_type', lambda *a, **k: 'reward')
+
+    mod.read_game_state(_ctx(SimpleNamespace(session=session)), object(),
+                        screen_name='货币战争-备战')
+
+    assert _node_defects() == [], '不再把镜像写回旧节点(反向失配零行)'
+    gate_rows = _node_gate_rows(journal)
+    assert len(gate_rows) == 1, '留一条观察事件行'
+    observed = gate_rows[0].get('observed') or {}
+    assert observed.get('old') == '1-8' and observed.get('new') == '1-9', \
+        '行里写清沿用值与生效序位'
+    assert gs.node.value == NodeKey(plane=1, round_num=9, kind='boss'), \
+        '镜像保持简报直定的逻辑值'
+    assert gs.node.source == 'logic'
+
+
+def test_node_mirror_still_written_when_gate_not_met(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """门的边界外照旧写镜像:位面轮次读出的帧、沿用值不小于生效序位的帧、
+    生效序位缺位的帧(接局第一拍),且三档都零失配行、零门行。"""
+    _stub_mirror_readers(monkeypatch)
+
+    def _run(gs: GameState, session: SimpleNamespace,
+             phase_round: tuple[tuple[int, int], bool],
+             node_label: str, *, expect_write: bool = True) -> None:
+        journal = _journal_harness(monkeypatch, gs)
+        monkeypatch.setattr(mod, 'read_phase_round_detailed',
+                            lambda *a, **k: phase_round)
+        monkeypatch.setattr(mod, 'read_node_type', lambda *a, **k: node_label)
+        mod.read_game_state(_ctx(SimpleNamespace(session=session)), object(),
+                            screen_name='货币战争-备战')
+        assert _node_defects() == [], '零失配行'
+        assert _node_gate_rows(journal) == [], '零门行'
+        assert (gs.node.value is not None) == expect_write
+
+    gs_a, session_a = _mirror_gs((1, 8), 'reward')
+    report_node_advance(gs_a, trigger='settle_confirm')
+    report_screen_boss_briefing_obs(gs_a, CwScreenBossBriefingObs(on_screen=True))
+    _run(gs_a, session_a, ((1, 9), True), 'boss')
+    assert gs_a.node.value == NodeKey(plane=1, round_num=9, kind='boss'), \
+        '位面轮次读出的帧照旧写'
+    assert gs_a.node.source == 'observation', '漏斗观察写覆盖简报直定值'
+
+    gs_b, session_b = _mirror_gs((1, 8), 'reward')
+    report_node_advance(gs_b, trigger='settle_confirm')
+    report_screen_boss_briefing_obs(gs_b, CwScreenBossBriefingObs(on_screen=True))
+    _run(gs_b, session_b, ((1, 9), False), 'boss')
+    assert gs_b.node.value == NodeKey(plane=1, round_num=9, kind='boss'), \
+        '沿用值不小于生效序位的帧照旧写'
+    assert gs_b.node.source == 'observation', '漏斗观察写照常落镜像'
+
+    session_c = SimpleNamespace()
+    gs_c = game_state_of(session_c)
+    _run(gs_c, session_c, ((1, 1), False), 'reward')
+    assert gs_c.node.value == NodeKey(plane=1, round_num=1, kind='reward'), \
+        '生效序位缺位的帧(接局第一拍)照旧写'
