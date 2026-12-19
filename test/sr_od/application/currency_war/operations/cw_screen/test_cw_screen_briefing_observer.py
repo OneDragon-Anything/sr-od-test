@@ -165,3 +165,12 @@ def test_observer_without_match_writes_nothing_and_gives_extras(
     assert receipt['written'] is False and receipt['reason'] == NO_MANUAL_MATCH_REASON
     assert receipt['extras'] == briefing_extras_of(_reading())
     assert set(receipt['extras']) == set(BriefingObserver.extras_doc)
+def test_extras_null_when_unread_and_affixes_kept() -> None:
+    """空值两态(同一份读数载体,读数对象不动,agent 读的按新口径):
+    首领名、奇遇伙伴名没读到是 null——简报上这两样恒在,空值 = 这一帧没读到;
+    词缀的空列表照给:可能是真的没有,或词缀名没读出来,分不开(契约见 BRIEFING_EXTRAS_DOC)。"""
+    reading = BriefingFrameReading()
+    data = briefing_extras_of(reading)
+    assert data['bosses'] is None and data['oddity_partner_name'] is None
+    assert data['affixes'] == []
+    assert reading.bosses == [] and reading.oddity_partner_name == '', '读数载体不动'

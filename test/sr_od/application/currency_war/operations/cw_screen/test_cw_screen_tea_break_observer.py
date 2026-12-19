@@ -116,3 +116,12 @@ def test_without_match_context_or_on_historical_image_writes_nothing(
     assert historical['extras'] == no_match['extras'] == tea_break_extras_of(_BRANCH)
     assert set(historical['extras']) == set(TEA_BREAK_EXTRAS_DOC)
     assert match.gs.tea_break_opts.value is None
+
+def test_extras_null_when_unread() -> None:
+    """空值两态(同一份读数载体,读数对象不动,agent 读的按新口径):
+    标题读缺 kind 是 null(分不清是首页还是分支);选项没读到是 null——
+    标题读缺、态没判出来时选项不读,也是没读到。"""
+    reading = omod.TeaBreakFrameReading()
+    data = omod.tea_break_extras_of(reading)
+    assert data['kind'] is None and data['options'] is None
+    assert reading.kind == KIND_UNKNOWN and reading.units == [], '读数载体不动'

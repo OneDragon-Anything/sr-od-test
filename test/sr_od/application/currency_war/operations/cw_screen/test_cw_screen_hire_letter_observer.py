@@ -36,11 +36,14 @@ from sr_od.application.currency_war.operations.cw_screen.cw_screen_observer impo
 from sr_od.context.frame_source import offline_frame
 
 #: 手造的读数样本(不是真帧读数;真帧上的读数由 ``obs/test_cw_hire_letter_obs.py`` 锁)。
+#: 第 3 张卡羁绊一个字都没读到:卡上恒有羁绊,给 agent 的 traits 是 null,不是空列表。
 _CARDS_JSON = [
     {'slot': 1, 'name': '卡芙卡', 'traits': ['持续伤害', '星核猎手'], 'trial': False,
      'cx': 619, 'cy': 275},
     {'slot': 2, 'name': '白厄', 'traits': ['盗火行者', '黄金大饭店'], 'trial': True,
      'cx': 891, 'cy': 275},
+    {'slot': 3, 'name': '流萤', 'traits': None, 'trial': False,
+     'cx': 1163, 'cy': 275},
 ]
 _EXTRAS = {'cost_tier': 5, 'cards': _CARDS_JSON}
 
@@ -51,7 +54,9 @@ def _reading() -> HireLetterFrameReading:
         cards=[HireLetterCard(idx=1, name='卡芙卡', traits=['持续伤害', '星核猎手'], trial=False,
                               x=619, y=275),
                HireLetterCard(idx=2, name='白厄', traits=['盗火行者', '黄金大饭店'], trial=True,
-                              x=891, y=275)])
+                              x=891, y=275),
+               HireLetterCard(idx=3, name='流萤', traits=[], trial=False,
+                              x=1163, y=275)])
 
 
 def _install_reading(monkeypatch: pytest.MonkeyPatch, reading: HireLetterFrameReading,
@@ -84,7 +89,7 @@ def test_observe_reads_once_gives_extras_and_writes_nothing(
 
 def test_nothing_read_gives_nulls(test_context: SrTestContext,
                                   monkeypatch: pytest.MonkeyPatch) -> None:
-    """什么都没读到:费用档 null、候选卡空表(不伪造)。"""
+    """什么都没读到:费用档 null、候选卡空表(键本身不在改值清单里,读不到照给空表)。"""
     monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
     _install_reading(monkeypatch, HireLetterFrameReading(), [])
 

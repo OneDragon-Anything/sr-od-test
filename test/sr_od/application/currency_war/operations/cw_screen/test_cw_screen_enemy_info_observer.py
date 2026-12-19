@@ -106,3 +106,39 @@ def test_plain_enemy_info_observer_and_generic_reasons(
     assert receipt['extras'] == historical['extras']
     assert 'tabs' not in receipt['extras']
     assert set(receipt['extras']) == set(EnemyInfoObserver.extras_doc)
+    assert receipt['extras']['affixes'] == ['第三位面强化'], '难度读到了,底部那一栏三个键都在'
+
+
+def test_band_unread_keys_absent(
+    test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """底部那一栏上一个字都没读到(逐光捡金入口没有这一栏,货币战争入口整帧没读同形):
+    难度、加成、词缀三个键都不出现——同进同退(条文例外③);选中敌人名照给。"""
+    monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
+    monkeypatch.setattr(
+        omod, 'read_enemy_info_frame',
+        lambda ctx, screen, screen_name=ENEMY_INFO_SCREEN: EnemyInfoFrameReading(
+            selected_enemy='鸣雷造物'),
+    )
+
+    receipt = EnemyInfoObserver().observe(test_context, object(), None)
+
+    assert receipt['extras'] == {'selected_enemy': '鸣雷造物'}, \
+        '难度和词缀一样没读到,三个键同进同退都不出现'
+
+
+def test_encounter_band_unread_gives_null_affixes(
+    test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """遭遇敌人信息画面恒有底部那一栏:难度也没读到时词缀是 null(键还在),不是空列表。"""
+    monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
+    monkeypatch.setattr(
+        omod, 'read_enemy_info_frame',
+        lambda ctx, screen, screen_name=ENCOUNTER_ENEMY_INFO_SCREEN: EnemyInfoFrameReading(),
+    )
+
+    receipt = EncounterEnemyInfoObserver().observe(test_context, object(), None)
+
+    assert receipt['extras']['affixes'] is None and receipt['extras']['tabs'] is None, \
+        '难度没读到词缀是 null;页签一个都没读到是 null'
+    assert set(receipt['extras']) == set(EncounterEnemyInfoObserver.extras_doc)

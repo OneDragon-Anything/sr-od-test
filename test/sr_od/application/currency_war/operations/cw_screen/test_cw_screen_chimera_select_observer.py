@@ -107,3 +107,21 @@ def test_empty_candidates_skip_opts_and_route_clear(test_context: SrTestContext,
     loop._route_clear_stale_payloads('货币战争-备战')
     for name in ('chimera_opts', 'chimera_panel_kind', 'chimera_refresh_left', 'chimera_selected'):
         assert getattr(gs, name).value is None, f'{name} 离屏后应为 None'
+
+def test_extras_nulls_when_unread_and_effect_by_panel() -> None:
+    """空值两态(同一份读数载体,读数对象不动,agent 读的按新口径):
+    两种面板都认不出(标题和候选一样都没读到)panel_kind 是 null;标题、候选没读到是 null;
+    招聘卡的效果没读到是 null,道具卡的 effect 恒空串是规则值。"""
+    from sr_od.application.currency_war.obs.cw_chimera_select_obs import ChimeraCandidate
+
+    reading = mod.ChimeraSelectFrameReading()
+    data = mod.chimera_select_extras_of(reading)
+    assert data['panel_kind'] is None and data['title'] is None and data['candidates'] is None
+    assert reading.title == '' and reading.candidates == [], '读数载体不动'
+
+    card = ChimeraCandidate(name='努努斯', effect='', xy=(960, 620))
+    recruit = mod.ChimeraSelectFrameReading(title='奇兽花园', is_recruit=True, candidates=[card])
+    item = mod.ChimeraSelectFrameReading(title='奇兽饲料', is_recruit=False, candidates=[card])
+    assert mod.chimera_select_extras_of(recruit)['candidates'][0]['effect'] is None
+    assert mod.chimera_select_extras_of(item)['candidates'][0]['effect'] == ''
+    assert mod.chimera_select_extras_of(item)['panel_kind'] == 'item'

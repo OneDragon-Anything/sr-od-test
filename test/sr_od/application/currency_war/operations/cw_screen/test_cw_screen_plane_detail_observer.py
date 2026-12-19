@@ -196,3 +196,10 @@ def test_observer_without_match_or_on_historical_image_gives_extras(
     assert receipt['extras'] == historical['extras'] == {
         'node_types': _NODES_2, 'viewing_plane': 2, 'node_type_label': '首领节点',
         'boss_name': '不死者联盟', 'affixes': ['侵蚀·随从强化', '供不应求']}
+
+def test_extras_affixes_empty_list_kept() -> None:
+    """位面详情的 affixes 空列表照给:可能是这个位面没有词缀,或词缀名没读出来,分不开
+    (本画面这一键值不动,只改字段说明)。"""
+    data = omod.plane_detail_extras_of(omod.PlaneDetailObservation(
+        reading=PlaneDetailFrameReading()))
+    assert data['affixes'] == []

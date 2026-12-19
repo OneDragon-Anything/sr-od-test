@@ -96,7 +96,7 @@ def test_cards_unarchived_writes_nothing(
     assert obs.cards_missing is True and obs.planner is None
     assert match.gs.planner_opts.value is None
     assert receipt['written'] is False and receipt['reason'] == CARDS_UNARCHIVED_REASON
-    assert receipt['extras'] == {'options': []}
+    assert receipt['extras'] == {'options': None}, '一张卡都没读到是 null,不是空列表'
 
 
 def test_without_match_context_or_on_historical_image_writes_nothing(

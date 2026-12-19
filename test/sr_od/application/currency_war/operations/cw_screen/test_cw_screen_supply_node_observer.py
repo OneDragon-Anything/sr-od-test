@@ -47,9 +47,9 @@ _READING = SupplyFrameReading(
 _EXTRAS = {
     'options': [
         {'slot': 1, 'char': '灵砂', 'equip': '和平手枪', 'has_diamond': False,
-         'extra_equips': ('折叠小刀',), 'kind': 'char', 'anchor_text': '灵砂', 'cx': 256, 'cy': 550},
+         'extra_equips': ['折叠小刀'], 'kind': 'char', 'anchor_text': '灵砂', 'cx': 256, 'cy': 550},
         {'slot': 2, 'char': '万敌', 'equip': '轮滑鞋', 'has_diamond': False,
-         'extra_equips': (), 'kind': 'char', 'anchor_text': '万敌', 'cx': 1673, 'cy': 550}],
+         'extra_equips': [], 'kind': 'char', 'anchor_text': '万敌', 'cx': 1673, 'cy': 550}],
     'refresh_left': 1,
     'refresh_point': (1315, 982),
     'node_pos': [1, 5],
@@ -120,7 +120,8 @@ def test_options_unread_skips_report_but_anchor_still_runs(
     assert len(anchors) == 2 and reports == [], '每次调用锚定一次;选项读缺从不上报'
     assert obs.options_unread is True and obs.supply.options == [] and obs.anchor_token == 'reanchor'
     assert receipt['written'] is False and receipt['reason'] == OPTIONS_UNREAD_REASON
-    assert receipt['extras']['options'] == [] and receipt['extras']['refresh_left'] == 2
+    assert receipt['extras']['options'] is None and receipt['extras']['refresh_left'] == 2, \
+        '一列都没读到是 null,不是空列表'
 
 
 def test_node_bar_unread_skips_anchor(
@@ -153,3 +154,27 @@ def test_without_match_context_or_on_historical_image_writes_nothing(
     assert historical['written'] is False and historical['reason'] == OFFLINE_FRAME_REASON
     assert historical['extras'] == no_match['extras'] == _EXTRAS
     assert anchors == [] and reports == []
+def test_extras_maps_four_column_shapes() -> None:
+    """拼读数那一层的四种列形态(读数载体不动,只改给 agent 的那一份):
+
+    - 孤儿列(只认出了装备、卡名行没读到;读数载体的 kind 兜底成 char):kind、char、anchor_text 都是 null;
+    - 卡名行没认成角色名的列(kind 是 unknown):char 是 null;
+    - 武装箱组合卡:char 照旧是空字符串(卡上没有角色,规则值);
+    - 装备没读到的列:equip、extra_equips、has_diamond 都是 null。"""
+    reading = SupplyFrameReading(options=[
+        (SupplyOption(slot=1, char='', equip='和平手枪', has_diamond=True,
+                      extra_equips=('折叠小刀',), kind='char', anchor_text=''), Point(256, 550)),
+        (SupplyOption(slot=2, char='', equip='轮滑鞋', kind='unknown', anchor_text='神秘文字'),
+         Point(608, 550)),
+        (SupplyOption(slot=3, char='', equip='简易武装箱', kind='supply_box',
+                      anchor_text='简易武装箱'), Point(960, 550)),
+        (SupplyOption(slot=4, char='灵砂', equip='', has_diamond=False,
+                      extra_equips=(), kind='char', anchor_text='灵砂'), Point(1312, 550)),
+    ])
+    obs = omod.SupplyNodeObservation(reading=reading, supply=None)
+    cols = omod.supply_node_extras_of(obs)['options']
+    assert cols[0]['kind'] is None and cols[0]['char'] is None and cols[0]['anchor_text'] is None,         '孤儿列:三样都是 null(读数载体的 kind 兜底成 char,拼装层凭卡名行原文是空串认出)'
+    assert cols[0]['equip'] == '和平手枪' and cols[0]['extra_equips'] == ['折叠小刀']         and cols[0]['has_diamond'] is True, '装备读到了照给'
+    assert cols[1]['kind'] == 'unknown' and cols[1]['char'] is None, '卡名行没认成角色名:char 是 null'
+    assert cols[2]['char'] == '', '武装箱组合卡:char 空字符串是规则值'
+    assert (cols[3]['equip'], cols[3]['extra_equips'], cols[3]['has_diamond']) == (None, None, None),         '装备没读到:三样都是 null'

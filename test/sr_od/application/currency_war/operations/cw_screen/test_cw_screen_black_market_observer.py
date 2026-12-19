@@ -86,13 +86,14 @@ def test_observe_reads_once_gives_extras_and_writes_nothing(
 
 def test_nothing_read_gives_nulls(test_context: SrTestContext,
                                   monkeypatch: pytest.MonkeyPatch) -> None:
-    """什么都没读到:金币是 null,两区都是空表(不伪造)。"""
+    """什么都没读到:金币是 null,两区也是 null(不伪造)。"""
     monkeypatch.setattr(test_context, 'cw_match', None, raising=False)
     _install_reading(monkeypatch, BlackMarketFrameReading(), [])
 
     receipt = BlackMarketObserver().observe(test_context, object(), None)
 
-    assert receipt['extras'] == {'gold': None, 'rotation': [], 'signature': []}
+    assert receipt['extras'] == {'gold': None, 'rotation': None, 'signature': None}, \
+        '轮换和招牌一张都没读到是 null,不是空列表'
 
 
 def test_observer_without_match_or_on_historical_image_gives_extras(

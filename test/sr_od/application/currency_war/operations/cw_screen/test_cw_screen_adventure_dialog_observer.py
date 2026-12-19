@@ -6,8 +6,9 @@
   ``adventure_card_opts`` / ``adventure_card_opts_xy``(同序等长),伙伴名不写;
 - 两个子态都不是的帧(箭头不在、选项卡读不出)→ 什么都不写,回执「没写」带本画面的原因;读数照样给;
 - 没有对局上下文、传图片路径读的历史图:都不写;读数照样有;
+- 茶歇对话画面只认得出有箭头的对话页,给 agent 的读数里没有 ``card_options`` 这个键(范围外,键不出现);
 - 选项步档(``货币战争-茶歇对话-选项``,同一对话屏选项卡子态独立画面档)挂同一观察器的子类,
-  读链/extras 全继承:选项档帧照样写卡选项,给 agent 的读数键集不变,读不到的域给 null。
+  读链/回执继承,extras 比对话页多 ``card_options``(选项卡页在这里是识别范围本身)。
 
 上报走真函数;两张茶歇对话存档帧(2026-11-21 入库)与选项步档两帧(2026-12-11 入库)跑真识别。
 """
@@ -22,6 +23,7 @@ from one_dragon.utils import str_utils
 from sr_od.application.currency_war.kernel.cw_game_state import game_state_of
 from sr_od.application.currency_war.operations.cw_screen.cw_screen_adventure_dialog_observer import (
     ADVENTURE_DIALOG_EXTRAS_DOC,
+    ADVENTURE_DIALOG_OPTIONS_EXTRAS_DOC,
     NOTHING_READ_REASON,
     AdventureDialogObserver,
     AdventureDialogOptionsObserver,
@@ -78,8 +80,9 @@ def test_dialog_page_writes_partner_and_card_page_writes_options(
     assert receipt['written'] is True and receipt['reason'] is None
     assert receipt['extras'] == {
         'substate': 'dialog', 'partner_name': obs.dialog.partner_name,
-        'card_options': [], 'advance_point': _ADVANCE_POINT}
-    assert set(receipt['extras']) == set(ADVENTURE_DIALOG_EXTRAS_DOC)
+        'advance_point': _ADVANCE_POINT}
+    assert set(receipt['extras']) == set(ADVENTURE_DIALOG_EXTRAS_DOC), \
+        '茶歇对话画面只认得出有箭头的对话页,选项卡选项这个键怎么读都读不到、不出现'
 
     card_receipt = AdventureDialogObserver().observe(test_context, card_frame, None)
 
@@ -110,7 +113,7 @@ def test_transition_frame_writes_nothing(
     assert match.gs.adventure_partner_name.value is None
     assert match.gs.adventure_card_opts.value in (None, []) and match.gs.adventure_card_opts_xy.value in (None, [])
     assert receipt['written'] is False and receipt['reason'] == NOTHING_READ_REASON
-    assert receipt['extras']['substate'] == 'other' and receipt['extras']['card_options'] == []
+    assert receipt['extras']['substate'] == 'other' and 'card_options' not in receipt['extras']
 
 
 def test_without_match_context_or_on_historical_image_writes_nothing(
@@ -136,14 +139,15 @@ def test_without_match_context_or_on_historical_image_writes_nothing(
 def test_options_screen_observer_writes_card_options(
         test_context: SrTestContext, monkeypatch: pytest.MonkeyPatch) -> None:
     """选项步档:观察器子类挂 ``货币战争-茶歇对话-选项``,两帧(选项卡/选中确认)
-    照样写卡选项进状态容器;给 agent 的读数键集与对话页观察器一致,advance_point
-    读不到给 null(现有 extras 字段不破)。"""
+    照样写卡选项进状态容器;给 agent 的读数键集 = 选项步说明(比对话页多 ``card_options``,
+    选项卡页在这里是识别范围本身),advance_point 读不到给 null。"""
     for frame in (_F_OPT, _F_OPT_CONFIRM):
         if not test_context.has_screen(*frame):
             pytest.skip(f'存档截图缺失:screens/{frame[0]}/{frame[1]}.webp')
     match = _match(test_context, monkeypatch)
 
     assert AdventureDialogOptionsObserver.screen_name == _OPTIONS_SCREEN
+    assert AdventureDialogOptionsObserver.extras_doc is ADVENTURE_DIALOG_OPTIONS_EXTRAS_DOC
 
     for frame in (_F_OPT, _F_OPT_CONFIRM):
         img = test_context.load_screen(*frame)
@@ -152,8 +156,8 @@ def test_options_screen_observer_writes_card_options(
         assert receipt['written'] is True and receipt['reason'] is None, \
             f'{frame}:选项档帧应写状态(有对局上下文 + 实时帧),实际 {receipt["reason"]!r}'
         extras = receipt['extras']
-        assert set(extras) == set(ADVENTURE_DIALOG_EXTRAS_DOC), \
-            '给 agent 的读数键集应与观察器声明一致(现有字段不破)'
+        assert set(extras) == set(ADVENTURE_DIALOG_OPTIONS_EXTRAS_DOC), \
+            '给 agent 的读数键集应与观察器声明一致(选项步比对话页多 card_options)'
         assert extras['substate'] == 'card' and extras['advance_point'] is None, \
             f'{frame}:选项档无箭头,子态应为 card、推进点应为 null'
         opts = list(match.gs.adventure_card_opts.value or [])

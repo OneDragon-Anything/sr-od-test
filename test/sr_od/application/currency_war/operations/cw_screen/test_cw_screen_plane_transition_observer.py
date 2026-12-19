@@ -146,7 +146,8 @@ def test_chain_missing_writes_nothing(
     empty_receipt = PlaneTransitionObserver().observe(test_context, object(), None)
 
     assert empty_receipt['written'] is False and empty_receipt['reason'] == CHAIN_UNREAD_REASON
-    assert empty_receipt['extras'] == {'plane': 2, 'nodes': [], 'chain': None, 'continue_point': None}
+    assert empty_receipt['extras'] == {'plane': 2, 'nodes': None, 'chain': None,
+                                       'continue_point': None}, '一行都没读到是 null,不是空列表'
 
 
 def test_without_match_context_or_on_historical_image_writes_nothing(

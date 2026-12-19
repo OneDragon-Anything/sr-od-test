@@ -133,7 +133,7 @@ def test_options_unread_writes_nothing_but_payload_kept(
     assert obs.options_unread is True and obs.encounter is not None and obs.encounter.options == []
     assert match.gs.encounter.value is None
     assert receipt['written'] is False and receipt['reason'] == OPTIONS_UNREAD_REASON
-    assert receipt['extras']['options'] == []
+    assert receipt['extras']['options'] is None, '一张候选卡都没读到是 null,不是空列表'
 
 
 def test_without_match_context_or_on_historical_image_writes_nothing(

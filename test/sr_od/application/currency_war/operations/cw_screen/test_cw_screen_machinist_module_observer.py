@@ -123,3 +123,19 @@ def test_empty_candidates_skip_opts_but_write_ready(test_context: SrTestContext,
     for name in ('machinist_module_opts', 'machinist_module_selected_slot',
                  'machinist_module_ready'):
         assert getattr(gs, name).value is None, f'{name} 离屏后应为 None'
+
+def test_extras_nulls_when_unread_and_desc_null() -> None:
+    """空值两态(同一份读数载体,读数对象不动,agent 读的按新口径):
+    候选一张都没读到 candidates 是 null,border_orphan 的检查没跑也是 null;
+    候选卡的效果文字没读到是 null。"""
+    from sr_od.application.currency_war.obs.cw_machinist_module_obs import MachinistModuleCandidate
+
+    reading = mod.MachinistModuleFrameReading(border_orphan=False)
+    data = mod.machinist_module_extras_of(reading)
+    assert data['candidates'] is None and data['border_orphan'] is None
+
+    with_card = mod.MachinistModuleFrameReading(
+        candidates=[MachinistModuleCandidate(name='火药味', cx=100, cy=200, desc='')])
+    got = mod.machinist_module_extras_of(with_card)['candidates']
+    assert got[0]['desc'] is None
+    assert with_card.candidates[0].desc == '', '读数载体不动'

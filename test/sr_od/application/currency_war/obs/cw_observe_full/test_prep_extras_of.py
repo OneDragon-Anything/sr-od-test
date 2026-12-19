@@ -1,4 +1,6 @@
-"""把一帧读数拼成给 agent 看的结果 ``prep_extras_of``:金币读数 ``gold``、标量键的可读位、``bench`` 的键集。
+"""把一帧读数拼成给 agent 看的结果 ``prep_extras_of``:金币读数 ``gold``、标量键的可读位、``bench`` 的键集,
+以及空值两态(读了、确实没有 → 空列表/空字符串/false;没读到 → null,规范出处 architecture.md
+「画面观察器」一节「给 agent 的读数不补默认值」)。
 
 锁的设计约定(契约正文 = ``cw_observe_full.PREP_EXTRAS_DOC``;规范出处 flow/screen-op.md
 「观察事实双面同集」里的「MCP 侧零推算」与「给 agent 的读数不补默认值」):标量读得到,给这一帧读到的值;
@@ -12,6 +14,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -22,6 +25,7 @@ from sr_od.application.currency_war.kernel.cw_game_state import (
     Unit,
 )
 from sr_od.application.currency_war.kernel.cw_vocab import ShopCard
+from sr_od.application.currency_war.obs import cw_equipment
 from sr_od.application.currency_war.obs import cw_observe_full as mod
 from sr_od.application.currency_war.obs.cw_observation import GameStateReadReceipt
 
@@ -199,3 +203,104 @@ def test_prep_extras_of_bench_all_empty_only_when_judged(
     for full_read in (True, False):
         data = mod.prep_extras_of(reading, full_read=full_read)['bench']
         assert (None if data is None else [s['kind'] for s in data['slots']]) == expected
+
+
+# ===== 空值两态:读了、确实没有 → 空值;没读到 → null(契约 = PREP_EXTRAS_DOC / SHOP_OPEN_EXTRAS_DOC 各键条) =====
+
+def test_prep_extras_of_equips_null_when_unread() -> None:
+    """上阵行的 ``equips``:装备没读(``occupied_equips`` 是 None,装备模板未加载)是 null;
+    读到了、没穿装备是 []。同一份读数载体,读数对象本身一个不动。"""
+    reading = mod.PrepFrameReading(
+        light=mod.PrepFrameLight(), read_receipt=GameStateReadReceipt(),
+        portraits_loaded=True,
+        front_hits=[(1, Unit('绯英', star=2))], back_hits=[], back_layout_slots=6)
+    data = mod.prep_extras_of(reading, full_read=True)
+    assert data['front_line'][0]['unit']['equips'] is None, '装备没读是 null'
+    assert reading.occupied_equips is None, '读数载体不动'
+
+    worn = replace(reading, occupied_equips={})
+    assert mod.prep_extras_of(worn, full_read=True)['front_line'][0]['unit']['equips'] == [], \
+        '读到了、没穿装备是 []'
+    equipped = replace(reading, occupied_equips={('front', 1): ['随便骰子']})
+    assert mod.prep_extras_of(equipped, full_read=True)['front_line'][0]['unit']['equips'] == ['随便骰子']
+
+
+def test_prep_extras_of_owned_element_nulls_when_name_unrecognized() -> None:
+    """``owned_equips`` 元素:名字没认出时 category、advanced 是 null,名字没认出、角标也没有时
+    basic_names 是 null;认出的装备照给。badge 的空字符串照旧:这件装备真没有角标。"""
+    reading = mod.PrepFrameReading(
+        light=mod.PrepFrameLight(), read_receipt=GameStateReadReceipt(),
+        owned_hits=[(cw_equipment.EQUIP_UNKNOWN, (1740, 210), 50, '', ()),
+                    ('和平手枪', (1800, 300), 48, '', ())])
+    got = mod.prep_extras_of(reading, full_read=True)['owned_equips']
+    assert (got[0]['category'], got[0]['advanced'], got[0]['basic_names']) == (None, None, None), \
+        '名字没认出(角标也没有):三样都是 null'
+    assert got[1]['category'] == '简易装备' and got[1]['advanced'] is False, '认出的装备照给'
+
+
+def test_prep_extras_of_reverse_empty_lists() -> None:
+    """反向三处:装备栏、晶矿、武装箱「一个都没有」给空列表,不给 null。
+    被挡的帧上空清单不算数,给 null;武装箱跟着备战席视图走,视图不在(这一排没读成、
+    一格都没占着,两种分不开)也是 null。"""
+    def _reading(**kw) -> mod.PrepFrameReading:
+        fields = dict(light=mod.PrepFrameLight(), read_receipt=GameStateReadReceipt(),
+                      owned_hits=[],
+                      bench_view=BenchView(slots=[BenchSlot(kind='empty')] * 9))
+        fields.update(kw)
+        return mod.PrepFrameReading(**fields)
+
+    clean = mod.prep_extras_of(_reading(), full_read=True)
+    assert clean['owned_equips'] == [] and clean['reward_ores'] == [] and clean['armory_boxes'] == []
+
+    blocked = mod.prep_extras_of(_reading(prep_block='upper:货币战争-角色详情', bench_view=None),
+                                 full_read=True)
+    assert blocked['owned_equips'] is None and blocked['reward_ores'] is None, '被挡的帧上空清单不算数'
+    assert blocked['armory_boxes'] is None, '被挡的帧备战席没判,视图不在'
+
+    no_bench = mod.prep_extras_of(_reading(bench_view=None), full_read=True)
+    assert no_bench['armory_boxes'] is None, '视图不在:没读成或一格都没占着,分不开,给 null'
+    assert no_bench['owned_equips'] == [] and no_bench['reward_ores'] == []
+
+    found = mod.prep_extras_of(
+        _reading(armory_boxes=[(8, SimpleNamespace(x=1312, y=912), '特权武装箱')],
+                 light=mod.PrepFrameLight(ores_raw=[('gray', SimpleNamespace(x=1316, y=284), 18)])),
+        full_read=True)
+    assert found['armory_boxes'] == [{'slot': 8, 'name': '特权武装箱', 'cx': 1312, 'cy': 912}]
+    assert found['reward_ores'] == [{'color': 'gray', 'cx': 1316, 'cy': 284, 'r': 18}]
+
+
+def test_prep_extras_of_blocked_frame_gives_null_for_misses() -> None:
+    """被挡的帧(prep_block 非空):横幅没找到、面板没匹配到的「在不在」量是 null;找到了的照给。
+    干净帧上没找到就是 false。读数载体上的对象不动(写对局状态那一步读的是同一个)。"""
+    miss = {'present': False, 'cx': None, 'cy': None}
+    hit = {'present': True, 'cx': 400, 'cy': 372}
+    reading = mod.PrepFrameReading(
+        light=mod.PrepFrameLight(), read_receipt=GameStateReadReceipt(),
+        bench_overflow=False, rail_shop=miss, moon_game=miss, elation_banner=hit,
+        chimera_garden={'present': False, 'layout': 'known', 'capacity': 4},
+        prep_block='upper:货币战争-角色详情')
+    data = mod.prep_extras_of(reading, full_read=True)
+    assert data['bench_overflow'] is None, '被挡的帧没找到横幅是 null'
+    assert data['rail_shop']['present'] is None and data['moon_game']['present'] is None
+    assert data['chimera_garden']['present'] is None
+    assert data['elation_banner']['present'] is True, '找到了的照给'
+    assert reading.rail_shop['present'] is False, '读数载体上的对象不动'
+
+    clean = mod.prep_extras_of(replace(reading, prep_block=None), full_read=True)
+    assert clean['bench_overflow'] is False and clean['rail_shop']['present'] is False, \
+        '干净帧上没找到就是 false'
+    full_hit = mod.prep_extras_of(replace(reading, bench_overflow=True), full_read=True)
+    assert full_hit['bench_overflow'] is True, '被挡的帧上找到了的照给'
+
+
+def test_prep_extras_of_shop_card_name_null_when_unread() -> None:
+    """商店牌的名字:阿哈装备卡、特殊效果卡的名字没读到(空串)是 null;faction 空串是规则值
+    (装备无阵营),不动。"""
+    reading = mod.PrepFrameReading(
+        light=mod.PrepFrameLight(shop_open=True),
+        read_receipt=GameStateReadReceipt(shop=[ShopSlot(kind='content', card=ShopCard(
+            x=100, slot=1, faction='', name='', cost=9, star=2, cost_source='roster',
+            card_type='aha_equip'))]))
+    got = mod.shop_open_extras_of(reading)['shop_cards'][0]['card']
+    assert got['name'] is None, '名字没读到(空串)是 null'
+    assert got['faction'] == ''

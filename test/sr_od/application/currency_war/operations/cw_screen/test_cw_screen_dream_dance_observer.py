@@ -113,3 +113,12 @@ def test_empty_candidates_skip_opts_but_write_ready(test_context: SrTestContext,
     loop._route_clear_stale_payloads('货币战争-备战')
     for name in ('dream_dance_opts', 'dream_dance_selected_slots', 'dream_dance_ready'):
         assert getattr(gs, name).value is None, f'{name} 离屏后应为 None'
+
+def test_extras_null_when_unread_and_kept_values() -> None:
+    """空值两态(同一份读数载体,读数对象不动,agent 读的按新口径):
+    候选一张都没读到是 null;ready 照给;selected_slots 的空列表照给(还没选舞伴是真值)。"""
+    reading = mod.DreamDanceFrameReading(ready=True)
+    data = mod.dream_dance_extras_of(reading)
+    assert data['candidates'] is None
+    assert data['ready'] is True and data['selected_slots'] == []
+    assert reading.candidates == [], '读数载体不动'
