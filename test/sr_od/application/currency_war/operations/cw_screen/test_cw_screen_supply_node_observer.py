@@ -154,6 +154,8 @@ def test_without_match_context_or_on_historical_image_writes_nothing(
     assert historical['written'] is False and historical['reason'] == OFFLINE_FRAME_REASON
     assert historical['extras'] == no_match['extras'] == _EXTRAS
     assert anchors == [] and reports == []
+
+
 def test_extras_maps_four_column_shapes() -> None:
     """拼读数那一层的四种列形态(读数载体不动,只改给 agent 的那一份):
 
@@ -173,8 +175,14 @@ def test_extras_maps_four_column_shapes() -> None:
     ])
     obs = omod.SupplyNodeObservation(reading=reading, supply=None)
     cols = omod.supply_node_extras_of(obs)['options']
-    assert cols[0]['kind'] is None and cols[0]['char'] is None and cols[0]['anchor_text'] is None,         '孤儿列:三样都是 null(读数载体的 kind 兜底成 char,拼装层凭卡名行原文是空串认出)'
-    assert cols[0]['equip'] == '和平手枪' and cols[0]['extra_equips'] == ['折叠小刀']         and cols[0]['has_diamond'] is True, '装备读到了照给'
+    assert (
+        cols[0]['kind'] is None and cols[0]['char'] is None and cols[0]['anchor_text'] is None
+    ), '孤儿列:三样都是 null(读数载体的 kind 兜底成 char,拼装层凭卡名行原文是空串认出)'
+    assert (cols[0]['equip'] == '和平手枪'
+            and cols[0]['extra_equips'] == ['折叠小刀']
+            and cols[0]['has_diamond'] is True), '装备读到了照给'
     assert cols[1]['kind'] == 'unknown' and cols[1]['char'] is None, '卡名行没认成角色名:char 是 null'
     assert cols[2]['char'] == '', '武装箱组合卡:char 空字符串是规则值'
-    assert (cols[3]['equip'], cols[3]['extra_equips'], cols[3]['has_diamond']) == (None, None, None),         '装备没读到:三样都是 null'
+    assert (
+        (cols[3]['equip'], cols[3]['extra_equips'], cols[3]['has_diamond']) == (None, None, None)
+    ), '装备没读到:三样都是 null'
