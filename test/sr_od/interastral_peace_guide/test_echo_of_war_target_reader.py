@@ -74,7 +74,7 @@ def test_scrolled_bottom_frame(read_scrolled_bottom: EchoOfWarTargetReading) -> 
 
 @pytest.mark.parametrize(('text', 'expected_name'), [
     ('贪欢的月亮', '贪欢的月亮'),
-    ('蛀星的旧魇', '蛀星的旧靥'),
+    ('蛀星的旧魇', '蛀星的旧魇'),
     ('不死的神寔', '不死的神实'),
     ('镜流', None),
 ])
