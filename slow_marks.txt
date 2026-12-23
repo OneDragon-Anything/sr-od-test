@@ -1,0 +1,34 @@
+# 慢桶名单:全量里实测达到 2 秒的用例,一行一条 nodeid 后缀,conftest 按后缀匹配注入 slow 标记。
+# 快速集带 -m "not slow" 跳过这些;全量不带筛选,全部都跑。
+# 巡检:uv run pytest sr-od-test/ -q --durations=100 --durations-min=1.5(缓存热、机器空闲时量);
+# 过线的补进来,提速到线以下的摘掉。
+test/one_dragon/base/controller/test_stop_guard.py::test_round_wait_not_shortcircuited_in_idle_stop
+test/sr_od/application/cultivation/light_cone/operations/test_equip_light_cone.py::test_locate_on_fixtures
+test/sr_od/application/cultivation/light_cone/operations/test_light_cone_list_recognizer.py::test_cone_recognizer
+test/sr_od/application/cultivation/light_cone/operations/test_light_cone_owner_match.py::test_owner_true_badges
+test/sr_od/application/cultivation/relic/operations/test_equip_relic.py::test_locate_on_fixture
+test/sr_od/application/cultivation/relic/operations/test_relic_owner_match.py::test_owner_true_badges
+test/sr_od/application/currency_war/kernel/test_cw_modal_first_screens.py::test_modal_first_snapshot_no_flip
+test/sr_od/application/currency_war/obs/cw_identity_obs/test_identify_bench_row.py::test_slot_seen_as_item_skips_upscale[full-library]
+test/sr_od/application/currency_war/obs/test_cw_observe_full.py::test_read_prep_frame_parallel_equals_serial[pepe]
+test/sr_od/application/currency_war/obs/test_cw_observe_full.py::test_read_prep_frame_parallel_equals_serial[priv_box]
+test/sr_od/application/currency_war/operations/cw_screen/cw_screen_prep_observer/test_battle_prep_observers.py::test_clean_select_hero_frame_written_once
+test/sr_od/application/currency_war/operations/cw_screen/cw_screen_prep_observer/test_battle_prep_observers.py::test_clean_skip_frame_written_once
+test/sr_od/application/currency_war/operations/cw_op/test_cw_open_tea_break_reward.py::test_clicks_archive_center_once_and_reports
+test/sr_od/application/currency_war/operations/cw_op/test_cw_open_tea_break_reward.py::test_sim_skips_click_but_still_reports
+test/sr_od/application/currency_war/operations/cw_op/test_cw_open_tea_break_reward.py::test_without_match_context_data_is_empty
+test/sr_od/application/currency_war/operations/cw_screen/cw_screen_prep_observer/test_convert_marker_reread.py::test_convert_marker_read_on_archived_frame[marker-off-phainon-deployed]
+
+test/sr_od/application/currency_war/obs/cw_identity_obs/test_after_bench_row_read.py::test_live_frame_still_unknown_when_second_frame_is_the_same
+test/sr_od/application/currency_war/obs/test_cw_chimera_banner_obs.py::TestE2EOnArchivedFrames::test_absent_frame_family_all_false
+# 下面两条的参数 id 是中文:pytest 把 nodeid 里的非 ASCII 参数 id 转成 \uXXXX 转义,后缀照实写
+test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_merge_window_reports_occupied_unrecognized_bench_as_unknown[\u7b2c6\u683c\u8ba4\u4e0d\u51fa]
+test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_merge_window_reports_occupied_unrecognized_bench_as_unknown[\u524d6\u683c\u8ba4\u4e0d\u51fa]
+test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_vacant_bench_outside_merge_window_is_nine_empty_slots
+test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_back_row_slots_that_cannot_be_recognized_are_unknown
+test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_back_occupancy_follows_current_layout_so_cross_check_is_clean
+test/sr_od/application/currency_war/operations/cw_screen/cw_screen_prep_observer/test_observe_prep_screen.py::test_observer_and_screen_op_write_same_fields
+test/sr_od/application/treasures_lightward/operations/anomaly_arbitration/test_aa_battle.py::test_battle_evidence_and_animation_frames
+test/sr_od/application/treasures_lightward/operations/anomaly_arbitration/test_team_fill.py::test_fill_flow_clicks_trash_and_first_slot
+test/sr_od/application/treasures_lightward/operations/test_row_slot_fill.py::test_arc_return_to_top_fixed_drags
+test/sr_od/application/currency_war/obs/cw_observe_full/test_read_prep_frame.py::test_owned_band_tools_reach_extras

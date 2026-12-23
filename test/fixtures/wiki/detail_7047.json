@@ -1,0 +1,176 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "content": {
+      "id": 7047,
+      "title": "开拓者•欢愉",
+      "content": "",
+      "ext": "{\"c_18\":{\"filter\":{\"text\":\"[\\\"星级/五星\\\",\\\"命途/欢愉\\\",\\\"属性/雷\\\"]\"},\"picture\":{\"list\":[\"https://act-upload.mihoyo.com/sr-wiki/2026/05/13/276833758/a61bd6b74c1551701baf99b32191ddf1_3022196791067652721.png\"]}}}",
+      "author_name": "浅月本月月",
+      "editor_name": "小笙路过此地",
+      "ctime": "2026-03-13 09:56:24",
+      "mtime": "2026-11-11 09:36:12",
+      "version": 16,
+      "icon": "https://act-upload.mihoyo.com/sr-wiki/2026/03/13/276833758/fa9055ca379e68a6840a7d6927d6705b_8811552379912405059.png",
+      "summary": "角色-开拓者•欢愉（男）",
+      "url": "",
+      "type": 0,
+      "bbs_url": "",
+      "article_user_name": "",
+      "article_time": "0",
+      "avatar_url": "",
+      "contents": [],
+      "forbid_correct_error": false,
+      "tmp_type": "RpgTemplateTypeGoldTemp",
+      "rpg_new_tmp_content": {
+        "type": "role",
+        "base": {
+          "userInfo": {
+            "avatarId": "8009",
+            "name": "开拓者•欢愉",
+            "icon": "https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/e2324a4e5705a84c7453bbba572c342a_1536199543166355797.png",
+            "figurePath": "https://act-upload.mihoyo.com/sr-wiki/2026/04/22/276833758/d13fbcc090dd6ceb8a35558b237617c6_440811695339746929.png",
+            "baseType": "Elation",
+            "elementId": "lightning",
+            "rarity": 5,
+            "isFigurePath": true
+          }
+        },
+        "modules": [
+          {
+            "id": "13",
+            "name": "角色行迹",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "trace_graph",
+                "layout": "",
+                "data": "{\"path\":\"elation\",\"points\":[{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/10/276833758/5d11aaba531b3f19ffa3ba4e035c6fd7_7073402249608215311.png\",\"tag\":\"普攻\",\"name\":\"此即应援\",\"tableData\":{\"rows\":[[\"等级1\",\"50%\"],[\"等级2\",\"60%\"],[\"等级3\",\"70%\"],[\"等级4\",\"80%\"],[\"等级5\",\"90%\"],[\"等级6\",\"100%\"],[\"等级7\",\"110%\"]],\"headers\":[\"等级\",\"数值1\"]},\"subList\":[{\"subTag\":[\"单攻\",\"回能 20\",\"削韧 10\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":960,\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/11/276833758/c8ea63b6b058b56e0503a11d8cd9590f_3529102146050862463.webp\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/11/276833758/c8ea63b6b058b56e0503a11d8cd9590f_3529102146050862463.webp\",\"subDesc\":\"<p>对指定敌方单体造成等同于开拓者<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【50%/100%】</strong></span>攻击力的雷属性伤害。</p>\"}]},{\"tableData\":{\"headers\":[\"等级\",\"数值1\"],\"rows\":[[\"等级1\",\"30%\"],[\"等级2\",\"33%\"],[\"等级3\",\"36%\"],[\"等级4\",\"39%\"],[\"等级5\",\"42%\"],[\"等级6\",\"45%\"],[\"等级7\",\"48.75%\"],[\"等级8\",\"52.5%\"],[\"等级9\",\"56.25%\"],[\"等级10\",\"60%\"],[\"等级11\",\"63%\"],[\"等级12\",\"66%\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/10/276833758/af47483aa5ea40d7820b13470c21b478_6358258790539984230.png\",\"name\":\"风暴甚是喧嚣\",\"tag\":\"战技\",\"subList\":[{\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/11/276833758/cda9787543335fd72dd22c23c6e5f317_6605213229149241333.webp\",\"subDesc\":\"<p>对敌方全体造成等同于开拓者<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【30%/60%】</strong></span>攻击力的雷属性伤害，获得20点[好活当赏]。</p>\",\"subTag\":[\"群攻\",\"回能 30\",\"削韧 20\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/11/276833758/cda9787543335fd72dd22c23c6e5f317_6605213229149241333.webp\",\"width\":960,\"height\":514}},\"specialTag\":\"\"}]},{\"subList\":[{\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/11/276833758/0f3bfd62058f0896c3a263bcd6bcac25_5300647251709657382.webp\",\"subDesc\":\"<p>获得5个笑点，使指定我方单体暴击伤害提高<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【30%/50%】</strong></span>，持续3回合，并解除该目标的控制类负面状态。<br>若目标拥有欢愉技，目标额外获得10点【好活当赏】，并使其立即施放1次固定计入20笑点的欢愉技，若欢愉技施放前敌方目标被消灭则对新入场的敌方目标发动欢愉技。<br>若目标不拥有欢愉技，使其行动提前50%。</p>\",\"subTag\":[\"辅助\",\"回能 5\",\"能量 160\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":960,\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/11/276833758/0f3bfd62058f0896c3a263bcd6bcac25_5300647251709657382.webp\"}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/10/276833758/980bb0831edad9851fa4f1936b3c8eae_7815127319364592121.png\",\"tag\":\"终结技\",\"name\":\"放心飞，开拓永相随！\",\"tableData\":{\"headers\":[\"等级\",\"数值1\"],\"rows\":[[\"等级1\",\"30%\"],[\"等级2\",\"32%\"],[\"等级3\",\"34%\"],[\"等级4\",\"36%\"],[\"等级5\",\"38%\"],[\"等级6\",\"40%\"],[\"等级7\",\"42.5%\"],[\"等级8\",\"45%\"],[\"等级9\",\"47.5%\"],[\"等级10\",\"50%\"],[\"等级11\",\"52%\"],[\"等级12\",\"54%\"]]}},{\"tag\":\"天赋\",\"subList\":[{\"subDesc\":\"<p>施放攻击后，固定恢复10点能量并获得3个笑点。<br>开拓者持有【好活当赏】时，战技对敌方全体额外造成<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【15%/30%】</strong></span>的雷属性欢愉伤害，此伤害使用我方最高的【好活当赏】数值计算。</p>\",\"subTag\":[\"辅助\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\",\"15%\"],[\"等级2\",\"16.5%\"],[\"等级3\",\"18%\"],[\"等级4\",\"19.5%\"],[\"等级5\",\"21%\"],[\"等级6\",\"22.5%\"],[\"等级7\",\"24.38%\"],[\"等级8\",\"26.25%\"],[\"等级9\",\"28.13%\"],[\"等级10\",\"30%\"],[\"等级11\",\"31.5%\"],[\"等级12\",\"32%\"]],\"headers\":[\"等级\",\"数值1\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/10/276833758/66baf37ac7db318f75bafe8bd0ff2b06_1944446551321398712.png\",\"name\":\"英雄一笑，生死难料\"},{\"tag\":\"秘技\",\"subList\":[{\"subDesc\":\"<p>使用秘技后随机获得以下1种效果:<br>小概率获得【开怀大笑】:欢愉度提高30%。<br>大概率获得【忍俊不禁】:欢愉度提高20%。<br>下一次战斗开始时，使我方全体提高对应数值的欢愉度，持续3回合。</p>\",\"subTag\":[\"强化\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":960,\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2026/06/12/281496331/bcaf758708468a928d1ccfe16c84b4da_5656410627516255002.webp\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2026/06/12/281496331/bcaf758708468a928d1ccfe16c84b4da_5656410627516255002.webp\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/10/276833758/f3328dda579d965e817f2a7e8e724f2a_1815195810015906550.png\",\"name\":\"燃起来了！\"},{\"name\":\"快哉快哉\",\"tag\":\"额外能力\",\"subList\":[{\"image\":\"\",\"subDesc\":\"<p>若开拓者的攻击力高于1000点，每超过200点攻击力可使自身欢愉度提高10%，最多提高60%。</p>\",\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/ef8af400b97ebd006340a85a54d2827f_4462139620852077021.png\"},{\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>自身暴击率提高15%。施放终结技后，为我方恢复1个战技点。</p>\",\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}}}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/29fff8c0c447bda9a2c363df8e6c99fb_464378513561216375.png\",\"name\":\"跟你爆了\",\"tag\":\"额外能力\"},{\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/e4d98e62fc0ef6471751d34fcd127fe9_1510888319268497203.png\",\"name\":\"阿哈咬它！\",\"tag\":\"额外能力\",\"subList\":[{\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>我方目标施放欢愉技后，开拓者下一次施放战技时额外获得2点【好活当赏】。</p>\",\"subTag\":[\"角色晋阶6\"],\"subTitle\":\"\"}]},{\"subList\":[{\"subDesc\":\"<p>攻击力提高4%</p>\",\"subTag\":[\"角色等级1\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/96bc14c867b1f6bb4d9de1e06c26d35a_8087558238054627627.png\",\"name\":\"攻击强化\",\"tag\":\"属性加成\"},{\"name\":\"暴击率强化\",\"tag\":\"属性加成\",\"subList\":[{\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>暴击率提高2.7%</p>\",\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/0fa12b819a8ac8a1df5e3fe7fa53e1c6_8254146809219365191.png\"},{\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"subTag\":[\"角色晋阶3\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/96bc14c867b1f6bb4d9de1e06c26d35a_8358787223272924108.png\"},{\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/24c6467ccc162e84ae7a7b58c3122523_1503469539839050007.png\",\"name\":\"暴击伤害强化\",\"tag\":\"属性加成\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>暴击伤害提高5.3%</p>\",\"subTag\":[\"角色晋阶3\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}}}]},{\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/96bc14c867b1f6bb4d9de1e06c26d35a_2490600834097846609.png\",\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"subDesc\":\"<p>攻击力提高6%</p>\",\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}]},{\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>暴击率提高4%</p>\",\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}}}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/0fa12b819a8ac8a1df5e3fe7fa53e1c6_2047570763132900399.png\",\"name\":\"暴击率强化\",\"tag\":\"属性加成\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/96bc14c867b1f6bb4d9de1e06c26d35a_9173130780162119670.png\",\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高6%</p>\",\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]}},{\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/24c6467ccc162e84ae7a7b58c3122523_4271109367379896506.png\",\"name\":\"暴击伤害强化\",\"tag\":\"属性加成\",\"subList\":[{\"subTag\":[\"角色晋阶6\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>暴击伤害提高8%</p>\"}]},{\"name\":\"暴击率强化\",\"tag\":\"属性加成\",\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>暴击率提高5.3%</p>\",\"subTag\":[\"角色等级75\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/0fa12b819a8ac8a1df5e3fe7fa53e1c6_2298394828349132185.png\"},{\"tag\":\"属性加成\",\"subList\":[{\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>攻击力提高8%</p>\",\"subTag\":[\"角色等级80\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/16/331632599/96bc14c867b1f6bb4d9de1e06c26d35a_3602162774769764452.png\",\"name\":\"攻击强化\"},{\"subList\":[{\"imageMeta\":{\"image\":{\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/11/276833758/7624b44a994752b5fae43ddf83eb53e0_1924723505553422628.webp\",\"width\":960}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/11/276833758/7624b44a994752b5fae43ddf83eb53e0_1924723505553422628.webp\",\"subDesc\":\"<p>造成8次伤害，每次对敌方随机单体造成<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【10%/20%】</strong></span>的雷属性欢愉伤害。最后造成<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【30%/60%】</strong></span>的雷属性欢愉伤害，由敌方全体均分。</p>\",\"subTag\":[\"群攻\",\"回能 5\",\"削韧 20\",\"参演编号 120\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\",\"10%\",\"30%\"],[\"等级2\",\"11%\",\"33%\"],[\"等级3\",\"12%\",\"36%\"],[\"等级4\",\"13%\",\"39%\"],[\"等级5\",\"14%\",\"42%\"],[\"等级6\",\"15%\",\"45%\"],[\"等级7\",\"16.25%\",\"48.75%\"],[\"等级8\",\"17.5%\",\"52.5%\"],[\"等级9\",\"18.75%\",\"56.25%\"],[\"等级10\",\"20%\",\"60%\"],[\"等级11\",\"21%\",\"63%\"],[\"等级12\",\"22%\",\"66%\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/04/10/276833758/b61856193b1dd089098dd13ca02fd54e_969984584413524370.png\",\"name\":\"我说欢愉，你耳朵聋吗？\",\"tag\":\"欢愉技\"},{\"icon\":\"\",\"name\":\"\",\"tag\":\"忆灵天赋\",\"subList\":[{\"subDesc\":\"\",\"subTag\":[],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\"],[\"等级2\"],[\"等级3\"],[\"等级4\"],[\"等级5\"],[\"等级6\"],[\"等级7\"]]}},{\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p></p>\",\"subTag\":[],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/10/30/276833758/d9d39c2ee98c44b3a7867ccbf22e052d_264229558655505063.png\",\"name\":\"*相关技能数据未公开或无此技能\",\"tag\":\"额外能力\"}],\"roleId\":\"8009\"}",
+                "style": ""
+              }
+            ]
+          }
+        ],
+        "tabs": [
+          {
+            "tabId": "11",
+            "tabName": "基础信息",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "11",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "12",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "13",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "14",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "11",
+                "name": "基础信息",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "12",
+            "tabName": "养成攻略",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "15",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "16",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "17",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "18",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "12",
+                "name": "养成攻略",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "13",
+            "tabName": "角色百科",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "19",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "20",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "21",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "22",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "23",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "24",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "96",
+                "name": "角色百科",
+                "parentGroupId": "0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "channel_list": [
+      {
+        "slice": [
+          {
+            "channel_id": 18,
+            "name": "角色",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"4\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"largeModelCard\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[{\\\"label\\\":\\\"属性\\\",\\\"children\\\":[{\\\"label\\\":\\\"物理\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"火\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"冰\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"雷\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"风\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"量子\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚数\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"命途\\\",\\\"children\\\":[{\\\"label\\\":\\\"毁灭\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"巡猎\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"智识\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"同谐\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚无\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"存护\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"丰饶\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"记忆\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"欢愉\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"星级\\\",\\\"children\\\":[{\\\"label\\\":\\\"五星\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"四星\\\",\\\"children\\\":[]}]}]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"/sr/wiki/channel/map/17/18?bbs_presentation_style=no_header\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"首页更多文案\",\"attribute_key\":\"home_more_text\",\"value\":\"\"}]",
+            "is_hidden": false
+          },
+          {
+            "channel_id": 17,
+            "name": "游戏图鉴",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"3\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"filter\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"https://act-upload.mihoyo.com/sr-wiki/2023/04/23/288909604/19f8d946ec0c9e85d6efce68f8765bbf_3995531572424969981.png\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"}]",
+            "is_hidden": false
+          }
+        ]
+      }
+    ]
+  }
+}

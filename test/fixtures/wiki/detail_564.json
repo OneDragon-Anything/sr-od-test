@@ -1,0 +1,202 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "content": {
+      "id": 564,
+      "title": "白露",
+      "content": "",
+      "ext": "{\"c_18\":{\"filter\":{\"text\":\"[\\\"属性/雷\\\",\\\"命途/丰饶\\\",\\\"星级/五星\\\"]\"},\"picture\":{\"list\":[\"https://act-upload.mihoyo.com/sr-wiki/2025/09/18/159300832/b6c281639035daf378fe2baf491d35f0_6653311081406149192.png\"]}}}",
+      "author_name": "饺子不吃瑶瑶",
+      "editor_name": "是寂爱爱",
+      "ctime": "2023-02-06 15:20:11",
+      "mtime": "2025-09-20 22:57:51",
+      "version": 66,
+      "icon": "https://act-upload.mihoyo.com/sr-wiki/2025/09/20/159300832/f697137404857d5a09d87eebc5b732ca_7537532264207582713.png",
+      "summary": "角色-白露",
+      "url": "",
+      "type": 0,
+      "bbs_url": "",
+      "article_user_name": "",
+      "article_time": "0",
+      "avatar_url": "",
+      "contents": [],
+      "forbid_correct_error": false,
+      "tmp_type": "RpgTemplateTypeGoldTemp",
+      "rpg_new_tmp_content": {
+        "type": "role",
+        "base": {
+          "userInfo": {
+            "avatarId": "0",
+            "name": "白露",
+            "icon": "https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/d0196e0bb02471504051ae478c733f4d_4366132547741574334.png",
+            "figurePath": "https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/543fbe873e6d21cf3d730bc69c5b4226_2572490326282665270.png",
+            "baseType": "",
+            "elementId": "",
+            "rarity": 5,
+            "isFigurePath": true
+          }
+        },
+        "modules": [
+          {
+            "id": "12",
+            "name": "角色晋阶",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "role_ascension",
+                "layout": "",
+                "data": "{\"list\":[{\"materials\":[{\"amount\":\"65\",\"checked\":true,\"title\":\"往日之影的雷冠\",\"status\":\"ContentStatusOnline\",\"id\":477,\"base\":{},\"record_id\":0,\"version\":13,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/a770d06142e6e3449077552745a5159e_9098879109028184664.png\",\"originIdx\":0,\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}]},{\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/351bda02eb1c0dc1f3ad8653876e38bc_7794136576575408863.png\",\"checked\":true,\"base\":{},\"record_id\":0,\"amount\":\"15\",\"status\":\"ContentStatusOnline\",\"title\":\"蠢动原核\",\"id\":381,\"version\":14,\"originIdx\":0},{\"status\":\"ContentStatusOnline\",\"record_id\":0,\"base\":{},\"id\":199,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/40324873310401eb0bf26afd25e51a04_6453533828585706333.png\",\"originIdx\":0,\"title\":\"微光原核\",\"version\":15,\"amount\":\"15\",\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"checked\":true},{\"amount\":\"15\",\"status\":\"ContentStatusOnline\",\"version\":18,\"record_id\":0,\"originIdx\":0,\"title\":\"熄灭原核\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/04/4852126/464dba3c47cbfcf334eddc69d2d1ca11_4347277916402301771.png\",\"checked\":true,\"id\":51,\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"base\":{}},{\"record_id\":0,\"checked\":true,\"version\":8,\"status\":\"ContentStatusOnline\",\"title\":\"信用点\",\"id\":204,\"amount\":\"308000\",\"base\":{},\"originIdx\":1,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_id\":20,\"channel_name\":\"养成材料\"}]}],\"attr\":[{\"key\":\"生命值\",\"value\":[\"176\"]},{\"value\":[\"76\"],\"key\":\"攻击力\"},{\"key\":\"防御力\",\"value\":[\"66\"]},{\"key\":\"速度\",\"value\":[\"98\"]}],\"tab_id\":\"1752902880359_0\",\"tabName\":\"1级属性/晋阶所需材料\"},{\"tabName\":\"80级属性\",\"materials\":[],\"attr\":[{\"value\":[\"1319\"],\"key\":\"生命值\"},{\"key\":\"攻击力\",\"value\":[\"562\"]},{\"value\":[\"485\"],\"key\":\"防御力\"},{\"value\":[\"98\"],\"key\":\"速度\"},{\"value\":[\"生命值28%、防御力22.5%、效果抵抗10%\"],\"key\":\"行迹加成\"},{\"value\":[\"100点能量\"],\"key\":\"终结技启动所需\"}],\"tab_id\":\"1752902880359_1\"},{\"tabName\":\"20级晋阶\",\"materials\":[{\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"status\":\"ContentStatusOnline\",\"id\":51,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/04/4852126/464dba3c47cbfcf334eddc69d2d1ca11_4347277916402301771.png\",\"version\":18,\"checked\":true,\"record_id\":0,\"title\":\"熄灭原核\",\"originIdx\":0,\"amount\":\"5\",\"base\":{}},{\"status\":\"ContentStatusOnline\",\"version\":8,\"record_id\":0,\"amount\":\"4000\",\"checked\":true,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"title\":\"信用点\",\"originIdx\":1,\"id\":204,\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"base\":{}}],\"attr\":[{\"value\":[\"350\"],\"key\":\"晋阶前生命值\"},{\"value\":[\"421\"],\"key\":\"晋阶后生命值\"},{\"value\":[\"149\"],\"key\":\"晋阶前攻击力\"},{\"key\":\"晋阶后攻击力\",\"value\":[\"179\"]},{\"key\":\"晋阶前防御力\",\"value\":[\"128\"]},{\"key\":\"晋阶后防御力\",\"value\":[\"155\"]}],\"tab_id\":\"1752902880359_2\"},{\"tab_id\":\"1752902880359_3\",\"tabName\":\"30级晋阶\",\"materials\":[{\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"amount\":\"10\",\"checked\":true,\"base\":{},\"status\":\"ContentStatusOnline\",\"record_id\":0,\"title\":\"熄灭原核\",\"originIdx\":0,\"version\":18,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/04/4852126/464dba3c47cbfcf334eddc69d2d1ca11_4347277916402301771.png\",\"id\":51},{\"id\":204,\"status\":\"ContentStatusOnline\",\"amount\":\"8000\",\"originIdx\":1,\"title\":\"信用点\",\"record_id\":0,\"channels\":[{\"channel_name\":\"其他材料\",\"channel_id\":55},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"version\":8,\"checked\":true}],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"511\"]},{\"value\":[\"583\"],\"key\":\"晋阶后生命值\"},{\"key\":\"晋阶前攻击力\",\"value\":[\"218\"]},{\"value\":[\"248\"],\"key\":\"晋阶后攻击力\"},{\"value\":[\"188\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"214\"]}]},{\"attr\":[{\"value\":[\"673\"],\"key\":\"晋阶前生命值\"},{\"key\":\"晋阶后生命值\",\"value\":[\"745\"]},{\"key\":\"晋阶前攻击力\",\"value\":[\"287\"]},{\"key\":\"晋阶后攻击力\",\"value\":[\"317\"]},{\"key\":\"晋阶前防御力\",\"value\":[\"247\"]},{\"key\":\"晋阶后防御力\",\"value\":[\"273\"]}],\"tab_id\":\"1752902880359_4\",\"tabName\":\"40级晋阶\",\"materials\":[{\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"id\":477,\"amount\":\"3\",\"checked\":true,\"version\":13,\"base\":{},\"originIdx\":0,\"status\":\"ContentStatusOnline\",\"title\":\"往日之影的雷冠\",\"record_id\":0,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/a770d06142e6e3449077552745a5159e_9098879109028184664.png\"},{\"base\":{},\"id\":199,\"checked\":true,\"amount\":\"6\",\"record_id\":0,\"originIdx\":0,\"status\":\"ContentStatusOnline\",\"title\":\"微光原核\",\"version\":15,\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/40324873310401eb0bf26afd25e51a04_6453533828585706333.png\"},{\"base\":{},\"title\":\"信用点\",\"checked\":true,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"version\":8,\"record_id\":0,\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"originIdx\":1,\"amount\":\"16000\",\"status\":\"ContentStatusOnline\",\"id\":204}]},{\"materials\":[{\"status\":\"ContentStatusOnline\",\"version\":13,\"amount\":\"7\",\"title\":\"往日之影的雷冠\",\"id\":477,\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"record_id\":0,\"originIdx\":0,\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/a770d06142e6e3449077552745a5159e_9098879109028184664.png\",\"checked\":true},{\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/40324873310401eb0bf26afd25e51a04_6453533828585706333.png\",\"version\":15,\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"originIdx\":0,\"record_id\":0,\"amount\":\"9\",\"id\":199,\"title\":\"微光原核\",\"checked\":true,\"status\":\"ContentStatusOnline\"},{\"status\":\"ContentStatusOnline\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"base\":{},\"version\":8,\"id\":204,\"amount\":\"40000\",\"title\":\"信用点\",\"originIdx\":1,\"checked\":true,\"channels\":[{\"channel_name\":\"其他材料\",\"channel_id\":55},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"record_id\":0}],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"834\"]},{\"key\":\"晋阶后生命值\",\"value\":[\"906\"]},{\"value\":[\"356\"],\"key\":\"晋阶前攻击力\"},{\"value\":[\"386\"],\"key\":\"晋阶后攻击力\"},{\"value\":[\"306\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"333\"]}],\"tab_id\":\"1752902880359_5\",\"tabName\":\"50级晋阶\"},{\"tabName\":\"60级晋阶\",\"materials\":[{\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"checked\":true,\"base\":{},\"amount\":\"20\",\"status\":\"ContentStatusOnline\",\"id\":477,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/a770d06142e6e3449077552745a5159e_9098879109028184664.png\",\"record_id\":0,\"version\":13,\"title\":\"往日之影的雷冠\",\"originIdx\":0},{\"id\":381,\"checked\":true,\"amount\":\"6\",\"version\":14,\"originIdx\":0,\"title\":\"蠢动原核\",\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/351bda02eb1c0dc1f3ad8653876e38bc_7794136576575408863.png\",\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"status\":\"ContentStatusOnline\",\"record_id\":0},{\"record_id\":0,\"title\":\"信用点\",\"checked\":true,\"originIdx\":1,\"amount\":\"80000\",\"id\":204,\"status\":\"ContentStatusOnline\",\"version\":8,\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\"}],\"attr\":[{\"value\":[\"996\"],\"key\":\"晋阶前生命值\"},{\"key\":\"晋阶后生命值\",\"value\":[\"1068\"]},{\"value\":[\"424\"],\"key\":\"晋阶前攻击力\"},{\"key\":\"晋阶后攻击力\",\"value\":[\"455\"]},{\"value\":[\"366\"],\"key\":\"晋阶前防御力\"},{\"value\":[\"392\"],\"key\":\"晋阶后防御力\"}],\"tab_id\":\"1752902880359_6\"},{\"materials\":[{\"base\":{},\"checked\":true,\"status\":\"ContentStatusOnline\",\"amount\":\"35\",\"record_id\":0,\"version\":13,\"originIdx\":0,\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"id\":477,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/a770d06142e6e3449077552745a5159e_9098879109028184664.png\",\"title\":\"往日之影的雷冠\"},{\"originIdx\":0,\"record_id\":0,\"version\":14,\"amount\":\"9\",\"title\":\"蠢动原核\",\"base\":{},\"status\":\"ContentStatusOnline\",\"checked\":true,\"id\":381,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/351bda02eb1c0dc1f3ad8653876e38bc_7794136576575408863.png\",\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}]},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"version\":8,\"record_id\":0,\"base\":{},\"amount\":\"160000\",\"channels\":[{\"channel_name\":\"其他材料\",\"channel_id\":55},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"title\":\"信用点\",\"status\":\"ContentStatusOnline\",\"id\":204,\"checked\":true,\"originIdx\":1}],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"1157\"]},{\"key\":\"晋阶后生命值\",\"value\":[\"1229\"]},{\"value\":[\"493\"],\"key\":\"晋阶前攻击力\"},{\"key\":\"晋阶后攻击力\",\"value\":[\"524\"]},{\"value\":[\"425\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"452\"]}],\"tab_id\":\"1752902880359_7\",\"tabName\":\"70级晋阶\"}]}",
+                "style": ""
+              }
+            ]
+          },
+          {
+            "id": "13",
+            "name": "角色行迹",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "trace_graph",
+                "layout": "",
+                "data": "{\"points\":[{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/6645f1b8937a21d67c346a2d036dead9_7491198552427311980.png\",\"tag\":\"普攻\",\"name\":\"望、闻、问…蹴！\",\"tableData\":{\"headers\":[\"等级\",\"数值1\"],\"rows\":[[\"等级1\",\"50%\"],[\"等级2\",\"60%\"],[\"等级3\",\"70%\"],[\"等级4\",\"80%\"],[\"等级5\",\"90%\"],[\"等级6\",\"100%\"],[\"等级7\",\"110%\"]]},\"subList\":[{\"subTag\":[\"回能 20\",\"战技点 +1\",\"单攻\",\"削韧 10\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/739d59af95463cdfaeab34c25fa1c364_8420228368323690949.webp\",\"width\":960,\"height\":514}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/739d59af95463cdfaeab34c25fa1c364_8420228368323690949.webp\",\"subDesc\":\"<p>对指定敌方单体造成等同于白露<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【50%/100%】</strong></span>攻击力的雷属性伤害。</p>\"}]},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/2b5561d50c125d2431a00ead461fa8e8_2657603935798168362.png\",\"name\":\"云吟乍涌坠珠露\",\"tag\":\"战技\",\"subList\":[{\"imageMeta\":{\"image\":{\"width\":960,\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/8f8df195ea17df2c9b96a8eb78165d14_7323022771271793196.webp\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/8f8df195ea17df2c9b96a8eb78165d14_7323022771271793196.webp\",\"subDesc\":\"<p>立即为指定我方单体回复等同于白露<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【7.8%/11.7%】</strong></span>生命上限+<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【78/312】</strong></span>的生命值，然后白露随机为我方单体进行2次治疗，每提供1次治疗，下一次治疗回复的生命值会降低15%。</p>\",\"subTag\":[\"回能 30\",\"回复\",\"战技点-1\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\",\"7.8%\",\"78\"],[\"等级2\",\"8.2%\",\"124\"],[\"等级3\",\"8.7%\",\"159\"],[\"等级4\",\"9.2%\",\"195\"],[\"等级5\",\"9.7%\",\"218\"],[\"等级6\",\"10.1%\",\"241\"],[\"等级7\",\"10.5%\",\"259\"],[\"等级8\",\"10.9%\",\"276\"],[\"等级9\",\"11.3%\",\"294\"],[\"等级10\",\"11.7%\",\"312\"],[\"等级11\",\"12.0%\",\"329\"],[\"等级12\",\"12.4%\",\"347\"]]}},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/2a1cf842ff8ac7a379e0ceabd5602e70_8695285901217599820.png\",\"name\":\"匏蛟跃渊先雷音\",\"tag\":\"终结技\",\"subList\":[{\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/dffc4a6b3aaa8ff87f75aef53fadad88_4929796981350635001.webp\",\"subDesc\":\"<p>立即为我方全体回复等同于白露<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【9.0%/13.5%】</strong></span>生命上限+<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【90/360】</strong></span>生命值。<br>对于没有【生息】的我方目标，白露使其附上【生息】，对于已拥有【生息】的我方目标，白露使其已有的【生息】持续时间延长1回合。<br>【生息】可持续2回合，该效果不可叠加。</p>\",\"subTag\":[\"能量 100\",\"回能 5\",\"回复\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/dffc4a6b3aaa8ff87f75aef53fadad88_4929796981350635001.webp\",\"width\":960}},\"specialTag\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\",\"9.0%\",\"90\"],[\"等级2\",\"9.5%\",\"144\"],[\"等级3\",\"10.1%\",\"184\"],[\"等级4\",\"10.6%\",\"225\"],[\"等级5\",\"11.2%\",\"252\"],[\"等级6\",\"11.7%\",\"279\"],[\"等级7\",\"12.1%\",\"299\"],[\"等级8\",\"12.6%\",\"319\"],[\"等级9\",\"13.0%\",\"339\"],[\"等级10\",\"13.5%\",\"360\"],[\"等级11\",\"13.9%\",\"380\"],[\"等级12\",\"14.4%\",\"400\"]],\"headers\":[\"等级\",\"数值1\",\"数值2\"]}},{\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\",\"数值3\",\"数值4\"],\"rows\":[[\"等级1\",\"3.6%\",\"36\",\"12.0%\",\"120\"],[\"等级2\",\"3.8%\",\"57\",\"12.7%\",\"192\"],[\"等级3\",\"4.0%\",\"73\",\"13.5%\",\"246\"],[\"等级4\",\"4.2%\",\"90\",\"14.2%\",\"300\"],[\"等级5\",\"4.5%\",\"100\",\"15.0%\",\"336\"],[\"等级6\",\"4.6%\",\"111\",\"15.6%\",\"372\"],[\"等级7\",\"4.8%\",\"119\",\"16.2%\",\"399\"],[\"等级8\",\"5.0%\",\"127\",\"16.8%\",\"426\"],[\"等级9\",\"5.2%\",\"135\",\"17.4%\",\"453\"],[\"等级10\",\"5.4%\",\"144\",\"18.0%\",\"480\"],[\"等级11\",\"5.5%\",\"152\",\"18.6%\",\"507\"],[\"等级12\",\"5.7%\",\"160\",\"19.2%\",\"534\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/ad4ae23f1ccb93382b67996f0b536015_6537594115497582011.png\",\"name\":\"奔走悬壶济世长\",\"tag\":\"天赋\",\"subList\":[{\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/86e0708c52d746b64dfeac4c65c0850e_7320427016782698164.webp\",\"subDesc\":\"<p>拥有【生息】的我方目标，在受到攻击后会回复等同于白露<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【3.6%/5.4%】</strong></span>生命上限+<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【36/144】</strong></span>的生命值，该效果可以触发2次。<br>当白露的队友受到致命攻击时，不会陷入无法战斗状态，白露会立即为其提供治疗，回复等同于白露<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【12.0%/18.0%】</strong></span>生命上限+<span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【120/480】</strong></span>的生命值。该效果单场战斗中可以触发1次。</p>\",\"subTag\":[\"回复\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":960,\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/86e0708c52d746b64dfeac4c65c0850e_7320427016782698164.webp\"}},\"specialTag\":\"\"}]},{\"name\":\"徜徉灵泽病恙短\",\"tag\":\"秘技\",\"subList\":[{\"subDesc\":\"<p>使用秘技后，下一次战斗开始时为我方全体附上【生息】，持续2回合。</p>\",\"subTag\":[\"回复\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":960,\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/587ebd94607c9d48fd080d1a9d744924_422759733137831698.webp\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/15/75216984/587ebd94607c9d48fd080d1a9d744924_422759733137831698.webp\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/027a43c44b3477d461aac312fd5c2113_424554990228063753.png\"},{\"tag\":\"额外能力\",\"subList\":[{\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>白露对我方目标造成过量治疗时会提高目标10%的生命上限，持续2回合。</p>\",\"subTag\":[\"角色晋阶2 \"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/5c6931364298970e3b97caf240d3f200_2128245409255106157.png\",\"name\":\"岐黄精义\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/9c4637ed16ec40769fd2a0d68cd2c03d_8832158894468782541.png\",\"name\":\"持明龙脉\",\"tag\":\"额外能力\",\"subList\":[{\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>【生息】效果的触发次数增加1次。</p>\",\"subTag\":[\" 角色晋阶4\"],\"subTitle\":\"\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]}},{\"tag\":\"额外能力\",\"subList\":[{\"image\":\"\",\"subDesc\":\"<p>拥有【生息】的角色受到的伤害降低10%。</p>\",\"subTag\":[\"角色晋阶6\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/5da0a61291b9bf7556e69d2eee07e986_2387617227009861118.png\",\"name\":\"鳞渊福泽\"},{\"tag\":\"属性加成\",\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>生命值上限提高4.0%</p>\",\"subTag\":[\"角色等级1\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/eb3729916fc20a690efad9087c94eb6c_4460888373314962186.png\",\"name\":\"生命强化\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/c0fc244cf9f240dd564872961afcbd60_7822516889809982619.png\",\"name\":\"防御强化\",\"tag\":\"属性加成\",\"subList\":[{\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>防御力提高5.0%</p>\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]}},{\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/eb3729916fc20a690efad9087c94eb6c_2588404822209505980.png\",\"name\":\"生命强化\",\"tag\":\"属性加成\",\"subList\":[{\"image\":\"\",\"subDesc\":\"<p>生命值上限提高4.0%</p>\",\"subTag\":[\"角色晋阶3 \"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}]},{\"name\":\"效果抵抗强化\",\"tag\":\"属性加成\",\"subList\":[{\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>效果抵抗提高4.0%</p>\",\"subTag\":[\"角色晋阶3 \"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/77449cccef7990aac84a60463fd32f42_3915126504236603469.png\"},{\"tag\":\"属性加成\",\"subList\":[{\"subTag\":[\" 角色晋阶4\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>生命值上限提高6.0%</p>\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/eb3729916fc20a690efad9087c94eb6c_8019499579781760520.png\",\"name\":\"生命强化\"},{\"subList\":[{\"image\":\"\",\"subDesc\":\"<p>防御力提高7.5%</p>\",\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/c0fc244cf9f240dd564872961afcbd60_5588422187087279036.png\",\"name\":\"防御强化\",\"tag\":\"属性加成\"},{\"subList\":[{\"image\":\"\",\"subDesc\":\"<p>生命值上限提高6.0%</p>\",\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/eb3729916fc20a690efad9087c94eb6c_7658913721038233699.png\",\"name\":\"生命强化\",\"tag\":\"属性加成\"},{\"tag\":\"属性加成\",\"subList\":[{\"image\":\"\",\"subDesc\":\"<p>效果抵抗提高6.0%</p>\",\"subTag\":[\"角色晋阶6\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/77449cccef7990aac84a60463fd32f42_5340674027247260612.png\",\"name\":\"效果抵抗强化\"},{\"name\":\"防御强化\",\"tag\":\"属性加成\",\"subList\":[{\"subDesc\":\"<p>防御力提高10.0%</p>\",\"subTag\":[\"角色等级75\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/c0fc244cf9f240dd564872961afcbd60_4234152557211132342.png\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/07/19/281496331/eb3729916fc20a690efad9087c94eb6c_8552935534210766885.png\",\"name\":\"生命强化\",\"tag\":\"属性加成\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p>生命值上限提高8.0%</p>\",\"subTag\":[\"角色等级80\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}}}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]}},{},{}],\"isEnhanced\":false,\"roleId\":\"1211\",\"path\":\"abundance\"}",
+                "style": ""
+              }
+            ]
+          },
+          {
+            "id": "14",
+            "name": "角色星魂",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "character_rich",
+                "layout": "",
+                "data": "{\"richText\":\"<table class=\\\"tableWrapperContent\\\" style=\\\"width: 936px\\\"><colgroup><col style=\\\"width: 135px\\\"><col style=\\\"width: 801px\\\"></colgroup><tbody><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/9cea4c08026d8e2332f40da06135b3cb_4631757757083191817.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/9cea4c08026d8e2332f40da06135b3cb_4631757757083191817.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/9cea4c08026d8e2332f40da06135b3cb_4631757757083191817.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【1】百脉甘津宁神久</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>【生息】结束时若我方目标当前生命值等于其生命上限，则额外恢复目标8点能量。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/f4d34b34722f8d46cb6d3ed45e97015a_6102742073587772618.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/f4d34b34722f8d46cb6d3ed45e97015a_6102742073587772618.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/f4d34b34722f8d46cb6d3ed45e97015a_6102742073587772618.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【2】壶中洞天云螭眠</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>施放终结技后，白露的治疗量提高15%，持续2回合。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/d7b6f7f82b6ee6c6a6a82ea15e224689_8523757412869266935.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/d7b6f7f82b6ee6c6a6a82ea15e224689_8523757412869266935.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/d7b6f7f82b6ee6c6a6a82ea15e224689_8523757412869266935.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【3】掌间乾坤便通玄</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>战技等级+2，最多不超过15级；天赋等级+2，最多不超过15级。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/f547538f987f063a7edacc63f9428706_4928724315037287998.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/f547538f987f063a7edacc63f9428706_4928724315037287998.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/f547538f987f063a7edacc63f9428706_4928724315037287998.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【4】肘后备急除外障</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>战技提供的每1次治疗会额外使受治疗者造成的伤害提高10%，最多叠加3层，持续2回合。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/120b98c0350d05eeb8c68ee9b059e358_6322179858952219209.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/120b98c0350d05eeb8c68ee9b059e358_6322179858952219209.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/120b98c0350d05eeb8c68ee9b059e358_6322179858952219209.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【5】方定一倾浣俗尘</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>终结技等级+2，最多不超过15级；普攻等级+1，最多不超过10级。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/2e6417a7b8e09e02449a41bbbe197327_5961935114775013599.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/2e6417a7b8e09e02449a41bbbe197327_5961935114775013599.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/11/190590294/2e6417a7b8e09e02449a41bbbe197327_5961935114775013599.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【6】龙漦吐哺胜金丹</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>白露在单场战斗中累计可以对受到致命攻击的我方目标提供治疗的效果触发次数增加1次。</p></td></tr></tbody></table>\"}",
+                "style": ""
+              }
+            ]
+          }
+        ],
+        "tabs": [
+          {
+            "tabId": "11",
+            "tabName": "基础信息",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "11",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "12",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "13",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "14",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "11",
+                "name": "基础信息",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "12",
+            "tabName": "养成攻略",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "15",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "16",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "17",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "18",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "12",
+                "name": "养成攻略",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "13",
+            "tabName": "角色百科",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "19",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "20",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "21",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "22",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "23",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "24",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "96",
+                "name": "角色百科",
+                "parentGroupId": "0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "channel_list": [
+      {
+        "slice": [
+          {
+            "channel_id": 18,
+            "name": "角色",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"4\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"largeModelCard\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[{\\\"label\\\":\\\"属性\\\",\\\"children\\\":[{\\\"label\\\":\\\"物理\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"火\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"冰\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"雷\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"风\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"量子\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚数\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"命途\\\",\\\"children\\\":[{\\\"label\\\":\\\"毁灭\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"巡猎\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"智识\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"同谐\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚无\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"存护\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"丰饶\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"记忆\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"欢愉\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"星级\\\",\\\"children\\\":[{\\\"label\\\":\\\"五星\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"四星\\\",\\\"children\\\":[]}]}]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"/sr/wiki/channel/map/17/18?bbs_presentation_style=no_header\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"首页更多文案\",\"attribute_key\":\"home_more_text\",\"value\":\"\"}]",
+            "is_hidden": false
+          },
+          {
+            "channel_id": 17,
+            "name": "游戏图鉴",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"3\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"filter\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"https://act-upload.mihoyo.com/sr-wiki/2023/04/23/288909604/19f8d946ec0c9e85d6efce68f8765bbf_3995531572424969981.png\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"}]",
+            "is_hidden": false
+          }
+        ]
+      }
+    ]
+  }
+}

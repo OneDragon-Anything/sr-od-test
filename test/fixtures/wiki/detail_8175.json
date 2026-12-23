@@ -1,0 +1,202 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "content": {
+      "id": 8175,
+      "title": "耀嘉音",
+      "content": "",
+      "ext": "{\"c_18\":{\"filter\":{\"text\":\"[\\\"星级/五星\\\",\\\"命途/同谐\\\",\\\"属性/量子\\\"]\"},\"picture\":{\"list\":[\"https://act-upload.mihoyo.com/sr-wiki/2026/10/29/276833758/6d1a2b499327a6107d0399a5d0512702_3995225920568483016.png\"]}}}",
+      "author_name": "浅月本月月",
+      "editor_name": "浅月本月月",
+      "ctime": "2026-10-29 12:25:30",
+      "mtime": "2026-10-29 12:25:30",
+      "version": 1,
+      "icon": "https://act-upload.mihoyo.com/sr-wiki/2026/10/29/276833758/42c461ae5c9c0cfb3e6165f413a24362_5834474014799816269.png",
+      "summary": "角色-耀嘉音",
+      "url": "",
+      "type": 0,
+      "bbs_url": "",
+      "article_user_name": "",
+      "article_time": "0",
+      "avatar_url": "",
+      "contents": [],
+      "forbid_correct_error": false,
+      "tmp_type": "RpgTemplateTypeGoldTemp",
+      "rpg_new_tmp_content": {
+        "type": "role",
+        "base": {
+          "userInfo": {
+            "avatarId": "0",
+            "name": "耀嘉音",
+            "icon": "",
+            "figurePath": "https://act-upload.mihoyo.com/sr-wiki/2026/10/29/276833758/853fa2f4734154a28276bc343dbc6295_2221543059956044195.png",
+            "baseType": "Harmony",
+            "elementId": "quantum",
+            "rarity": 5,
+            "isFigurePath": true
+          }
+        },
+        "modules": [
+          {
+            "id": "12",
+            "name": "角色晋阶",
+            "switch": true,
+            "components": [
+              {
+                "componentId": "role_ascension",
+                "layout": "",
+                "data": "{\"list\":[{\"attr\":[{\"value\":[\"5星角色这里材料是65个boss，小怪掉落每个星级15个，信用点*308000\"],\"key\":\"生命值\"},{\"value\":[\"先关隐藏再做！\"],\"key\":\"攻击力\"},{\"value\":[\"\"],\"key\":\"防御力\"},{\"key\":\"速度\",\"value\":[\"\"]}],\"tab_id\":\"1750129601187_0\",\"tabName\":\"1级属性/晋阶所需材料\",\"materials\":[]},{\"materials\":[],\"attr\":[{\"key\":\"生命值\",\"value\":[\"\"]},{\"key\":\"攻击力\",\"value\":[\"\"]},{\"value\":[\"\"],\"key\":\"防御力\"},{\"value\":[\"\"],\"key\":\"速度\"},{\"value\":[\"\"],\"key\":\"行迹加成\"},{\"key\":\"终结技启动所需\",\"value\":[\"\"]}],\"tab_id\":\"1750129601187_1\",\"tabName\":\"80级属性\"},{\"tabName\":\"20级晋阶\",\"materials\":[],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"5星角色这里材料是0个boss，小怪掉落2星级5个，信用点*4000\"]},{\"key\":\"晋阶后生命值\",\"value\":[\"\"]},{\"key\":\"晋阶前攻击力\",\"value\":[\"\"]},{\"value\":[\"\"],\"key\":\"晋阶后攻击力\"},{\"key\":\"晋阶前防御力\",\"value\":[\"\"]},{\"key\":\"晋阶后防御力\",\"value\":[\"\"]}],\"tab_id\":\"1750129601187_2\"},{\"tabName\":\"30级晋阶\",\"materials\":[],\"attr\":[{\"value\":[\"5星角色这里材料是0个boss，小怪掉落2星级10个，信用点*8000\"],\"key\":\"晋阶前生命值\"},{\"key\":\"晋阶后生命值\",\"value\":[\"\"]},{\"value\":[\"\"],\"key\":\"晋阶前攻击力\"},{\"key\":\"晋阶后攻击力\",\"value\":[\"\"]},{\"key\":\"晋阶前防御力\",\"value\":[\"\"]},{\"key\":\"晋阶后防御力\",\"value\":[\"\"]}],\"tab_id\":\"1750129601187_3\"},{\"tabName\":\"40级晋阶\",\"materials\":[],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"5星角色这里材料是3个boss，小怪掉落3星级6个，信用点*16000\"]},{\"value\":[\"\"],\"key\":\"晋阶后生命值\"},{\"value\":[\"\"],\"key\":\"晋阶前攻击力\"},{\"key\":\"晋阶后攻击力\",\"value\":[\"\"]},{\"value\":[\"\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"\"]}],\"tab_id\":\"1750129601187_4\"},{\"tabName\":\"50级晋阶\",\"materials\":[],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"5星角色这里材料是7个boss，小怪掉落3星级9个，信用点*40000\"]},{\"key\":\"晋阶后生命值\",\"value\":[\"\"]},{\"key\":\"晋阶前攻击力\",\"value\":[\"\"]},{\"key\":\"晋阶后攻击力\",\"value\":[\"\"]},{\"key\":\"晋阶前防御力\",\"value\":[\"\"]},{\"key\":\"晋阶后防御力\",\"value\":[\"\"]}],\"tab_id\":\"1750129601187_5\"},{\"materials\":[],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"5星角色这里材料是20个boss，小怪掉落4星级6个，信用点*80000\"]},{\"key\":\"晋阶后生命值\",\"value\":[\"\"]},{\"key\":\"晋阶前攻击力\",\"value\":[\"\"]},{\"value\":[\"\"],\"key\":\"晋阶后攻击力\"},{\"value\":[\"\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"\"]}],\"tab_id\":\"1750129601187_6\",\"tabName\":\"60级晋阶\"},{\"materials\":[],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"5星角色这里材料是35个boss，小怪掉落4星级9个，信用点*160000\"]},{\"key\":\"晋阶后生命值\",\"value\":[\"做完记得关右上角隐藏！\"]},{\"value\":[\"\"],\"key\":\"晋阶前攻击力\"},{\"key\":\"晋阶后攻击力\",\"value\":[\"\"]},{\"key\":\"晋阶前防御力\",\"value\":[\"\"]},{\"value\":[\"\"],\"key\":\"晋阶后防御力\"}],\"tab_id\":\"1750129601187_7\",\"tabName\":\"70级晋阶\"}]}",
+                "style": ""
+              }
+            ]
+          },
+          {
+            "id": "13",
+            "name": "角色行迹前瞻【请以正式版本为准】【隐藏改成显示后删这小段】",
+            "switch": true,
+            "components": [
+              {
+                "componentId": "trace_graph",
+                "layout": "",
+                "data": "{\"path\":\"harmony\",\"points\":[{\"subList\":[{\"subTag\":[],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p></p>\"}],\"icon\":\"\",\"tag\":\"普攻\",\"name\":\"\",\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\"],[\"等级2\"],[\"等级3\"],[\"等级4\"],[\"等级5\"],[\"等级6\"],[\"等级7\"]]}},{\"subList\":[{\"subDesc\":\"<p></p>\",\"subTag\":[],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"],[\"等级2\"],[\"等级3\"],[\"等级4\"],[\"等级5\"],[\"等级6\"],[\"等级7\"],[\"等级8\"],[\"等级9\"],[\"等级10\"],[\"等级11\"],[\"等级12\"]],\"headers\":[\"等级\",\"数值1\",\"数值2\"]},\"icon\":\"\",\"name\":\"\",\"tag\":\"战技\"},{\"icon\":\"\",\"tag\":\"终结技\",\"name\":\"\",\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\"],[\"等级2\"],[\"等级3\"],[\"等级4\"],[\"等级5\"],[\"等级6\"],[\"等级7\"],[\"等级8\"],[\"等级9\"],[\"等级10\"],[\"等级11\"],[\"等级12\"]]},\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p></p>\",\"subTag\":[]}]},{\"icon\":\"\",\"name\":\"\",\"tag\":\"天赋\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p></p>\",\"subTag\":[],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}}}],\"tableData\":{\"rows\":[[\"等级1\"],[\"等级2\"],[\"等级3\"],[\"等级4\"],[\"等级5\"],[\"等级6\"],[\"等级7\"],[\"等级8\"],[\"等级9\"],[\"等级10\"],[\"等级11\"],[\"等级12\"]],\"headers\":[\"等级\",\"数值1\",\"数值2\"]}},{\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"\",\"name\":\"\",\"tag\":\"秘技\",\"subList\":[{\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p></p>\",\"subTag\":[],\"subTitle\":\"\"}]},{\"name\":\"*相关技能数据未公开\",\"tag\":\"额外能力\",\"subList\":[{\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/d9d39c2ee98c44b3a7867ccbf22e052d_7119486831228911283.png\"},{\"subList\":[{\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/d9d39c2ee98c44b3a7867ccbf22e052d_7110981291023378775.png\",\"name\":\"*相关技能数据未公开\",\"tag\":\"额外能力\"},{\"subList\":[{\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色晋阶6\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/d9d39c2ee98c44b3a7867ccbf22e052d_6338729233215123258.png\",\"name\":\"*相关技能数据未公开\",\"tag\":\"额外能力\"},{\"tag\":\"属性加成\",\"subList\":[{\"subTag\":[\"角色等级1\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_1872384754707563132.png\",\"name\":\"*相关技能数据未公开\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_6035608521918577089.png\",\"name\":\"*相关技能数据未公开\",\"tag\":\"属性加成\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}}}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]}},{\"name\":\"*相关技能数据未公开\",\"tag\":\"属性加成\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色晋阶3\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}}}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_1938019202564260197.png\"},{\"name\":\"*相关技能数据未公开\",\"tag\":\"属性加成\",\"subList\":[{\"subTag\":[\"角色晋阶3\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_7854376098676720464.png\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_8696441578748498329.png\",\"name\":\"*相关技能数据未公开\",\"tag\":\"属性加成\",\"subList\":[{\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]}},{\"tag\":\"属性加成\",\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_7597386831269481785.png\",\"name\":\"*相关技能数据未公开\"},{\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}}}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_6139635212203447840.png\",\"name\":\"*相关技能数据未公开\",\"tag\":\"属性加成\"},{\"tag\":\"属性加成\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色晋阶6\"]}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_2575120703854214603.png\",\"name\":\"*相关技能数据未公开\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_7391409555334346216.png\",\"name\":\"*相关技能数据未公开\",\"tag\":\"属性加成\",\"subList\":[{\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"\",\"subTag\":[\"角色等级75\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]}},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/b3f51ee9ec9dba01dab263e36e225665_6977023506263568997.png\",\"name\":\"*相关技能数据未公开\",\"tag\":\"属性加成\",\"subList\":[{\"subDesc\":\"\",\"subTag\":[\"角色等级80\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"rows\":[[\"等级1\"]],\"headers\":[\"等级\"]}},{\"icon\":\"\",\"name\":\"改一下左边的tag\",\"tag\":\"欢愉技\",\"subList\":[{\"subDesc\":\"\",\"subTag\":[],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\"],[\"等级2\"],[\"等级3\"],[\"等级4\"],[\"等级5\"],[\"等级6\"],[\"等级7\",\"忆灵技共7级\",\"\"],[\"等级8\",\"欢愉技共12级\"],[\"等级9\",\"多余的移除哦\"],[\"等级10\"],[\"等级11\"],[\"等级12\"]]}},{\"icon\":\"\",\"name\":\"\",\"tag\":\"忆灵天赋\",\"subList\":[{\"subDesc\":\"\",\"subTag\":[],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\"}],\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\"],[\"等级2\"],[\"等级3\"],[\"等级4\"],[\"等级5\"],[\"等级6\"],[\"等级7\"]]}},{\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"等级1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2025/10/30/276833758/d9d39c2ee98c44b3a7867ccbf22e052d_264229558655505063.png\",\"name\":\"*相关技能数据未公开或无此技能\",\"tag\":\"额外能力\",\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p></p>\",\"subTag\":[],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\"}]}],\"roleId\":\"\"}",
+                "style": ""
+              }
+            ]
+          },
+          {
+            "id": "14",
+            "name": "角色星魂",
+            "switch": true,
+            "components": [
+              {
+                "componentId": "character_rich",
+                "layout": "",
+                "data": "{\"richText\":\"<table class=\\\"tableWrapperContent\\\" style=\\\"width: 936px\\\"><colgroup><col style=\\\"width: 135px\\\"><col style=\\\"width: 801px\\\"></colgroup><tbody><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/18ae542f306ead422c65c83c70d2c465_1895071595146091434.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/18ae542f306ead422c65c83c70d2c465_1895071595146091434.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2025/08/03/276833758/18ae542f306ead422c65c83c70d2c465_1895071595146091434.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3><strong>【</strong>1】星魂名【先关隐藏再做】</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>星魂效果<br>留意是否有换行需要</p><p>记得关隐藏<span style=\\\"color: rgb(34, 34, 34)\\\">↗做完记得关右上角隐藏！</span></p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【2】</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p></p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【3】</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p></p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【4】</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p></p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【5】</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p></p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3>【6】</h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p></p></td></tr></tbody></table>\"}",
+                "style": ""
+              }
+            ]
+          }
+        ],
+        "tabs": [
+          {
+            "tabId": "11",
+            "tabName": "基础信息",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "11",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "12",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "13",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "14",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "11",
+                "name": "基础信息",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "12",
+            "tabName": "养成攻略",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "15",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "16",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "17",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "18",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "12",
+                "name": "养成攻略",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "13",
+            "tabName": "角色百科",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "19",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "20",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "21",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "22",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "23",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "24",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "96",
+                "name": "角色百科",
+                "parentGroupId": "0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "channel_list": [
+      {
+        "slice": [
+          {
+            "channel_id": 18,
+            "name": "角色",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"4\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"largeModelCard\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[{\\\"label\\\":\\\"属性\\\",\\\"children\\\":[{\\\"label\\\":\\\"物理\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"火\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"冰\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"雷\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"风\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"量子\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚数\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"命途\\\",\\\"children\\\":[{\\\"label\\\":\\\"毁灭\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"巡猎\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"智识\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"同谐\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚无\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"存护\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"丰饶\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"记忆\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"欢愉\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"星级\\\",\\\"children\\\":[{\\\"label\\\":\\\"五星\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"四星\\\",\\\"children\\\":[]}]}]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"/sr/wiki/channel/map/17/18?bbs_presentation_style=no_header\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"首页更多文案\",\"attribute_key\":\"home_more_text\",\"value\":\"\"}]",
+            "is_hidden": false
+          },
+          {
+            "channel_id": 17,
+            "name": "游戏图鉴",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"3\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"filter\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"https://act-upload.mihoyo.com/sr-wiki/2023/04/23/288909604/19f8d946ec0c9e85d6efce68f8765bbf_3995531572424969981.png\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"}]",
+            "is_hidden": false
+          }
+        ]
+      }
+    ]
+  }
+}

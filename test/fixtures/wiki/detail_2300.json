@@ -1,0 +1,202 @@
+{
+  "retcode": 0,
+  "message": "OK",
+  "data": {
+    "content": {
+      "id": 2300,
+      "title": "黄泉",
+      "content": "",
+      "ext": "{\"c_18\":{\"filter\":{\"text\":\"[\\\"属性/雷\\\",\\\"命途/虚无\\\",\\\"星级/五星\\\"]\"},\"picture\":{\"list\":[\"https://act-upload.mihoyo.com/sr-wiki/2025/09/18/159300832/299ea4c0e85a6479d5787ee1cb5eefde_7819936905120811425.png\"]}}}",
+      "author_name": "翻车䌷壮壮",
+      "editor_name": "风堇的月下白草",
+      "ctime": "2024-01-23 15:32:42",
+      "mtime": "2026-06-12 09:24:13",
+      "version": 55,
+      "icon": "https://act-upload.mihoyo.com/sr-wiki/2025/09/20/159300832/da9c48deac6347eea414d97719246d05_6091035812357016498.png",
+      "summary": "角色-黄泉",
+      "url": "",
+      "type": 0,
+      "bbs_url": "",
+      "article_user_name": "",
+      "article_time": "0",
+      "avatar_url": "",
+      "contents": [],
+      "forbid_correct_error": false,
+      "tmp_type": "RpgTemplateTypeGoldTemp",
+      "rpg_new_tmp_content": {
+        "type": "role",
+        "base": {
+          "userInfo": {
+            "avatarId": "1308",
+            "name": "黄泉",
+            "icon": "https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/355e32ae29566c2bce135d027ddc3a4b_312555984354720251.png",
+            "figurePath": "https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/4e90a7fd1a49f3feee30cac28223a75e_634736699294022677.png",
+            "baseType": "Nihility",
+            "elementId": "lightning",
+            "rarity": 5,
+            "isFigurePath": true
+          }
+        },
+        "modules": [
+          {
+            "id": "12",
+            "name": "角色晋阶",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "role_ascension",
+                "layout": "",
+                "data": "{\"list\":[{\"attr\":[{\"key\":\"生命值\",\"value\":[\"153\"]},{\"key\":\"攻击力\",\"value\":[\"95\"]},{\"value\":[\"59\"],\"key\":\"防御力\"},{\"value\":[\"101\"],\"key\":\"速度\"}],\"tab_id\":\"1774543432908_0\",\"tabName\":\"1级属性/晋阶所需材料\",\"materials\":[{\"version\":13,\"id\":533,\"record_id\":0,\"originIdx\":0,\"base\":{},\"status\":\"ContentStatusOnline\",\"title\":\"炼形者雷枝\",\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"amount\":\"65\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/f29ec1c704091be50b3f9cd3d9677396_5019900942686374685.png\",\"checked\":true},{\"version\":5,\"status\":\"ContentStatusOnline\",\"originIdx\":0,\"title\":\"蓄梦元件\",\"id\":2357,\"base\":{},\"amount\":\"15\",\"checked\":true,\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"record_id\":0,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/02/06/75216984/f201abf62f076259e39e802d26880bd5_449352767667763991.png\"},{\"title\":\"流梦阀门\",\"originIdx\":0,\"version\":5,\"base\":{},\"record_id\":0,\"id\":2356,\"checked\":true,\"amount\":\"16\",\"status\":\"ContentStatusOnline\",\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/02/06/75216984/e3624ad1c0c5d2214568fcdb283d14b0_3322687879784937487.png\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/02/06/75216984/09c4603b6e871b3e64f9e927dd50778c_8774022706897333359.png\",\"checked\":true,\"record_id\":0,\"amount\":\"15\",\"originIdx\":0,\"base\":{},\"title\":\"造梦马达\",\"version\":5,\"status\":\"ContentStatusOnline\",\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"id\":2355},{\"record_id\":0,\"title\":\"信用点\",\"originIdx\":2,\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"amount\":\"308000\",\"status\":\"ContentStatusOnline\",\"version\":8,\"id\":204,\"checked\":true,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"base\":{}}]},{\"materials\":[],\"attr\":[{\"value\":[\"1125\"],\"key\":\"生命值\"},{\"value\":[\"698\"],\"key\":\"攻击力\"},{\"key\":\"防御力\",\"value\":[\"436\"]},{\"value\":[\"101\"],\"key\":\"速度\"},{\"key\":\"行迹加成\",\"value\":[\"攻击力28%、暴击伤害24%、雷属性伤害8%\"]},{\"value\":[\"9点【残梦】\"],\"key\":\"终结技启动所需\"}],\"tab_id\":\"1774543432908_1\",\"tabName\":\"80级属性\"},{\"tabName\":\"20级晋阶\",\"materials\":[{\"record_id\":0,\"status\":\"ContentStatusOnline\",\"amount\":\"5\",\"id\":2357,\"base\":{},\"title\":\"蓄梦元件\",\"checked\":true,\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"version\":5,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/02/06/75216984/f201abf62f076259e39e802d26880bd5_449352767667763991.png\",\"originIdx\":0},{\"record_id\":0,\"checked\":true,\"amount\":\"4000\",\"originIdx\":2,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"base\":{},\"title\":\"信用点\",\"id\":204,\"channels\":[{\"channel_name\":\"其他材料\",\"channel_id\":55},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"status\":\"ContentStatusOnline\",\"version\":8}],\"attr\":[{\"value\":[\"298\"],\"key\":\"晋阶前生命值\"},{\"key\":\"晋阶后生命值\",\"value\":[\"359\"]},{\"value\":[\"185\"],\"key\":\"晋阶前攻击力\"},{\"key\":\"晋阶后攻击力\",\"value\":[\"223\"]},{\"key\":\"晋阶前防御力\",\"value\":[\"115\"]},{\"value\":[\"139\"],\"key\":\"晋阶后防御力\"}],\"tab_id\":\"1774543432908_2\"},{\"tabName\":\"30级晋阶\",\"materials\":[{\"record_id\":0,\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"amount\":\"10\",\"status\":\"ContentStatusOnline\",\"checked\":true,\"originIdx\":0,\"id\":2357,\"base\":{},\"title\":\"蓄梦元件\",\"version\":5,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/02/06/75216984/f201abf62f076259e39e802d26880bd5_449352767667763991.png\"},{\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"version\":8,\"status\":\"ContentStatusOnline\",\"checked\":true,\"record_id\":0,\"originIdx\":2,\"title\":\"信用点\",\"id\":204,\"amount\":\"8000\"}],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"436\"]},{\"value\":[\"497\"],\"key\":\"晋阶后生命值\"},{\"key\":\"晋阶前攻击力\",\"value\":[\"270\"]},{\"key\":\"晋阶后攻击力\",\"value\":[\"308\"]},{\"key\":\"晋阶前防御力\",\"value\":[\"169\"]},{\"key\":\"晋阶后防御力\",\"value\":[\"193\"]}],\"tab_id\":\"1774543432908_3\"},{\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"574\"]},{\"key\":\"晋阶后生命值\",\"value\":[\"635\"]},{\"key\":\"晋阶前攻击力\",\"value\":[\"356\"]},{\"value\":[\"394\"],\"key\":\"晋阶后攻击力\"},{\"value\":[\"222\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"246\"]}],\"tab_id\":\"1774543432908_4\",\"tabName\":\"40级晋阶\",\"materials\":[{\"base\":{},\"version\":13,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/f29ec1c704091be50b3f9cd3d9677396_5019900942686374685.png\",\"originIdx\":0,\"title\":\"炼形者雷枝\",\"checked\":true,\"record_id\":0,\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"id\":533,\"amount\":\"3\",\"status\":\"ContentStatusOnline\"},{\"title\":\"流梦阀门\",\"record_id\":0,\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"amount\":\"6\",\"status\":\"ContentStatusOnline\",\"id\":2356,\"base\":{},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/02/06/75216984/e3624ad1c0c5d2214568fcdb283d14b0_3322687879784937487.png\",\"checked\":true,\"version\":5,\"originIdx\":0},{\"title\":\"信用点\",\"base\":{},\"checked\":true,\"channels\":[{\"channel_name\":\"其他材料\",\"channel_id\":55},{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"originIdx\":2,\"amount\":\"16000\",\"status\":\"ContentStatusOnline\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"record_id\":0,\"id\":204,\"version\":8}]},{\"tab_id\":\"1774543432908_5\",\"tabName\":\"50级晋阶\",\"materials\":[{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/f29ec1c704091be50b3f9cd3d9677396_5019900942686374685.png\",\"record_id\":0,\"status\":\"ContentStatusOnline\",\"amount\":\"7\",\"base\":{},\"checked\":true,\"originIdx\":0,\"id\":533,\"version\":13,\"title\":\"炼形者雷枝\",\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}]},{\"base\":{},\"originIdx\":0,\"checked\":true,\"title\":\"流梦阀门\",\"amount\":\"9\",\"id\":2356,\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"record_id\":0,\"version\":5,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/02/06/75216984/e3624ad1c0c5d2214568fcdb283d14b0_3322687879784937487.png\",\"status\":\"ContentStatusOnline\"},{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"checked\":true,\"originIdx\":2,\"id\":204,\"amount\":\"40000\",\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"base\":{},\"version\":8,\"title\":\"信用点\",\"record_id\":0,\"status\":\"ContentStatusOnline\"}],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"712\"]},{\"value\":[\"773\"],\"key\":\"晋阶后生命值\"},{\"key\":\"晋阶前攻击力\",\"value\":[\"441\"]},{\"value\":[\"479\"],\"key\":\"晋阶后攻击力\"},{\"key\":\"晋阶前防御力\",\"value\":[\"276\"]},{\"value\":[\"299\"],\"key\":\"晋阶后防御力\"}]},{\"tab_id\":\"1774543432908_6\",\"tabName\":\"60级晋阶\",\"materials\":[{\"title\":\"炼形者雷枝\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/f29ec1c704091be50b3f9cd3d9677396_5019900942686374685.png\",\"id\":533,\"base\":{},\"status\":\"ContentStatusOnline\",\"checked\":true,\"originIdx\":0,\"record_id\":0,\"version\":13,\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"amount\":\"20\"},{\"version\":5,\"amount\":\"6\",\"id\":2355,\"checked\":true,\"record_id\":0,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/02/06/75216984/09c4603b6e871b3e64f9e927dd50778c_8774022706897333359.png\",\"base\":{},\"status\":\"ContentStatusOnline\",\"originIdx\":0,\"channels\":[{\"channel_id\":20,\"channel_name\":\"养成材料\"}],\"title\":\"造梦马达\"},{\"originIdx\":2,\"record_id\":0,\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"checked\":true,\"channels\":[{\"channel_id\":55,\"channel_name\":\"其他材料\"},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"title\":\"信用点\",\"amount\":\"80000\",\"base\":{},\"version\":8,\"status\":\"ContentStatusOnline\",\"id\":204}],\"attr\":[{\"value\":[\"849\"],\"key\":\"晋阶前生命值\"},{\"value\":[\"911\"],\"key\":\"晋阶后生命值\"},{\"key\":\"晋阶前攻击力\",\"value\":[\"527\"]},{\"value\":[\"565\"],\"key\":\"晋阶后攻击力\"},{\"key\":\"晋阶前防御力\",\"value\":[\"329\"]},{\"key\":\"晋阶后防御力\",\"value\":[\"353\"]}]},{\"tabName\":\"70级晋阶\",\"materials\":[{\"status\":\"ContentStatusOnline\",\"title\":\"炼形者雷枝\",\"originIdx\":0,\"amount\":\"35\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/02/4852126/f29ec1c704091be50b3f9cd3d9677396_5019900942686374685.png\",\"version\":13,\"id\":533,\"checked\":true,\"base\":{},\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"record_id\":0},{\"title\":\"造梦马达\",\"channels\":[{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"checked\":true,\"id\":2355,\"record_id\":0,\"originIdx\":0,\"version\":5,\"base\":{},\"status\":\"ContentStatusOnline\",\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/02/06/75216984/09c4603b6e871b3e64f9e927dd50778c_8774022706897333359.png\",\"amount\":\"9\"},{\"checked\":true,\"record_id\":0,\"channels\":[{\"channel_name\":\"其他材料\",\"channel_id\":55},{\"channel_name\":\"养成材料\",\"channel_id\":20}],\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2024/05/27/276833758/f3a02a996c3bacecd3c52631efe499f7_7479019994536353384.png\",\"id\":204,\"amount\":\"160000\",\"title\":\"信用点\",\"version\":8,\"status\":\"ContentStatusOnline\",\"base\":{},\"originIdx\":2}],\"attr\":[{\"key\":\"晋阶前生命值\",\"value\":[\"987\"]},{\"key\":\"晋阶后生命值\",\"value\":[\"1048\"]},{\"value\":[\"613\"],\"key\":\"晋阶前攻击力\"},{\"value\":[\"651\"],\"key\":\"晋阶后攻击力\"},{\"value\":[\"383\"],\"key\":\"晋阶前防御力\"},{\"key\":\"晋阶后防御力\",\"value\":[\"406\"]}],\"tab_id\":\"1774543432908_7\"}]}",
+                "style": ""
+              }
+            ]
+          },
+          {
+            "id": "13",
+            "name": "角色行迹",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "trace_graph",
+                "layout": "",
+                "data": "{\"path\":\"nihility\",\"points\":[{\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/fb7aa2db87a09358703dee3193986592_2487579224680285895.png\",\"tag\":\"普攻\",\"name\":\"三途枯榷\",\"tableData\":{\"headers\":[\"等级\",\"数值1\"],\"rows\":[[\"等级1\",\"50%\"],[\"等级2\",\"60%\"],[\"等级3\",\"70%\"],[\"等级4\",\"80%\"],[\"等级5\",\"90%\"],[\"等级6\",\"100%\"],[\"等级7\",\"110%\"]]},\"subList\":[{\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">对指定敌方单体造成等同于黄泉</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【50%/100%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力的雷属性伤害。</span></p>\",\"subTag\":[\"回能 0点【残梦】\",\"战技点 +1\",\"单攻\",\"削韧 10\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/9e2d3233c908bbd6677953f9300c7f01_521908776477140079.gif\",\"width\":960}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/9e2d3233c908bbd6677953f9300c7f01_521908776477140079.gif\"}]},{\"name\":\"八雷飞渡\",\"tag\":\"战技\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/667f15e4d482555d6dc7e535199368bf_7384040960610627364.gif\",\"width\":960,\"height\":514}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/667f15e4d482555d6dc7e535199368bf_7384040960610627364.gif\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">获得1点【残梦】，为指定敌方单体附上1层【集真赤】，对其造成等同于黄泉</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【80%/160%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力的雷属性伤害，同时对其相邻目标造成等同于黄泉</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【30%/60%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力的雷属性伤害。</span></p>\",\"subTag\":[\"回能 1点【残梦】\",\"战技点 -1\",\"扩散\",\"削韧 20+10*2\"]}],\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\"],\"rows\":[[\"等级1\",\"80%\",\"30%\"],[\"等级2\",\"88%\",\"33%\"],[\"等级3\",\"96%\",\"36%\"],[\"等级4\",\"104%\",\"39%\"],[\"等级5\",\"112%\",\"42%\"],[\"等级6\",\"120%\",\"45%\"],[\"等级7\",\"130%\",\"48%\"],[\"等级8\",\"140%\",\"52%\"],[\"等级9\",\"150%\",\"56%\"],[\"等级10\",\"160%\",\"60%\"],[\"等级11\",\"168%\",\"63%\"],[\"等级12\",\"176%\",\"66%\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/cb23260521a31b5395572ccaa8633121_7816881797497477633.png\"},{\"tag\":\"终结技\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":758,\"height\":406,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/d719d0735acbe4bd0d3f45b098e86a87_615808171711168051.gif\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/d719d0735acbe4bd0d3f45b098e86a87_615808171711168051.gif\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">依次发动3次【啼泽雨斩】和1次【黄泉返渡】，对指定敌方单体最多造成等同于黄泉</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【223%/372%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力的雷属性伤害，对其他目标最多造成等同于黄泉</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【180%/300%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力的雷属性伤害。</span><br><span style=\\\"color: rgb(51, 51, 51)\\\">【啼泽雨斩】：对指定敌方单体造成等同于黄泉攻击力</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【14.4%/24.0%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">的雷属性伤害，并消去目标最多3层【集真赤】。消去【集真赤】时，立即对敌方全体造成等同于黄泉</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【9.0%/15.0%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力的雷属性伤害，每消去1层【集真赤】本次伤害倍率额外提高，最多提高至</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【36.0%/60.0%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">。</span><br><span style=\\\"color: rgb(51, 51, 51)\\\">【黄泉返渡】：对敌方全体造成等同于黄泉</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【72%/120%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力的雷属性伤害并移除所有【集真赤】。</span><br><span style=\\\"color: rgb(51, 51, 51)\\\">终结技期间无法为敌方附上【集真赤】。</span></p>\",\"subTag\":[\"能量 9点【残梦】\",\"回能 0点【残梦】\",\"群攻\",\"削韧 （单5+群5）*3+群5\"]}],\"tableData\":{\"headers\":[\"等级\",\"数值1\",\"数值2\",\"数值3\",\"数值4\",\"数值5\",\"数值6\"],\"rows\":[[\"等级1\",\"223%\",\"180%\",\"14.4%\",\"9.0%\",\"36.0%\",\"72%\"],[\"等级2\",\"238%\",\"192%\",\"15.3%\",\"9.6%\",\"38.4%\",\"76%\"],[\"等级3\",\"252%\",\"204%\",\"16.3%\",\"10.2%\",\"40.8%\",\"81%\"],[\"等级4\",\"267%\",\"216%\",\"17.2%\",\"10.8%\",\"43.2%\",\"86%\"],[\"等级5\",\"282%\",\"228%\",\"18.2%\",\"11.4%\",\"45.6%\",\"91%\"],[\"等级6\",\"297%\",\"240%\",\"19.2%\",\"12.0%\",\"48.0%\",\"96%\"],[\"等级7\",\"316%\",\"255%\",\"20.4%\",\"12.7%\",\"51.0%\",\"102%\"],[\"等级8\",\"334%\",\"270%\",\"21.6%\",\"13.5%\",\"54.0%\",\"108%\"],[\"等级9\",\"353%\",\"285%\",\"22.8%\",\"14.2%\",\"57.0%\",\"114%\"],[\"等级10\",\"372%\",\"300%\",\"24.0%\",\"15.0%\",\"60.0%\",\"120%\"],[\"等级11\",\"386%\",\"312%\",\"24.9%\",\"15.6%\",\"62.4%\",\"124%\"],[\"等级12\",\"401%\",\"324%\",\"25.9%\",\"16.2%\",\"64.8%\",\"129%\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/868223ede4206b45333bff3572653f99_2583540424768751191.png\",\"name\":\"残梦尽染，一刀缭断\"},{\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p style=\\\"text-align: left\\\"><span style=\\\"color: rgb(51, 51, 51)\\\">【残梦】达到9点时可激活终结技。终结技期间可无视弱点属性削减敌方韧性，并使敌方全体全属性抗性降低</span><span style=\\\"color: rgb(250, 140, 22)\\\"><strong>【10%/20%】</strong></span><span style=\\\"color: rgb(51, 51, 51)\\\">，持续至终结技结束。</span><br><span style=\\\"color: rgb(51, 51, 51)\\\">任意单位施放技能期间使敌方目标陷入负面效果，黄泉获得1点【残梦】并为目标附上1层【集真赤】，若使多个目标陷入负面效果，则为其中【集真赤】最多的敌方目标附上1层【集真赤】。该效果每次施放技能最多触发1次。</span><br><span style=\\\"color: rgb(51, 51, 51)\\\">黄泉在场时，敌方目标离场或被任意单位消灭后，其持有的【集真赤】会转移至全场【集真赤】最多的敌方目标。</span></p>\",\"subTag\":[\"强化\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\"}],\"tableData\":{\"headers\":[\"等级\",\"数值1\"],\"rows\":[[\"等级1\",\"10%\"],[\"等级2\",\"11%\"],[\"等级3\",\"12%\"],[\"等级4\",\"13%\"],[\"等级5\",\"14%\"],[\"等级6\",\"15%\"],[\"等级7\",\"16%\"],[\"等级8\",\"17%\"],[\"等级9\",\"18%\"],[\"等级10\",\"20%\"],[\"等级11\",\"21%\"],[\"等级12\",\"22%\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/8e75c3e72abf5e9b267a80cf95121557_1533853457899993144.png\",\"name\":\"红叶时雨，万倾一空\",\"tag\":\"天赋\"},{\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/6d1dacc75061d82282264b981f491b02_3281450861081888030.png\",\"name\":\"四相断我\",\"tag\":\"秘技\",\"subList\":[{\"specialBg\":\"\",\"image\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/42b819d8dab093ee7e0032fae4c2d248_3347715293555862554.gif\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">立即攻击敌人，每个波次开始时获得【四相断我】，对敌方全体造成等同于黄泉200%攻击力的雷属性伤害，且无视弱点属性削减敌方全体的韧性，击破弱点时，触发雷属性的弱点击破效果。</span><br><span style=\\\"color: rgb(51, 51, 51)\\\">【四相断我】：施放终结技后黄泉获得1点【残梦】，并为敌方随机单体附上1层【集真赤】。</span><br><span style=\\\"color: rgb(51, 51, 51)\\\">若攻击普通敌人则立即将其消灭，不会进入战斗。未击中敌人时不消耗秘技点。</span></p>\",\"subTag\":[\"削韧 20\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":960,\"height\":514,\"url\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/42b819d8dab093ee7e0032fae4c2d248_3347715293555862554.gif\"}},\"specialTag\":\"\"}]},{\"tag\":\"额外能力\",\"subList\":[{\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">战斗开始时，立即获得5点【残梦】，并为随机1名敌方附上5层【集真赤】。当【残梦】达到上限时，每溢出1点【残梦】获得1层【四相断我】，使【四相断我】最多可以叠加至3层。</span></p>\",\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/fad36d1ded7d35bf6fca542f0be1473f_5371272040623398577.png\",\"name\":\"赤鬼\"},{\"tag\":\"额外能力\",\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">我方队伍中存在1名/2名除黄泉之外的「虚无」命途角色时，使黄泉普攻、战技、终结技造成的伤害为原伤害的115%/160%。</span></p>\",\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/08d8213c073ef7322a5bc84a1d4a82ff_4661027466740444949.png\",\"name\":\"奈落\"},{\"name\":\"雷心\",\"tag\":\"额外能力\",\"subList\":[{\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">终结技的【啼泽雨斩】击中持有【集真赤】的敌方目标时，使黄泉造成的伤害提高30%，该效果最多叠加3层，持续3回合，并在发动【黄泉返渡】时额外造成6次伤害，每次伤害对敌方随机单体造成等同于黄泉25%攻击力的雷属性伤害，该伤害视为终结技伤害。</span></p>\",\"subTag\":[\"角色晋阶6\"]}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/904c35e9e19e3a0047bfc216619fa400_7235036338539723091.png\"},{\"subList\":[{\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力提高4.0%</span></p>\",\"subTag\":[\"角色等级1\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"url\":\"\",\"width\":0,\"height\":0}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_8443129801194702213.png\",\"name\":\"攻击强化\",\"tag\":\"属性加成\"},{\"subList\":[{\"subTag\":[\"角色晋阶2\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">暴击伤害提高5.3%</span></p>\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/24c6467ccc162e84ae7a7b58c3122523_6847654060956555303.png\",\"name\":\"暴击伤害强化\",\"tag\":\"属性加成\"},{\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_4300987090332326033.png\",\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力提高4.0%</span></p>\",\"subTag\":[\"角色晋阶3\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}}}]},{\"tag\":\"属性加成\",\"subList\":[{\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">雷属性伤害提高3.2%</span></p>\",\"subTag\":[\"角色晋阶3\"],\"subTitle\":\"\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/d35a3bcb0d69b0c683afc214464f4eca_151756993915877394.png\",\"name\":\"伤害强化•雷\"},{\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力提高6.0%</span></p>\",\"subTag\":[\"角色晋阶4\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}}}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_6210866917646146193.png\"},{\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/24c6467ccc162e84ae7a7b58c3122523_8943073138085196120.png\",\"name\":\"暴击伤害强化\",\"tag\":\"属性加成\",\"subList\":[{\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">暴击伤害提高8.0%</span></p>\",\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\"}]},{\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"subTag\":[\"角色晋阶5\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力提高6.0%</span></p>\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_5576558517679446279.png\"},{\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/d35a3bcb0d69b0c683afc214464f4eca_2491913468529647869.png\",\"name\":\"伤害强化•雷\",\"tag\":\"属性加成\",\"subList\":[{\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">雷属性伤害提高4.8%</span></p>\",\"subTag\":[\"角色晋阶6\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}}}]},{\"subList\":[{\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">暴击伤害提高10.7%</span></p>\",\"subTag\":[\"角色等级75\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"width\":0,\"height\":0,\"url\":\"\"}},\"specialTag\":\"\",\"specialBg\":\"\"}],\"tableData\":{\"rows\":[[\"数值1\"]],\"headers\":[\"等级\"]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/24c6467ccc162e84ae7a7b58c3122523_2551587513418680127.png\",\"name\":\"暴击伤害强化\",\"tag\":\"属性加成\"},{\"name\":\"攻击强化\",\"tag\":\"属性加成\",\"subList\":[{\"subTag\":[\"角色等级80\"],\"subTitle\":\"\",\"imageMeta\":{\"image\":{\"height\":0,\"url\":\"\",\"width\":0}},\"specialTag\":\"\",\"specialBg\":\"\",\"image\":\"\",\"subDesc\":\"<p><span style=\\\"color: rgb(51, 51, 51)\\\">攻击力提高8.0%</span></p>\"}],\"tableData\":{\"headers\":[\"等级\"],\"rows\":[[\"数值1\"]]},\"icon\":\"https://act-upload.mihoyo.com/sr-wiki/2026/03/27/159300832/96bc14c867b1f6bb4d9de1e06c26d35a_7626241534289771534.png\"},{},{},{}],\"isEnhanced\":false,\"roleId\":\"1308\"}",
+                "style": ""
+              }
+            ]
+          },
+          {
+            "id": "14",
+            "name": "角色星魂",
+            "switch": false,
+            "components": [
+              {
+                "componentId": "character_rich",
+                "layout": "",
+                "data": "{\"richText\":\"<table class=\\\"tableWrapperContent\\\" style=\\\"width: 936px\\\"><colgroup><col style=\\\"width: 135px\\\"><col style=\\\"width: 801px\\\"></colgroup><tbody><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/922b380a3bc07d06bd9360706fb94a57_8210887432986546761.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/922b380a3bc07d06bd9360706fb94a57_8210887432986546761.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/922b380a3bc07d06bd9360706fb94a57_8210887432986546761.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3><strong>【1】高天寥落真言始</strong></h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>对处于负面效果的敌方目标造成伤害时暴击率提高18%。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/9491fc914e103290c121acb9d669bae4_7809623201451312506.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/9491fc914e103290c121acb9d669bae4_7809623201451312506.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/9491fc914e103290c121acb9d669bae4_7809623201451312506.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3><strong>【2】霆鼓俱寂，瑟风亦止</strong></h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>行迹【奈落】最高数值所需求「虚无」命途角色的数量减少1名，自身回合开始时获得1点【残梦】，同时为【集真赤】最多的敌方附上1层【集真赤】。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/b8587c53715617b70de3f013a2653d4f_5179264829176356867.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/b8587c53715617b70de3f013a2653d4f_5179264829176356867.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/b8587c53715617b70de3f013a2653d4f_5179264829176356867.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3><strong>【3】寒肃惊永蛰</strong></h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>终结技等级+2，最多不超过15级；普攻等级+1，最多不超过10级。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/718b3f81ea3569e3840d2f6fd484600b_850373433402986773.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/718b3f81ea3569e3840d2f6fd484600b_850373433402986773.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/718b3f81ea3569e3840d2f6fd484600b_850373433402986773.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3><strong>【4】亘焰燎照镜中人</strong></h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>在敌方目标进入战斗时，使其陷入终结技伤害易伤状态，受到的终结技伤害提高8%。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/86a1f5f45f410d25f84cbd1ca81c4c91_268973569997757450.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/86a1f5f45f410d25f84cbd1ca81c4c91_268973569997757450.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/86a1f5f45f410d25f84cbd1ca81c4c91_268973569997757450.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3><strong>【5】崇岩支离，千身飘零</strong></h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>战技等级+2，最多不超过15级；天赋等级+2，最多不超过15级。</p></td></tr><tr><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135\\\" style=\\\"\\\"><p style=\\\"text-align: center\\\"><span class=\\\"custom-image-view\\\" data-image-url=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/2c4e5e6a52675a5bd86c115f74597731_4697698349867828814.png\\\" data-image-unit=\\\"px\\\" data-image-width=\\\"100\\\"><span class=\\\"custom-image-wrapper\\\" style=\\\"width: 100px;\\\"><span style=\\\"\\\"><img class=\\\"custom-image\\\" src=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/2c4e5e6a52675a5bd86c115f74597731_4697698349867828814.png\\\" large=\\\"https://act-upload.mihoyo.com/sr-wiki/2024/06/18/197948068/2c4e5e6a52675a5bd86c115f74597731_4697698349867828814.png\\\" style=\\\"width: 100px;\\\"></span></span></span></p></td><td colspan=\\\"1\\\" rowspan=\\\"1\\\" data-colwidth=\\\"801\\\" style=\\\"\\\"><h3><strong>【6】灾咎解桎梏</strong></h3></td></tr><tr><td colspan=\\\"2\\\" rowspan=\\\"1\\\" data-colwidth=\\\"135,801\\\" style=\\\"\\\"><p>黄泉造成的终结技伤害全属性抗性穿透提高20%，施放普攻、战技造成的伤害同时视为终结技伤害，并无视弱点属性削减敌方韧性。击破弱点时，触发雷属性的弱点击破效果。</p></td></tr></tbody></table>\"}",
+                "style": ""
+              }
+            ]
+          }
+        ],
+        "tabs": [
+          {
+            "tabId": "11",
+            "tabName": "基础信息",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "11",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "12",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "13",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "14",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "11",
+                "name": "基础信息",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "12",
+            "tabName": "养成攻略",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "15",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "16",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "17",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "18",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "12",
+                "name": "养成攻略",
+                "parentGroupId": "0"
+              }
+            ]
+          },
+          {
+            "tabId": "13",
+            "tabName": "角色百科",
+            "moduleGroup": [
+              {
+                "layout": "l2r1",
+                "module": [
+                  {
+                    "id": "19",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "20",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "21",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "22",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "23",
+                    "pos": "banner"
+                  },
+                  {
+                    "id": "24",
+                    "pos": "banner"
+                  }
+                ],
+                "moduleGroupId": "96",
+                "name": "角色百科",
+                "parentGroupId": "0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "channel_list": [
+      {
+        "slice": [
+          {
+            "channel_id": 18,
+            "name": "角色",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"4\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"largeModelCard\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[{\\\"label\\\":\\\"属性\\\",\\\"children\\\":[{\\\"label\\\":\\\"物理\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"火\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"冰\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"雷\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"风\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"量子\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚数\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"命途\\\",\\\"children\\\":[{\\\"label\\\":\\\"毁灭\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"巡猎\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"智识\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"同谐\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"虚无\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"存护\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"丰饶\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"记忆\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"欢愉\\\",\\\"children\\\":[]}]},{\\\"label\\\":\\\"星级\\\",\\\"children\\\":[{\\\"label\\\":\\\"五星\\\",\\\"children\\\":[]},{\\\"label\\\":\\\"四星\\\",\\\"children\\\":[]}]}]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"/sr/wiki/channel/map/17/18?bbs_presentation_style=no_header\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"首页更多文案\",\"attribute_key\":\"home_more_text\",\"value\":\"\"}]",
+            "is_hidden": false
+          },
+          {
+            "channel_id": 17,
+            "name": "游戏图鉴",
+            "ch_ext": "[{\"type\":\"text\",\"attribute_name\":\"每行个数\",\"attribute_key\":\"col_per_row\",\"value\":\"3\"},{\"type\":\"text\",\"attribute_name\":\"展示样式\",\"attribute_key\":\"display_type\",\"value\":\"filter\"},{\"type\":\"text\",\"attribute_name\":\"频道icon\",\"attribute_key\":\"icon_url\",\"value\":\"https://act-upload.mihoyo.com/sr-wiki/2023/04/23/288909604/19f8d946ec0c9e85d6efce68f8765bbf_3995531572424969981.png\"},{\"type\":\"text\",\"attribute_name\":\"跳转链接\",\"attribute_key\":\"jump_url\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc\",\"attribute_key\":\"icon_url_pc\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"频道icon-pc-hover\",\"attribute_key\":\"icon_url_pc_hover\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"筛选器\",\"attribute_key\":\"filter\",\"value\":\"[]\"},{\"type\":\"text\",\"attribute_name\":\"首页更多\",\"attribute_key\":\"home_more\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"在目录中展示\",\"attribute_key\":\"show_in_catalog\",\"value\":\"\"},{\"type\":\"text\",\"attribute_name\":\"最新词条\",\"attribute_key\":\"is_latest\",\"value\":\"0\"},{\"type\":\"text\",\"attribute_name\":\"更多入口icon\",\"attribute_key\":\"king_kong_icon\",\"value\":\"\"}]",
+            "is_hidden": false
+          }
+        ]
+      }
+    ]
+  }
+}
